@@ -1,0 +1,1388 @@
+<!--
+  GenerationPanel.vue — tool-driven panel, anchored bottom-center
+  (screen-space; see @doc docs/frontend/panels.md). Visible exactly while the
+  Generate tool is active and hidden when the user switches tool. With
+  nothing selected it shows only a highlighted line asking for a sprite;
+  with a selection it shows the form — a multi-selection only submits in
+  Refine (selection-bbox redraw over the selection's combined bounds),
+  while text-to-image, Replace, Blend and Expand need exactly one target. One band tall, with nothing
+  behind a disclosure: the prompt textarea in the middle (auto-grow, 3–6
+  rows, stretching with the band) at a fixed width, so the panel grows
+  sideways rather than taller. On the left the model picker with a
+  Models… jump spans the top, and below it sit the segmented mode switch
+  (Generate / Refine / Replace / Blend / Expand — the only place the mode is
+  named),
+  the effort field (every mode; blank is auto) with Refine's retain % and
+  padding fields, and — reserved for a single selection, shown in Refine —
+  the change mask's Grow and Fade sliders, the Protect interior toggle
+  (revealing Edge), and the Extend to fit
+  band toggle when the band is clipped at the rect (a session for the next
+  redraw, composables/useRedrawExtension; the sprite itself never changes;
+  @doc docs/frontend/redraw-change-mask.md). Which fields a mode shows is
+  decided in application/generationModes; hidden fields keep their space.
+  On the right the seed
+  mode/seed pair, the describe / mic tools with the accent submit button,
+  and the token-count line are stacked. The selected sprite is identified by its
+  selection box on the canvas and its Sprites Panel row, not restated in
+  the panel. The setup-check blocker line sits below the band and gates
+  submit. The form
+  binds to useUiPrefs.lastGenerationParams so the last values persist;
+  the currently selected sprite's provenance pre-populates the form (and
+  the mode) on selection change so the user can iterate. Generate is
+  text-to-image; Refine is a flattened-clip repaint of the selected sprite
+  (with padding % and retain % fields); Replace draws the sprite's mask
+  area anew with the scene as context, Blend only the edge band of its
+  mask, both with a fixed recipe; Expand makes the sprite larger: the
+  sprite's session frame is drawn anew past the picture's edges, with the
+  same fixed recipe. Effort left blank is auto: the remaining
+  steps at the retain start point in Refine, the whole schedule otherwise.
+  Submit dispatches the job-generate / job-redraw actions (the MLX backend
+  through the generation effect runtime). The
+  describe button flattens the selected
+  sprite and asks the VLM to replace
+  the prompt field with a description of it — it is offered whenever the
+  panel is up, regardless of the generation mode. In Expand it asks two
+  closed questions instead (medium and light, vlm/expandDescribe) and
+  starts the prompt with what matched. Expand shows its frame readout
+  (size, sides added, the new area's detail) with Reset frame in the
+  band's place, and its zero-frame guidance and soft warnings in the hint
+  line.
+-->
+<template>
+  <aside
+    v-if="visible"
+    class="generation-panel"
+    :class="{ 'session-panel-waiting': awaitingSprite }"
+  >
+    <p v-if="awaitingSprite" class="hint-line">
+      Click a sprite to generate from or refine it, or drag a rect to start with a new empty sprite
+    </p>
+    <!-- Direct band: the prompt textarea with everything else at its
+         sides — model picker over the mode switch, the effort / retain /
+         padding fields and the change-mask band on the left, seed pair,
+         tools, submit, and token count on the right. The mode switch is the only place the mode
+         is named; the
+         submit button neither restates it nor labels the mode tabs. The
+         selected sprite is not restated here: its selection box on the
+         canvas and its Sprites Panel row already identify it. -->
+    <div v-else class="direct">
+      <div class="side left">
+        <div class="model-row">
+          <select
+            v-if="modelOptions.length > 0"
+            class="model"
+            aria-label="Model"
+            :value="prefs.lastGenerationParams.value.model"
+            @change="onModel($event)"
+          >
+            <option v-for="option in modelOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+          <!-- Local-only picker: with nothing installed there is nothing to
+               select — installing happens in the Models dialog. -->
+          <button v-else class="no-models" @click="modelsDialog.openModels()">
+            No models — open Models
+          </button>
+          <button class="open-models" title="Open Models dialog" @click="modelsDialog.openModels()">
+            Models…
+          </button>
+        </div>
+        <div class="controls">
+          <div class="mode" role="group" aria-label="Generation mode">
+            <button
+              v-for="cell in MODE_CELLS"
+              :key="cell.mode"
+              :class="{ active: mode === cell.mode }"
+              :aria-pressed="mode === cell.mode"
+              :disabled="cell.mode === 'blend' && blendCellDisabled"
+              :title="cell.mode === 'blend' && blendCellDisabled ? blendCellReason : undefined"
+              @click="setMode(cell.mode)"
+            >
+              <AppIcon :name="cell.icon" :size="14" />
+              {{ cell.label }}
+            </button>
+          </div>
+          <div
+            class="fields"
+            @pointerenter="maskPreview.setHovering(true)"
+            @pointerleave="maskPreview.setHovering(false)"
+          >
+            <div class="labeled-input">
+              <span>Effort</span>
+              <input
+                type="number"
+                :min="MIN_EFFORT"
+                :max="MAX_EFFORT"
+                step="1"
+                aria-label="Effort (steps)"
+                title="Denoise steps — more steps, more detail, longer render; blank = auto"
+                :placeholder="`auto ${autoEffortValue}`"
+                :value="prefs.lastGenerationParams.value.effort ?? ''"
+                @input="onEffort($event)"
+              />
+            </div>
+            <div class="labeled-input" :class="{ hidden: !fields.retain }" :inert="!fields.retain">
+              <span>Retain %</span>
+              <input
+                type="number"
+                :min="MIN_RETAIN_PERCENT"
+                :max="MAX_RETAIN_PERCENT"
+                step="1"
+                aria-label="Retain %"
+                title="Share of the source kept at the start — higher keeps more structure"
+                :value="retainValue"
+                @input="onRetain($event)"
+              />
+            </div>
+            <div
+              class="labeled-input"
+              :class="{ hidden: !fields.padding }"
+              :inert="!fields.padding"
+            >
+              <span>Padding</span>
+              <input
+                type="number"
+                min="0"
+                max="20"
+                step="1"
+                aria-label="Padding %"
+                title="Padding %"
+                :value="prefs.lastGenerationParams.value.paddingPercent ?? DEFAULT_PADDING_PERCENT"
+                @input="onPadding($event)"
+              />
+            </div>
+          </div>
+          <!-- Change-mask band of a single-sprite redraw. Its space is kept
+               whenever one sprite is selected, so switching modes or
+               starting a redraw never changes the panel's width. Pointing at
+               it (or at the padding fields) tints the mask on the canvas; so
+               does changing a value, for a moment. -->
+          <div v-if="reserveBand" class="slot">
+            <div
+              class="band"
+              :class="{ hidden: !showBand }"
+              :inert="!showBand"
+              @pointerenter="maskPreview.setHovering(true)"
+              @pointerleave="maskPreview.setHovering(false)"
+            >
+              <label
+                class="band-slider"
+                title="Full-strength strip outside the object's edge, in % of its longer side"
+              >
+                <span>Grow</span>
+                <input
+                  type="range"
+                  min="0"
+                  :max="REDRAW_BAND_MAX_PERCENT"
+                  step="0.5"
+                  aria-label="Grow %"
+                  :value="band.grow"
+                  @input="onBandWidth('grow', $event)"
+                />
+                <b>{{ band.grow }} %</b>
+              </label>
+              <label
+                class="band-toggle"
+                title="Keep the object's interior: only its edge band may change"
+              >
+                <input
+                  type="checkbox"
+                  aria-label="Protect interior"
+                  :checked="band.protect"
+                  @change="onProtect($event)"
+                />
+                Protect interior
+              </label>
+              <label
+                class="band-slider"
+                title="Fade from full change to none, starting where grow ends, in % of the object's longer side"
+              >
+                <span>Fade</span>
+                <input
+                  type="range"
+                  min="0"
+                  :max="REDRAW_BAND_MAX_PERCENT"
+                  step="0.5"
+                  aria-label="Fade %"
+                  :value="band.fade"
+                  @input="onBandWidth('fade', $event)"
+                />
+                <b>{{ band.fade }} %</b>
+              </label>
+              <label
+                class="band-slider"
+                :class="{ hidden: !band.protect }"
+                :inert="!band.protect"
+                title="How far the change reaches into the object from its edge, in % of its longer side"
+              >
+                <span>Edge</span>
+                <input
+                  type="range"
+                  min="0"
+                  :max="REDRAW_BAND_MAX_PERCENT"
+                  step="0.5"
+                  aria-label="Edge %"
+                  :value="band.edge"
+                  @input="onBandWidth('edge', $event)"
+                />
+                <b>{{ band.edge }} %</b>
+              </label>
+              <button
+                v-if="maskPreview.extendOffered.value"
+                class="extend"
+                :class="{ active: maskPreview.extended.value }"
+                :aria-pressed="maskPreview.extended.value"
+                :title="
+                  maskPreview.extended.value
+                    ? 'The next redraw covers the rect grown so the band fits; the sprite itself stays as it is. Click to undo'
+                    : 'The band is cut off at the sprite\'s rect: let the next redraw cover a larger rect so it fits, without changing the sprite'
+                "
+                @click="onExtend"
+              >
+                Extend to fit band
+              </button>
+            </div>
+            <!-- Expand's frame readout in the band's place: the frame size,
+               the length added per side and the new area's detail, with
+               Reset frame setting the frame back to zero. -->
+            <div
+              class="expand-readout"
+              :class="{ hidden: !showExpandReadout }"
+              :inert="!showExpandReadout"
+            >
+              <span v-for="line in expandReadout" :key="line">{{ line }}</span>
+              <button
+                class="reset-frame"
+                title="Set the frame back to the sprite's rect"
+                :disabled="expandFrame.frame.value === null"
+                @click="expandFrame.reset()"
+              >
+                Reset frame
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <textarea
+        ref="textareaEl"
+        rows="3"
+        aria-label="Prompt"
+        :value="prefs.lastGenerationParams.value.prompt"
+        @input="onPrompt($event)"
+        @keydown="onPromptKeydown"
+        :placeholder="promptPlaceholder"
+      />
+
+      <div class="side right">
+        <div class="pair-row">
+          <select
+            aria-label="Seed mode"
+            :value="prefs.lastGenerationParams.value.seedMode"
+            @change="onSeedMode($event)"
+          >
+            <option value="fixed">fixed</option>
+            <option value="increment">increment</option>
+            <option value="random">random</option>
+          </select>
+          <input
+            type="number"
+            aria-label="Seed"
+            :value="prefs.lastGenerationParams.value.seed"
+            :disabled="prefs.lastGenerationParams.value.seedMode === 'random'"
+            @input="onSeed($event)"
+          />
+        </div>
+        <div class="tools-row">
+          <div class="prompt-tools">
+            <button
+              class="describe"
+              :disabled="describeDisabled"
+              :title="describeHint"
+              @click="onDescribe"
+            >
+              <AppIcon name="action.describe" :size="16" />
+            </button>
+            <button
+              class="mic"
+              :class="{ recording: recorderState === 'recording' }"
+              :disabled="micDisabled"
+              :title="micHint"
+              @click="onMic"
+            >
+              <span v-if="recorderState === 'recording'" class="rec-dot"></span>
+              <AppIcon v-else name="action.voice" :size="16" />
+            </button>
+            <!-- SFW mode indicator: an icon only (filled while on, muted
+               while off); the switch lives in the burger menu. -->
+            <span
+              class="sfw-icon"
+              :class="{ on: prefs.sfwMode.value }"
+              role="img"
+              :aria-label="sfwTooltip"
+              :title="sfwTooltip"
+            >
+              <AppIcon name="state.safe-mode" :size="16" />
+            </span>
+          </div>
+          <label v-if="fields.autoColor" class="auto-color">
+            <input
+              type="checkbox"
+              aria-label="Auto-color"
+              title="Restore the source's light and colour after the redraw; turn off if the result looks tinted"
+              :checked="prefs.lastGenerationParams.value.autoColor ?? false"
+              @change="onAutoColor($event)"
+            />
+            <span>Auto-color</span>
+          </label>
+        </div>
+        <button class="submit" :disabled="submitDisabled" @click="() => onSubmit()">
+          {{ submitLabel }}
+        </button>
+
+        <!-- Informational token-count line: a live char-based estimate until
+             the textarea matches the last completed job's prompt, then the
+             exact per-encoder counts from that job's done meta. >77 tokens
+             is a warning only — the backend chunks long prompts. -->
+        <div v-if="tokenLine !== null" class="token-count" :class="{ amber: tokenOver77 }">
+          {{ tokenLine }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Replace / Blend / Expand: why this mode cannot run now (the same reason a
+         dispatched action is refused with), else the whole-rect hint, which
+         does not block. A frame that adds nothing yet shows Expand's
+         guidance in the hint line instead of its reason. -->
+    <div v-if="replaceBlocker !== null && setupReady && !jobsActive" class="blockers">
+      <span>{{ replaceBlocker }}</span>
+      <button v-if="replaceNotEnabled" class="open-setup" @click="requireFeature('replace')">
+        {{ replaceReason?.code === 'asset-downloading' ? 'Progress' : 'Enable…' }}
+      </button>
+    </div>
+    <div v-else-if="wholeRectHint && setupReady && !jobsActive" class="hint">
+      <span
+        >Replace redraws the whole rect. For a new subject, paint its shape with the mask
+        brush.</span
+      >
+    </div>
+    <!-- Expand: the zero-frame guidance, else the frame's soft warnings
+         (never blocking). -->
+    <div v-else-if="expandHints.length > 0 && setupReady && !jobsActive" class="hint">
+      <span v-for="line in expandHints" :key="line">{{ line }}</span>
+    </div>
+
+    <div v-if="maskEmpty && setupReady && !jobsActive" class="blockers">
+      <span
+        >Change mask is empty: nothing may change. Add grow or fade, turn Protect interior off, or
+        lower the padding.</span
+      >
+    </div>
+
+    <!-- Setup Check gating: a reason line instead of a bare disabled
+         button, with a jump into the panel. Always visible — it gates
+         submit. -->
+    <div v-if="!awaitingSprite && !setupReady && !jobsActive" class="blockers">
+      <span>{{ setupBlocker }}</span>
+      <button class="open-setup" @click="setupCheck.revealSetupCheck()">Setup Check</button>
+    </div>
+  </aside>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import AppIcon from '@/components/icons/AppIcon.vue'
+import { useDocumentReader } from '@/composables/useDocumentReader'
+import { useSessionState } from '@/composables/useSessionState'
+import { useUiPrefs, type GenerationPanelMode } from '@/composables/useUiPrefs'
+import {
+  REDRAW_VARIANT_LABEL,
+  busyLabelForJob,
+  generationPanelFields,
+  panelModeForProvenance,
+  redrawVariantForMode,
+  runsFullSchedule,
+} from '@/application/generationModes'
+import type { IconName } from '@/components/icons/iconRegistry'
+import { useJobsStore } from '@/composables/useJobsStore'
+import { dispatchAction } from '@/application/actions'
+import {
+  disablesBlendCell,
+  expandUnavailableReason,
+  replaceUnavailableReason,
+  replacesWholeRect,
+} from '@/application/replaceAvailability'
+import { featureStatus, requireFeature } from '@/composables/useFeatures'
+import { useToastStore } from '@/composables/useToastStore'
+import { useExpandPreview } from '@/composables/useExpandPreview'
+import { extractFlattenedClip } from '@/canvas/render'
+import { expandReadoutLines } from '@/canvas/expandHandles'
+import { EXPAND_ZERO_FRAME_HINT, expandWarningMessage } from '@/canvas/expandPlan'
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_PADDING_PERCENT,
+  DEFAULT_RETAIN_PERCENT,
+  REDRAW_BAND_MAX_PERCENT,
+  type RedrawBand,
+} from '@/types/canvas'
+import { useChangeMaskPreview } from '@/composables/useChangeMaskPreview'
+import { useRedrawExtension } from '@/composables/useRedrawExtension'
+import { useExpandFrame } from '@/composables/useExpandFrame'
+import {
+  MAX_EFFORT,
+  MAX_RETAIN_PERCENT,
+  MIN_EFFORT,
+  MIN_RETAIN_PERCENT,
+  autoEffort,
+  clampEffort,
+  schedule,
+} from '@/backend/quality'
+import { useCheckpoints, type CheckpointOption } from '@/composables/useCheckpoints'
+import { useModelsDialog } from '@/composables/useModelsDialog'
+import { describeImage } from '@/vlm/vlmClient'
+import {
+  EXPAND_LIGHT_QUESTION,
+  EXPAND_MEDIUM_QUESTION,
+  expandDescribePrompt,
+} from '@/vlm/expandDescribe'
+import { useVoiceRecorder } from '@/composables/useVoiceRecorder'
+import { useSetupCheck } from '@/composables/useSetupCheck'
+import { matchesHotkey } from '@/hotkeys/config'
+
+const doc = useDocumentReader()
+const session = useSessionState()
+const prefs = useUiPrefs()
+const jobs = useJobsStore()
+const toast = useToastStore()
+
+// The panel belongs to the Generate tool: visible while it is active, and
+// with nothing selected it only asks for a sprite (highlighted like the other
+// tools' waiting panels).
+const visible = computed(() => session.activeTool.value === 'generate')
+const awaitingSprite = computed(() => session.selectedSpriteIds.value.size === 0)
+
+const sfwTooltip = computed(() =>
+  prefs.sfwMode.value
+    ? 'SFW mode is on: generations that appear potentially NSFW are prevented at a best effort.'
+    : 'SFW mode is off: You can turn it on in the menu under Safe mode.',
+)
+const jobsActive = computed(() => jobs.activeJob.value != null)
+const mode = computed(() => prefs.lastGenerationMode.value)
+const fields = computed(() => generationPanelFields(mode.value))
+
+/** The mode switch's cells, top to bottom. */
+const MODE_CELLS: readonly { mode: GenerationPanelMode; icon: IconName; label: string }[] = [
+  { mode: 'generate', icon: 'mode.generate', label: 'Generate' },
+  { mode: 'refine', icon: 'mode.refine', label: REDRAW_VARIANT_LABEL.refine },
+  { mode: 'replace', icon: 'mode.replace', label: REDRAW_VARIANT_LABEL.replace },
+  { mode: 'blend', icon: 'mode.blend', label: REDRAW_VARIANT_LABEL.blend },
+  { mode: 'expand', icon: 'mode.expand', label: REDRAW_VARIANT_LABEL.expand },
+]
+
+// Change-mask band (single-sprite redraw): the preview is computed at a
+// reduced size from the same builder the submission uses.
+// @doc docs/frontend/redraw-change-mask.md
+const maskPreview = useChangeMaskPreview()
+const redrawExtension = useRedrawExtension()
+const expandFrame = useExpandFrame()
+const expandPreview = useExpandPreview()
+// The target exists only in Refine, so the band column shows only there.
+const showBand = computed(() => maskPreview.target.value !== null)
+// The band column keeps its space for any single selection, so the panel's
+// width does not follow the mode or the sprite's render status.
+const reserveBand = computed(() => session.selectedSpriteIds.value.size === 1)
+const band = maskPreview.band
+const maskEmpty = computed(() => maskPreview.strongest.value === 0)
+
+// Replace and Blend availability: one rule shared with the job-redraw
+// action (application/replaceAvailability). The Blend cell itself is
+// disabled when the selected sprite cannot be blended at all; every other
+// reason shows in the blocker line while Replace or Blend is selected.
+// Expand's reasons, for the session frame, show there too.
+const controlnetStatus = computed(() => checkpoints.modelsInfo.value?.support_assets.controlnet)
+const selectedIds = computed(() => Array.from(session.selectedSpriteIds.value))
+const replaceReason = computed(() => {
+  const m = mode.value
+  if (!visible.value || selectedIds.value.length === 0) return null
+  if (m === 'expand') {
+    return expandUnavailableReason(
+      selectedIds.value,
+      doc.document.value,
+      controlnetStatus.value,
+      expandFrame.extensionFor(selectedIds.value[0]!),
+      expandPreview.reducedHole,
+    )
+  }
+  if (m !== 'replace' && m !== 'blend') return null
+  return replaceUnavailableReason(m, selectedIds.value, doc.document.value, controlnetStatus.value)
+})
+// A frame that adds no area is the starting point, not a fault: its
+// guidance shows in the hint line instead (submit stays disabled).
+const replaceBlocker = computed(() => {
+  const reason = replaceReason.value
+  return reason === null || reason.code === 'no-extension' ? null : reason.message
+})
+const blendCellReason = computed(() => {
+  if (!visible.value || selectedIds.value.length !== 1) return undefined
+  const reason = replaceUnavailableReason(
+    'blend',
+    selectedIds.value,
+    doc.document.value,
+    controlnetStatus.value,
+  )
+  return disablesBlendCell(reason) ? reason!.message : undefined
+})
+const blendCellDisabled = computed(() => blendCellReason.value !== undefined)
+// A fully set mask (a fresh empty sprite, a plain image) makes Replace
+// redraw the whole rect: allowed, with a hint towards painting a shape.
+const wholeRectHint = computed(() => {
+  if (!visible.value || mode.value !== 'replace' || replaceReason.value !== null) return false
+  if (selectedIds.value.length !== 1) return false
+  const sprite = doc.sprites.value.find((o) => o.id === selectedIds.value[0])
+  return sprite !== undefined && replacesWholeRect(sprite)
+})
+// Without its model, submit stays clickable and opens the feature dialog.
+const replaceNotEnabled = computed(
+  () =>
+    replaceReason.value?.code === 'asset-unavailable' ||
+    replaceReason.value?.code === 'asset-downloading',
+)
+const submitDisabled = computed(
+  () =>
+    jobsActive.value ||
+    !setupReady.value ||
+    maskEmpty.value ||
+    (replaceReason.value !== null && !replaceNotEnabled.value),
+)
+
+// Expand's readout and hint line, from the session frame's render plan
+// (application state shared with the canvas frame and its tint).
+const showExpandReadout = computed(
+  () => mode.value === 'expand' && expandPreview.sprite.value !== null,
+)
+const expandReadout = computed<string[]>(() => {
+  const sprite = expandPreview.sprite.value
+  const planned = expandPreview.planned.value
+  if (!sprite || !planned) return []
+  if (planned.ok) return expandReadoutLines(planned.plan.readout)
+  const e = expandFrame.extensionFor(sprite.id)
+  return [
+    `${sprite.content.width + e.left + e.right} × ${sprite.content.height + e.top + e.bottom}`,
+  ]
+})
+const expandHints = computed<string[]>(() => {
+  if (!visible.value || mode.value !== 'expand') return []
+  const reason = replaceReason.value
+  if (reason?.code === 'no-extension') return [EXPAND_ZERO_FRAME_HINT]
+  const planned = expandPreview.planned.value
+  if (reason !== null || !planned?.ok) return []
+  return planned.plan.warnings.map(expandWarningMessage)
+})
+const promptPlaceholder = computed(() =>
+  mode.value === 'expand' ? 'describe what fills the new area…' : 'describe what to generate…',
+)
+
+// Prompt textarea auto-grow: stretches with the band (the side columns set
+// its height) and grows from 3 to 6 rows only when the content needs more,
+// then scrolls. Re-applied whenever the prompt changes programmatically
+// too (describe, mic, provenance pre-fill).
+const textareaEl = ref<HTMLTextAreaElement | null>(null)
+// Automation finds the prompt textarea by this dataset hook. Set imperatively — Vue 3.5's
+// element typings predate a data-* index signature, so the template
+// attribute fails vue-tsc.
+watch(textareaEl, (el) => el?.setAttribute('data-generation-prompt', 'true'), { immediate: true })
+function resizeTextarea(): void {
+  const el = textareaEl.value
+  if (el === null) return
+  el.style.height = ''
+  const cs = getComputedStyle(el)
+  const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) || 16
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+  const max = 6 * lineHeight + padY
+  const content = el.scrollHeight
+  if (content > el.clientHeight) el.style.height = `${Math.min(max, content)}px`
+}
+watch(
+  () => prefs.lastGenerationParams.value.prompt,
+  () => nextTick(resizeTextarea),
+)
+watch(visible, (v) => v && nextTick(resizeTextarea))
+onMounted(resizeTextarea)
+
+// Setup Check gating: submit stays disabled with a readable reason until
+// every blocking requirement passes.
+const setupCheck = useSetupCheck()
+const setupReady = computed(() => setupCheck.blockers.value.length === 0)
+const setupBlocker = computed(() => setupCheck.blockers.value[0] ?? '')
+
+// VLM describe: disabled while a request is in flight and while any job is
+// active. Without its model a click opens the feature dialog.
+const describing = ref(false)
+const captionsStatus = computed(() => featureStatus('captions'))
+const describeDisabled = computed(
+  () => describing.value || jobsActive.value || captionsStatus.value === 'unknown',
+)
+const describeHint = computed(() => {
+  if (captionsStatus.value === 'unknown') return 'Describe needs the backend'
+  if (captionsStatus.value === 'downloading') return 'Describe is downloading…'
+  if (captionsStatus.value !== 'ready') return 'Describe is not enabled yet: click to enable it'
+  if (mode.value === 'expand') return "Start the prompt with the sprite's medium and light (VLM)"
+  return 'Describe flattened sprite with VLM'
+})
+
+// Voice prompt: mic button next to the describe button records a prompt utterance and
+// replaces the prompt field with the backend's transcription (same
+// replace-not-append behavior as describe). Disabled while a transcription
+// is in flight and while any job is active. Without its model a click opens
+// the feature dialog.
+const recorder = useVoiceRecorder({
+  onAutoStop: ({ text, error }) => {
+    // The 60 s cap ends a recording without a click, so its result arrives
+    // here instead of through onMic's awaited promise.
+    if (error !== undefined) toast.push('Transcription failed', 'error')
+    else applyTranscript(text)
+  },
+})
+const recorderState = recorder.state
+const voiceStatus = computed(() => featureStatus('voice'))
+const micDisabled = computed(
+  () =>
+    recorderState.value === 'transcribing' || jobsActive.value || voiceStatus.value === 'unknown',
+)
+const micHint = computed(() => {
+  if (recorderState.value === 'recording') return 'Stop recording and transcribe (Esc cancels)'
+  if (recorderState.value === 'transcribing') return 'Transcribing…'
+  if (voiceStatus.value === 'unknown') return 'Voice prompts need the backend'
+  if (voiceStatus.value === 'downloading') return 'Voice prompt is downloading…'
+  if (voiceStatus.value !== 'ready') return 'Voice prompt is not enabled yet: click to enable it'
+  return 'Record a voice prompt (click to stop, Esc to cancel)'
+})
+
+function applyTranscript(text: string | null): void {
+  if (text === null) {
+    toast.push('No speech detected', 'info')
+    return
+  }
+  // Writes shared lastGenerationParams even if selection changed
+  // mid-flight — same as describe.
+  setParams({ prompt: text })
+}
+
+async function onMic(): Promise<void> {
+  if (micDisabled.value) return
+  if (recorderState.value === 'recording') {
+    try {
+      applyTranscript(await recorder.stop())
+    } catch {
+      toast.push('Transcription failed', 'error')
+    }
+    return
+  }
+  if (recorderState.value !== 'idle') return
+  if (!requireFeature('voice')) return
+  try {
+    await recorder.start()
+  } catch (err) {
+    if (
+      err instanceof DOMException &&
+      (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+    ) {
+      toast.push('Microphone access denied — allow it in your browser settings', 'error')
+    } else {
+      toast.push('Could not start recording', 'error')
+    }
+  }
+}
+
+// Esc cancels an in-flight recording without transcribing (the hotkey
+// dispatcher ignores editable targets and declares no Escape binding, so
+// this window listener owns the key while recording).
+function onEsc(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return
+  if (recorderState.value !== 'recording' && recorderState.value !== 'requesting') return
+  event.preventDefault()
+  recorder.cancel()
+}
+onMounted(() => window.addEventListener('keydown', onEsc))
+onUnmounted(() => {
+  window.removeEventListener('keydown', onEsc)
+  recorder.release()
+})
+// Idle label is mode-neutral — the mode switch is the only place the mode
+// is named; the busy label names the job in flight, whatever mode the panel
+// shows meanwhile.
+const submitLabel = computed(() => {
+  const job = jobs.activeJob.value
+  return job ? busyLabelForJob(job) : 'Submit'
+})
+
+// Token-count line: exact per-encoder counts once the textarea matches the
+// last completed job's prompt, else the live char-based estimate
+// (~1 token per 4 chars). Amber when the displayed number exceeds 77.
+const tokenExact = computed(
+  () =>
+    jobs.lastPrompt.value !== null &&
+    jobs.lastPrompt.value === prefs.lastGenerationParams.value.prompt &&
+    jobs.lastTokenCounts.value !== null,
+)
+const tokenLine = computed<string | null>(() => {
+  if (tokenExact.value) {
+    const c = jobs.lastTokenCounts.value!
+    return `L ${c.clipL} · G ${c.clipB} tokens`
+  }
+  const chars = prefs.lastGenerationParams.value.prompt.length
+  return `≈ ${Math.ceil(chars / 4)} tokens`
+})
+const tokenOver77 = computed(() =>
+  tokenExact.value
+    ? jobs.lastTokenCounts.value!.clipL > 77 || jobs.lastTokenCounts.value!.clipB > 77
+    : Math.ceil(prefs.lastGenerationParams.value.prompt.length / 4) > 77,
+)
+
+// Retain % sets the redraw start point; Effort left blank resolves to the
+// fixed schedule's remaining steps there (the whole schedule for generate),
+// shown as the placeholder.
+// @doc docs/backend/generation.md#redraw-start-point-and-effort
+const retainValue = computed(
+  () => prefs.lastGenerationParams.value.retainPercent ?? DEFAULT_RETAIN_PERCENT,
+)
+const autoEffortValue = computed(() =>
+  runsFullSchedule(mode.value) ? schedule.steps : autoEffort(retainValue.value),
+)
+
+// Model picker: local-only list from useCheckpoints (installing happens in
+// the Models dialog). Until the fetch resolves (or if it fails) the dropdown
+// offers the persisted value alone; the persisted default '' shows a
+// pick-a-model placeholder. A missing selection is not auto-replaced — the
+// Setup Check pick-model row owns steering the user to a valid model.
+const checkpoints = useCheckpoints()
+const modelsDialog = useModelsDialog()
+const modelOptions = computed<CheckpointOption[]>(() => {
+  const options = checkpoints.localModels.value
+  const current = prefs.lastGenerationParams.value.model
+  if (options.length === 0 || options.some((o) => o.value === current)) return options
+  const placeholder: CheckpointOption = {
+    value: current,
+    label: current === '' ? '— pick a model —' : current,
+    architecture: 'unknown',
+    sizeBytes: 0,
+    source: 'models_root',
+  }
+  return [placeholder, ...options]
+})
+
+// Reuse-provenance wiring: when selection changes, pre-populate the form from
+// the selected sprite's provenance so the user can iterate. Only applied when
+// there IS provenance (hand-painted sprites have none). Only when exactly
+// one sprite is selected — multi-selection provenance pre-fill is out of scope.
+watch(
+  () => Array.from(session.selectedSpriteIds.value),
+  (ids) => {
+    if (ids.length !== 1) return
+    const sprite = doc.sprites.value.find((o) => o.id === ids[0])
+    if (!sprite?.provenance) return
+    // Cut-out and removal-patch provenances carry no generation params to reuse.
+    if (sprite.provenance.mode === 'entityMask' || sprite.provenance.mode === 'objectRemoval')
+      return
+    const p = sprite.provenance
+    const restoredMode = panelModeForProvenance(p)
+    const current = prefs.lastGenerationParams.value
+    // Blank effort's value in the restored mode: the whole schedule outside
+    // Refine, the remaining steps at the recorded retain in Refine.
+    const autoAtRestore = runsFullSchedule(restoredMode)
+      ? schedule.steps
+      : autoEffort(p.retainPercent ?? DEFAULT_RETAIN_PERCENT)
+    prefs.lastGenerationMode.value = restoredMode
+    prefs.lastGenerationParams.value = {
+      prompt: p.prompt,
+      seed: p.seed,
+      seedMode: p.seedMode,
+      model: p.model,
+      // A provenance without padding or retain (text-to-image, Replace,
+      // Blend) keeps the current values for a later Refine.
+      ...(p.padding !== undefined
+        ? { paddingPercent: p.padding }
+        : current.paddingPercent !== undefined
+          ? { paddingPercent: current.paddingPercent }
+          : {}),
+      ...(p.retainPercent !== undefined
+        ? { retainPercent: p.retainPercent }
+        : current.retainPercent !== undefined
+          ? { retainPercent: current.retainPercent }
+          : {}),
+      // A provenance without a band (text-to-image, multi-sprite redraw)
+      // keeps the current one.
+      ...(p.band !== undefined
+        ? { band: { ...p.band } }
+        : prefs.lastGenerationParams.value.band !== undefined
+          ? { band: prefs.lastGenerationParams.value.band }
+          : {}),
+      // An effort equal to auto in the restored mode stays auto.
+      ...(p.effort !== undefined && p.effort !== autoAtRestore ? { effort: p.effort } : {}),
+      // Provenance does not record auto color; it is a user preference.
+      ...(prefs.lastGenerationParams.value.autoColor !== undefined
+        ? { autoColor: prefs.lastGenerationParams.value.autoColor }
+        : {}),
+    }
+  },
+  { immediate: true },
+)
+
+// Entering Refine needs padding and retain values; older persisted params
+// may not carry them (the other modes never set them).
+watch(
+  prefs.lastGenerationMode,
+  (mode) => {
+    if (mode !== 'refine') return
+    const params = prefs.lastGenerationParams.value
+    if (params.paddingPercent === undefined || params.retainPercent === undefined) {
+      setParams({
+        ...(params.effort === undefined ? { effort: DEFAULT_EFFORT } : {}),
+        ...(params.paddingPercent === undefined ? { paddingPercent: DEFAULT_PADDING_PERCENT } : {}),
+        ...(params.retainPercent === undefined ? { retainPercent: DEFAULT_RETAIN_PERCENT } : {}),
+      })
+    }
+  },
+  { immediate: true },
+)
+
+function setParams(patch: Partial<typeof prefs.lastGenerationParams.value>): void {
+  prefs.lastGenerationParams.value = { ...prefs.lastGenerationParams.value, ...patch }
+}
+
+function setMode(mode: GenerationPanelMode): void {
+  prefs.lastGenerationMode.value = mode
+}
+
+function onPrompt(event: Event): void {
+  setParams({ prompt: (event.target as HTMLTextAreaElement).value })
+}
+function onModel(event: Event): void {
+  setParams({ model: (event.target as HTMLSelectElement).value })
+}
+function onSeedMode(event: Event): void {
+  setParams({
+    seedMode: (event.target as HTMLSelectElement).value as 'fixed' | 'increment' | 'random',
+  })
+}
+function onSeed(event: Event): void {
+  setParams({ seed: Number((event.target as HTMLInputElement).value) })
+}
+function onBandWidth(key: 'grow' | 'fade' | 'edge', event: Event): void {
+  const raw = Number((event.target as HTMLInputElement).value)
+  const value = Number.isFinite(raw) ? Math.min(REDRAW_BAND_MAX_PERCENT, Math.max(0, raw)) : 0
+  setBand({ [key]: value })
+}
+function onProtect(event: Event): void {
+  setBand({ protect: (event.target as HTMLInputElement).checked })
+}
+function setBand(patch: Partial<RedrawBand>): void {
+  setParams({ band: { ...band.value, ...patch } })
+  maskPreview.noteAdjusting()
+}
+function onExtend(): void {
+  const target = maskPreview.target.value
+  if (!target) return
+  redrawExtension.toggle(target.id)
+  maskPreview.noteAdjusting()
+}
+function onPadding(event: Event): void {
+  maskPreview.noteAdjusting()
+  const raw = Number((event.target as HTMLInputElement).value)
+  setParams({
+    paddingPercent: Number.isFinite(raw)
+      ? Math.min(20, Math.max(0, Math.round(raw)))
+      : DEFAULT_PADDING_PERCENT,
+  })
+}
+function onRetain(event: Event): void {
+  const raw = Number((event.target as HTMLInputElement).value)
+  setParams({
+    retainPercent: Number.isFinite(raw)
+      ? Math.min(MAX_RETAIN_PERCENT, Math.max(MIN_RETAIN_PERCENT, Math.round(raw)))
+      : DEFAULT_RETAIN_PERCENT,
+  })
+}
+function onAutoColor(event: Event): void {
+  setParams({ autoColor: (event.target as HTMLInputElement).checked })
+}
+// A cleared field returns to auto.
+function onEffort(event: Event): void {
+  const text = (event.target as HTMLInputElement).value.trim()
+  setParams({ effort: text === '' ? undefined : clampEffort(Number(text)) })
+}
+
+async function onDescribe(): Promise<void> {
+  if (describeDisabled.value) return
+  const ids = Array.from(session.selectedSpriteIds.value)
+  if (ids.length !== 1) return
+  if (!requireFeature('captions')) return
+  try {
+    const extract = extractFlattenedClip(doc.document.value, ids[0]!)
+    const dataUrl = extract.canvas.toDataURL('image/png')
+    describing.value = true
+    if (mode.value === 'expand') {
+      await describeForExpand(dataUrl)
+      return
+    }
+    const answer = await describeImage(dataUrl)
+    // Writes shared lastGenerationParams even if selection changed
+    // mid-flight — the prompt is the shared iterate-on field, not per-sprite.
+    setParams({ prompt: answer })
+  } catch {
+    toast.push('Description failed', 'error')
+  } finally {
+    describing.value = false
+  }
+}
+
+// Expand's Describe: two closed questions (medium, light) whose matched
+// answers start the prompt, the cursor after them, so the user goes on with
+// what fills the new area. Nothing matched leaves the prompt as it is.
+async function describeForExpand(dataUrl: string): Promise<void> {
+  const medium = await describeImage(dataUrl, EXPAND_MEDIUM_QUESTION)
+  const light = await describeImage(dataUrl, EXPAND_LIGHT_QUESTION)
+  const prompt = expandDescribePrompt(medium, light)
+  if (prompt === null) {
+    toast.push('Describe found no medium or light it could name', 'info')
+    return
+  }
+  setParams({ prompt })
+  await nextTick()
+  const el = textareaEl.value
+  if (el === null) return
+  el.focus()
+  el.setSelectionRange(prompt.length, prompt.length)
+}
+
+// The focused prompt is an editable target the dispatcher skips, so it
+// answers the generate / redraw bindings itself — with the user's combos.
+// The redraw binding runs the mode's redraw (Refine while Generate shows).
+function onPromptKeydown(event: KeyboardEvent): void {
+  if (matchesHotkey(event, 'generate-selected')) {
+    event.preventDefault()
+    onSubmit('generate')
+  } else if (matchesHotkey(event, 'redraw-selected')) {
+    event.preventDefault()
+    onSubmit(redrawVariantForMode(prefs.lastGenerationMode.value))
+  }
+}
+
+function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): void {
+  if (!setupReady.value) {
+    toast.push(`Setup incomplete: ${setupBlocker.value}`, 'error')
+    setupCheck.revealSetupCheck()
+    return
+  }
+  const ids = Array.from(session.selectedSpriteIds.value)
+  if (ids.length === 0) return
+  if (mode !== 'generate' && mode !== 'refine' && !requireFeature('replace')) return
+  if (ids.length === 1) {
+    if (mode !== 'generate') {
+      void dispatchAction({
+        type: 'job-redraw',
+        spriteIds: ids,
+        params: prefs.lastGenerationParams.value,
+        variant: mode,
+      })
+    } else {
+      void dispatchAction({
+        type: 'job-generate',
+        spriteId: ids[0]!,
+        params: prefs.lastGenerationParams.value,
+      })
+    }
+    return
+  }
+  // 2+ selected: text-to-image, Replace, Blend and Expand need a single target;
+  // the selection-bbox Refine is the multi-selection generation path.
+  if (mode === 'generate') {
+    toast.push('Select a single sprite for text-to-image', 'info')
+    return
+  }
+  if (mode !== 'refine') {
+    toast.push(`Select a single sprite to ${REDRAW_VARIANT_LABEL[mode]}`, 'info')
+    return
+  }
+  void dispatchAction({
+    type: 'job-redraw',
+    spriteIds: ids,
+    params: prefs.lastGenerationParams.value,
+    variant: 'refine',
+  })
+}
+</script>
+
+<style scoped>
+/* Token set: every control shares one radius, border, background, text
+   color, and focus ring; the accent (#2f5cff) marks the active mode cell
+   and the submit button. */
+.generation-panel {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Sized by its content: the textarea keeps a fixed width, so the band
+     column widens the panel instead of squeezing the prompt. */
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(20, 20, 20, 0.92);
+  border: 1px solid #2c2c2c;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 10;
+  color: #ddd;
+  font-size: 12px;
+}
+
+/* Direct band: prompt textarea in the middle, model picker over the mode
+   switch, fields and change-mask band on the left, seed pair/tools+submit/
+   token count on the right. The columns stretch to one another so the
+   band's height is the tallest column's, and space-between pins each side's
+   first and last control to the band's top and bottom edges. The prompt
+   column gives way only when the viewport is too narrow for the panel. */
+.direct {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 320px) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.model-row {
+  display: flex;
+  /* The Models… button takes the select's height. */
+  align-items: stretch;
+  gap: 4px;
+  min-width: 150px;
+}
+.model {
+  flex: 1;
+  min-width: 0;
+}
+.pair-row {
+  display: flex;
+  gap: 4px;
+}
+/* Compact pair rows: selects keep the width their longest option needs,
+   number inputs get a fixed narrow width — they never need more. */
+.pair-row select {
+  width: 96px;
+  flex: none;
+}
+.pair-row input[type='number'] {
+  width: 72px;
+  flex: none;
+}
+.auto-color {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: #bbb;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.auto-color input {
+  margin: 0;
+}
+.tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.submit {
+  width: 100%;
+}
+/* Under the model picker: the vertical mode cells, the
+   labeled effort/retain/padding rows, and the change-mask band, all
+   distributed over the same height. Hidden controls keep their space
+   (visibility, not removal), so toggling the mode never moves the cells
+   or resizes the panel. */
+.controls {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.hidden {
+  visibility: hidden;
+}
+.mode {
+  display: flex;
+  flex-direction: column;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.mode button {
+  background: transparent;
+  border: none;
+  color: #aaa;
+  /* Five cells: the tight vertical padding keeps the column, and so the
+     band, low. */
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+}
+.mode button + button {
+  border-top: 1px solid #2c2c2c;
+}
+.mode button:disabled {
+  color: #555;
+  cursor: not-allowed;
+}
+.mode button.active {
+  background: #2f5cff;
+  color: white;
+}
+/* The change-mask band: two columns of compact labeled sliders and
+   toggles, three rows matching the fields beside it. */
+.band {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  padding-left: 8px;
+  border-left: 1px solid #2c2c2c;
+  color: #bbb;
+  font-size: 11px;
+}
+/* The band and Expand's readout share one cell, so the panel keeps its
+   width whichever of them shows. */
+.slot {
+  display: grid;
+}
+.slot > * {
+  grid-area: 1 / 1;
+}
+.expand-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid #2c2c2c;
+  color: #bbb;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.reset-frame {
+  margin-top: auto;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.band-slider,
+.band-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.band-slider > span {
+  min-width: 28px;
+}
+.band-slider input[type='range'] {
+  width: 84px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.band-slider b {
+  min-width: 36px;
+  font-weight: normal;
+  color: #ddd;
+}
+.band-toggle input {
+  margin: 0;
+}
+.extend {
+  justify-self: start;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+/* Pressed: the redraw is extended for this session (the sprite is not). */
+.extend.active {
+  background: #2f5cff;
+  color: white;
+}
+/* A small caption beside a narrow number input; the caption takes the
+   remaining width so the inputs align at the row's right edge. */
+.labeled-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.labeled-input > span {
+  color: #bbb;
+  font-size: 11px;
+  white-space: nowrap;
+  flex: 1;
+  text-align: right;
+}
+.labeled-input input[type='number'] {
+  width: 56px;
+  flex: none;
+}
+
+select,
+input,
+textarea,
+button {
+  box-sizing: border-box;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  color: #ddd;
+  padding: 4px 6px;
+  font: inherit;
+}
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: none;
+  border-color: #2f5cff;
+  box-shadow: 0 0 0 1px #2f5cff;
+}
+textarea {
+  resize: none;
+  overflow-y: auto;
+  height: auto;
+  min-height: calc(3 * 1.4em + 8px);
+  width: 100%;
+}
+
+.prompt-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.describe,
+.mic {
+  min-width: 28px;
+}
+.describe:disabled,
+.mic:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.mic.recording {
+  cursor: pointer;
+}
+.rec-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.submit {
+  padding: 8px 12px;
+  border: 1px solid #2f5cff;
+  background: #2f5cff;
+  color: white;
+  cursor: pointer;
+}
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.hint-line {
+  margin: 0;
+  font-size: 12px;
+}
+.blockers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffb44f;
+  font-size: 11px;
+}
+.hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #999;
+  font-size: 11px;
+}
+.open-setup {
+  color: #ddd;
+  padding: 2px 8px;
+  flex: none;
+}
+.open-models {
+  background: transparent;
+  color: #bbb;
+  padding: 0 10px;
+  font-size: 11px;
+  cursor: pointer;
+  flex: none;
+}
+.sfw-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  cursor: default;
+  opacity: 0.45;
+}
+.sfw-icon.on {
+  color: #4fbf7f;
+  opacity: 1;
+}
+.no-models {
+  color: #ffb44f;
+  cursor: pointer;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+
+.token-count {
+  color: #888;
+  font-size: 11px;
+  text-align: right;
+}
+.token-count.amber {
+  color: #ffb44f;
+}
+</style>

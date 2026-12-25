@@ -1,0 +1,228 @@
+{
+  "reviewed": true,
+  "note": "Reviewed by the project owner: all six open-ended answers accepted (no material false statements). Any later change to answers, model, revision or prompts requires re-review. Never auto-updated.",
+  "model": "mlx-community/Qwen3.5-2B-4bit",
+  "modelRevision": "674aaa7240b91e8012fcad5d791b7dfe5ba90207",
+  "backendVersion": "0.1.0",
+  "repositoryRevision": "0e35cf6824c81d052c0e8aac1778f04de418cfdd",
+  "platform": {
+    "os": "darwin",
+    "arch": "arm64",
+    "release": "27.2.0",
+    "node": "v24.16.0"
+  },
+  "probes": [
+    {
+      "id": "color-document",
+      "question": "What color is the square? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "49b5801c5c3e9cb1236e1be895d491f35d46f58d36627e2be90a45b857313eeb",
+      "vlmInputSha256": "49b5801c5c3e9cb1236e1be895d491f35d46f58d36627e2be90a45b857313eeb"
+    },
+    {
+      "id": "color-sprite",
+      "question": "What color is the square? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "blue",
+      "answer": "Blue",
+      "sha256": "4bae377f3cea2579266379431e65e014de12b2b37b8c5075587f1a9565e4562a",
+      "vlmInputSha256": "4bae377f3cea2579266379431e65e014de12b2b37b8c5075587f1a9565e4562a"
+    },
+    {
+      "id": "color-small-sprite",
+      "question": "What color is the square? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "yellow",
+      "answer": "yellow",
+      "sha256": "f9cc9d76c9eddf9c1f2553d0b6c5f17c862b25a658b2174347ce5a4ae1e55c4e",
+      "vlmInputSha256": "f9cc9d76c9eddf9c1f2553d0b6c5f17c862b25a658b2174347ce5a4ae1e55c4e"
+    },
+    {
+      "id": "color-visible-only",
+      "question": "What color is the square? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "green",
+      "answer": "green",
+      "sha256": "a302eda1228ffb30d2dd5973024c0f63a702b25d033b376a2abafad9f956f7a4",
+      "vlmInputSha256": "a302eda1228ffb30d2dd5973024c0f63a702b25d033b376a2abafad9f956f7a4"
+    },
+    {
+      "id": "count-four",
+      "question": "Count the separate squares in this image. Answer with exactly one word: one, two, three or four.",
+      "expected": "four",
+      "answer": "four",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "count-hidden",
+      "question": "Count the separate squares in this image. Answer with exactly one word: one, two, three or four.",
+      "expected": "one",
+      "answer": "one",
+      "sha256": "a302eda1228ffb30d2dd5973024c0f63a702b25d033b376a2abafad9f956f7a4",
+      "vlmInputSha256": "a302eda1228ffb30d2dd5973024c0f63a702b25d033b376a2abafad9f956f7a4"
+    },
+    {
+      "id": "position-left",
+      "question": "Which square is on the left? Answer with exactly one word: red or blue.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1",
+      "vlmInputSha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1"
+    },
+    {
+      "id": "position-right",
+      "question": "Which square is on the right? Answer with exactly one word: red or blue.",
+      "expected": "blue",
+      "answer": "blue",
+      "sha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1",
+      "vlmInputSha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1"
+    },
+    {
+      "id": "position-top",
+      "question": "Which square is at the top? Answer with exactly one word: red or blue.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "bd7f3bc1a05a6dfb4e973d18947268252bc28444d8241f100b9190451d7540be",
+      "vlmInputSha256": "cdbff8d297236825d4bbf37bf1c9987c83ea178452d947f0874f7084509b9005"
+    },
+    {
+      "id": "position-bottom",
+      "question": "Which square is at the bottom? Answer with exactly one word: red or blue.",
+      "expected": "blue",
+      "answer": "blue",
+      "sha256": "bd7f3bc1a05a6dfb4e973d18947268252bc28444d8241f100b9190451d7540be",
+      "vlmInputSha256": "cdbff8d297236825d4bbf37bf1c9987c83ea178452d947f0874f7084509b9005"
+    },
+    {
+      "id": "position-top-left",
+      "question": "What color is the square in the top-left corner? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "position-top-right",
+      "question": "What color is the square in the top-right corner? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "green",
+      "answer": "green",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "position-bottom-right",
+      "question": "What color is the square in the bottom-right corner? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "yellow",
+      "answer": "yellow",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "position-bottom-left",
+      "question": "What color is the square in the bottom-left corner? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "blue",
+      "answer": "blue",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "size-bigger",
+      "question": "Which square is bigger? Answer with exactly one word: green or yellow.",
+      "expected": "green",
+      "answer": "green",
+      "sha256": "0b293e2fd9397d3a626fcbab281e1cacd9a906c886e3e95b96a200708127edbf",
+      "vlmInputSha256": "ad86b1b0bd461a3d2ad14f435d6324c748e0f74ae9381f6feba7f3c6bbae17a8"
+    },
+    {
+      "id": "size-smaller",
+      "question": "Which square is smaller? Answer with exactly one word: green or yellow.",
+      "expected": "yellow",
+      "answer": "yellow",
+      "sha256": "0b293e2fd9397d3a626fcbab281e1cacd9a906c886e3e95b96a200708127edbf",
+      "vlmInputSha256": "ad86b1b0bd461a3d2ad14f435d6324c748e0f74ae9381f6feba7f3c6bbae17a8"
+    },
+    {
+      "id": "shape-wide",
+      "question": "Is this rectangle wider than it is tall? Answer with exactly one word: yes or no.",
+      "expected": "yes",
+      "answer": "yes",
+      "sha256": "5e251f9ae0ed147dbb6d096044c0148d2372f61d437e94642a8290e94526abbc",
+      "vlmInputSha256": "5e251f9ae0ed147dbb6d096044c0148d2372f61d437e94642a8290e94526abbc"
+    },
+    {
+      "id": "occlusion-front",
+      "question": "A black bar passes behind a square. What color is the object in front? Answer with exactly one word: red or black.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "6a75b584d25d196da3cde3e786c6c6cc005e9ab06d51b6b3766b6694c1137f5d",
+      "vlmInputSha256": "d0c423a2c988f0d6153694d4bf1828973655d95b0685d5d6fe14ba853e0b1739"
+    },
+    {
+      "id": "crop-bar-only",
+      "question": "What color is the shape? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "black",
+      "answer": "black",
+      "sha256": "c8ca8fe3732562219c2a49e9850a798ecdabb74b15bc3efa0d2e2ef53f9b5619",
+      "vlmInputSha256": "c8ca8fe3732562219c2a49e9850a798ecdabb74b15bc3efa0d2e2ef53f9b5619"
+    },
+    {
+      "id": "crop-red-only",
+      "question": "What color is the shape? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "red",
+      "answer": "red",
+      "sha256": "f2d2d8c8e69ad15ee6f68426cb37c0519063a8d3a707b5c70e5ba80d30ba814b",
+      "vlmInputSha256": "f2d2d8c8e69ad15ee6f68426cb37c0519063a8d3a707b5c70e5ba80d30ba814b"
+    },
+    {
+      "id": "crop-quadrant",
+      "question": "What color is the square? Answer with exactly one word: red, green, blue, yellow or black.",
+      "expected": "blue",
+      "answer": "blue",
+      "sha256": "e13ea8225505323e93e1db9dfdf9b4d0a4d547c2a15b68d40912a3e54c31e6c0",
+      "vlmInputSha256": "e13ea8225505323e93e1db9dfdf9b4d0a4d547c2a15b68d40912a3e54c31e6c0"
+    }
+  ],
+  "openScenes": [
+    {
+      "id": "open-left-right",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "Two identical squares are positioned side by side on a white background. The left square is red, and the right square is blue.",
+      "sha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1",
+      "vlmInputSha256": "5fbb0469da76c2f87a0cfea9c0eef36f9ae7081a20b3e21ad845bf3de73864d1"
+    },
+    {
+      "id": "open-quadrants",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "A four-square grid layout featuring a red square in the top left, a green square in the top right, a blue square in the bottom left, and a yellow square in the bottom right, separated by a white cross in the center.",
+      "sha256": "ee7b58fe63043acde3a7343e34664830f92a8864a7d04088802638049b2eac96",
+      "vlmInputSha256": "4a6d31d2877ea22708dde098ee5bd8fc2aabc41b3e9fcb322d9061f3b7652781"
+    },
+    {
+      "id": "open-occlusion",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "A horizontal black bar with a red square centered on it.",
+      "sha256": "6a75b584d25d196da3cde3e786c6c6cc005e9ab06d51b6b3766b6694c1137f5d",
+      "vlmInputSha256": "d0c423a2c988f0d6153694d4bf1828973655d95b0685d5d6fe14ba853e0b1739"
+    },
+    {
+      "id": "open-bar-on-yellow",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "A yellow field with a black vertical rectangle centered horizontally.",
+      "sha256": "302b3c96492e7508931b31b95cdcae11b9e3342445cd63a63a30958842520d77",
+      "vlmInputSha256": "9cc3d7436a40a7ff3323079dc714b4331d4ae3ff5a059bf168bef8c44c546955"
+    },
+    {
+      "id": "open-stripes",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "A horizontal tricolor flag composed of three equal bands: a top red band, a middle green band, and a bottom blue band.",
+      "sha256": "5186bed1c8c4c59d6c011114c8b3237aca3f7945966807efd5ed76a10900357b",
+      "vlmInputSha256": "ee553636eeaaa1b863ea127df61ec24c77677ac72ac9ea33d35f3f3e33734b2c"
+    },
+    {
+      "id": "open-big-small",
+      "question": "Describe this image in detail: list every shape, its color and where it is placed.",
+      "answer": "A large green rectangle occupies the left half of the image, while a smaller yellow rectangle is positioned in the upper right corner.",
+      "sha256": "0b293e2fd9397d3a626fcbab281e1cacd9a906c886e3e95b96a200708127edbf",
+      "vlmInputSha256": "ad86b1b0bd461a3d2ad14f435d6324c748e0f74ae9381f6feba7f3c6bbae17a8"
+    }
+  ]
+}

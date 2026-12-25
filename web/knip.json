@@ -1,0 +1,4 @@
+{
+  "entry": ["src/selfchecks/*.spec.ts", "src/testgfx/**", "src/application/agentBridge.ts"],
+  "project": ["src/**/*.{ts,vue}"]
+}

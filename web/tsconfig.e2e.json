@@ -1,0 +1,28 @@
+// TSConfig for the Playwright harnesses (e2e/ for the real-GPU graphics
+// harness, e2e-selfchecks/ for the self-check runner). Extends the DOM
+// config because the specs import typed modules from src/ that reference
+// browser types; Node types are added for the runner side (fs, path,
+// process.env).
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "include": ["e2e/**/*", "e2e-selfchecks/**/*"],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    // `vite/client` types the Vite environment the pulled-in src modules run
+    // in (import.meta.env), which the new in-page dynamic-import specs
+    // reference through `typeof import('@/...')`.
+    "types": ["node", "vite/client"],
+    "noEmit": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.e2e.tsbuildinfo"
+  }
+}

@@ -1,0 +1,110 @@
+# MLX Draw
+
+An AI-assisted drawing app for Apple Silicon Macs. Paint, generate, redraw,
+cut out and compose images on an infinite canvas. All models run locally on
+your Mac with [MLX](https://github.com/ml-explore/mlx); there is no account
+and no cloud service. The app contacts Hugging Face to list and download
+models.
+
+## Requirements
+
+- **Mac with Apple Silicon** (M1 or later) and macOS 14 or later. Intel Macs,
+  Windows and Linux are not supported.
+- **Memory:** developed and measured on an M4 Pro with 48 GB. A 16 GB Mac
+  cannot hold the image model and the helper models at the same time. Sizes
+  in between are untested.
+- **Disk:** about 10 GB free for one image model, 20 GB with every optional
+  feature, plus 7 GB for each further image model.
+- **Browser:** Chrome, Edge or another Chromium-based browser.
+- **Tools:** [Node.js](https://nodejs.org) 22.18+ or 24.12+,
+  [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). uv installs
+  the required Python 3.14 by itself.
+
+With Homebrew: `brew install node pnpm uv`
+
+## Install and start
+
+Clone this repository, then run in its folder:
+
+```sh
+pnpm install
+```
+
+Start the backend and the frontend in two terminals:
+
+```sh
+# terminal 1: backend
+pnpm serve
+# terminal 2: frontend
+pnpm dev
+```
+
+Then:
+
+1. Open <http://localhost:5173>.
+2. Click **Models…** in the Generation panel. The dialog shows the state of
+   the core models, whose download begins when the backend starts.
+3. Install an image model from the catalog there. SDXL Base 1.0 is a safe
+   first choice.
+
+### What gets downloaded
+
+| What | When | Size |
+| --- | --- | --- |
+| Python packages | first `pnpm serve` | about 0.3 GB |
+| Core models | automatically, on first backend start | 0.9 GB |
+| One SDXL image model | when you choose it | about 6.9 GB |
+
+That is **about 8.2 GB** to get started. These features are optional; enable
+them under **Models…**, one by one or all at once, or when you first use one:
+
+| Feature | Size |
+| --- | --- |
+| Captions and Describe | 1.7 GB |
+| Voice prompt | 1.0 GB |
+| Replace, Blend and Expand | 2.5 GB |
+| 3D Turn | 5.0 GB |
+
+If the backend stops during a download, that model starts again at the next
+start; models that are already complete are kept. Models go to the shared
+Hugging Face cache (`~/.cache/huggingface`), so files you already have there
+are reused.
+
+To use your own SDXL checkpoints, put the `.safetensors` files into
+`~/.mlx-draw/models`, or point `MLXDRAW_MODELS_ROOT` at an existing folder.
+
+## Good to know
+
+- The backend has no login. It listens on your own machine only; think twice
+  before exposing it to a network.
+- A content filter for generated images (SFW mode) is on by default.
+
+## Development
+
+- `pnpm qa` checks documentation and frontend; `pnpm pycheck` checks the
+  Python code.
+- [Requirements](docs/requirements.md) describes the app's behavior,
+  [backend/README.md](backend/README.md) covers backend tests and options.
+
+Built with Vue, TypeScript, Konva and three.js in the frontend, and Python,
+MLX and FastAPI in the backend.
+
+## Acknowledgements
+
+The first prototype of MLX Draw used
+[ComfyUI](https://github.com/comfyanonymous/ComfyUI) as its backend, and a lot
+of what the app does was first tried out there. MLX Draw later moved to its
+own backend on MLX to get the most out of Apple Silicon. Thank you to the
+ComfyUI community, and to the authors of the models and libraries listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+MLX Draw is source-available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use, change and
+share it for any noncommercial purpose. Commercial use needs separate
+permission.
+
+Third-party code and the downloaded models keep their own licenses, listed
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). One helper model, DMD2,
+is itself limited to noncommercial use.

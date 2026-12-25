@@ -1,0 +1,22 @@
+{
+  "name": "mlx-draw",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt uvicorn mlxdraw_backend.api.app:create_app --factory --host 127.0.0.1 --port 8788",
+    "pycheck": "uvx ruff check . && uvx pyright && pnpm docs:check",
+    "docs:check": "python3 backend/scripts/doc_check.py",
+    "dev": "pnpm -C web dev",
+    "build": "pnpm -C web build",
+    "preview": "pnpm -C web preview",
+    "build-only": "pnpm -C web build-only",
+    "typecheck": "pnpm -C web typecheck",
+    "lint": "pnpm -C web lint",
+    "format": "pnpm -C web format",
+    "qa": "pnpm docs:check && pnpm -C web qa"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  // Project virtualenv: lets the CLI resolve mlx/numpy the way the editor
+  // does; without it unresolved imports degrade types to Unknown and real
+  // type errors go unreported.
+  "venvPath": ".",
+  "venv": ".venv",
+  "reportMissingImports": false,
+  // Vendored reference code (mlx-examples stable diffusion) must stay
+  // unmodified; ruff excludes the backend's copy
+  // (backend/mlxdraw_backend/pipeline/mlx_vendor) via its pyproject.
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".venv",
+    // Local, untracked experiment output and archived scripts.
+    "spike-results",
+    "backend/mlxdraw_backend/pipeline/mlx_vendor"
+  ]
+}

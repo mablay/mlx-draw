@@ -1,0 +1,27 @@
+html {
+  background-color: #222;
+  overflow: hidden;
+  color: white;
+}
+body {
+  margin: 0;
+}
+#app {
+  height: 100vh;
+}
+
+/* A session panel that is waiting for the user to pick a sprite: tinted with
+   the accent so it stands out from the dark canvas. Shared by the 3D Turn,
+   Liquify and Magic Mask panels. */
+.session-panel-waiting {
+  background: rgba(24, 38, 84, 0.95) !important;
+  border-color: #4f8cff !important;
+  box-shadow:
+    0 0 0 1px rgba(79, 140, 255, 0.35),
+    0 4px 20px rgba(47, 92, 255, 0.35) !important;
+  color: #e8efff !important;
+}
+.session-panel-waiting .hint-line,
+.session-panel-waiting .hint {
+  color: #e8efff !important;
+}

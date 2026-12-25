@@ -1,0 +1,87 @@
+"""FastAPI app factory: transport for the MLX backend.
+
+One uvicorn process (default port 8788, configurable), single-user local
+app: no queue, no auth. CORS for the Vite dev origin. The ModelManager is
+created once and shared via `app.state`.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .. import __version__
+from ..asr import AsrService
+from ..core.jobs import JobManager
+from ..core.settings import Settings
+from ..geometry import GeometryService
+from ..inpainting import InpaintingService
+from ..models.bootstrapper import SupportAssetBootstrapper, initial_support_state
+from ..models.features import EnabledFeatures
+from ..models.manager import ModelManager
+from ..segmentation import SegmentationService
+from ..vlm import VlmService
+from .errors import register_error_handlers
+from .routes import asr, geometry, health, inpaint, jobs, models, segment, vlm
+
+
+def _configure_app_logging() -> None:
+    """Route the app's `mlxdraw.*` loggers to the console at uvicorn's level.
+
+    uvicorn's `--log-level` only configures its own loggers; the app's
+    loggers follow it so `--log-level debug` also shows their debug output.
+    Idempotent: the handler is attached once per process.
+    """
+    app_logger = logging.getLogger("mlxdraw")
+    app_logger.setLevel(logging.getLogger("uvicorn.error").getEffectiveLevel())
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)-9s %(name)s: %(message)s"))
+        app_logger.addHandler(handler)
+        app_logger.propagate = False
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    _configure_app_logging()
+    app = FastAPI(
+        title="MLX Draw Backend",
+        version=__version__,
+        description="Purpose-built Python/MLX generation backend for the MLX Draw canvas.",
+    )
+    app.state.settings = settings
+    app.state.version = __version__
+    app.state.models = ModelManager(settings)
+    app.state.jobs = JobManager(app.state.models)
+    app.state.vlm = VlmService()
+    app.state.asr = AsrService()
+    app.state.segmentation = SegmentationService()
+    app.state.geometry = GeometryService()
+    app.state.inpainting = InpaintingService()
+    app.state.support_assets = initial_support_state()
+    app.state.bootstrapper = SupportAssetBootstrapper(
+        app.state.support_assets, EnabledFeatures(settings.features_path)
+    )
+    if settings.bootstrap_assets:
+        app.state.bootstrapper.start()
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(health.router)
+    app.include_router(models.router)
+    app.include_router(jobs.router)
+    app.include_router(segment.router)
+    app.include_router(inpaint.router)
+    app.include_router(geometry.router)
+    app.include_router(vlm.router)
+    app.include_router(asr.router)
+    register_error_handlers(app)
+    return app

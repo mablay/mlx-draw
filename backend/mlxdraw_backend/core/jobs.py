@@ -1,0 +1,555 @@
+"""Job lifecycle: single-flight submission, event streaming, cancellation.
+
+One in-flight job per process (single-user local app): a second submit while a
+job runs is a typed 409 (`job_active`). Each job runs on a worker thread and
+pushes events onto its queue — JSON progress/control events and binary
+preview/final frames — so the WS stream handler may connect after submission
+and still observe the whole event sequence. Cancellation is a flag the sampler
+checks at the step boundary; an MLX step is one atomic UNet forward eval, so
+the step boundary is the cancellation granularity.
+
+Frame protocol on the stream: binary frames carry one image each, prefixed by
+a kind byte (0x00 preview JPEG, 0x01 final PNG); text frames are JSON events
+(`progress`, `done` metadata followed by the final frame, `error`,
+`cancelled`, `blocked`). A preview hidden by SFW screening arrives as kind
+0x02 (a blurred JPEG).
+
+The runner is a JobManager attribute, swap-able in tests with a stub that
+emits synthetic events without touching the GPU.
+"""
+
+from __future__ import annotations
+
+import queue
+import threading
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from ..imaging.pixels import (
+    pixels01_to_jpeg,
+    pixels01_to_png,
+    png_to_mask01,
+    png_to_pixels01,
+)
+from ..models.assets import TAESD_DECODER_SPEC, AssetError, ensure_asset
+from ..pipeline.controlnet import download_controlnet_weights, load_controlnet
+from ..pipeline.fp16_vae import cast_vae_fp16
+from ..pipeline.inpaint import encode_composite, feathered_frame
+from ..pipeline.lcm import CancelledGeneration
+from ..pipeline.lora import LoraMergeError, merge_lora_unet
+from ..pipeline.render import (
+    Img2ImgRequest,
+    RenderHooks,
+    Txt2ImgRequest,
+    render_img2img,
+    render_txt2img,
+)
+from ..pipeline.replace import EmptySelectionError, replace_request
+from ..pipeline.taesd import TaesdPreviewer
+from ..safety import (
+    BLOCK_THRESHOLD,
+    BLUR_THRESHOLD,
+    DetectorUnavailableError,
+    NsfwBlockedError,
+    NsfwScorer,
+    StepScreener,
+    blur_heavily,
+    load_detector,
+)
+from ..size_contract import InvalidDimensions, validate_dims
+from .latent_cache import CompositeLatentCache
+
+if TYPE_CHECKING:
+    from ..api.schemas import GenerationParams
+
+
+class JobError(Exception):
+    """Typed job-surface error: `{error: {code, message, details}}`."""
+
+    def __init__(
+        self, code: str, message: str, details: dict[str, Any] | None = None
+    ):
+        self.code = code
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+    def payload(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"code": self.code, "message": self.message}
+        if self.details:
+            out["details"] = self.details
+        return out
+
+
+def error_payload(exc: BaseException) -> dict[str, Any]:
+    """Map a runner-thread exception to the typed error event payload."""
+    if isinstance(exc, JobError):
+        return exc.payload()
+    if isinstance(exc, InvalidDimensions):
+        return {
+            "code": "invalid_dimensions",
+            "message": f"invalid generation dimensions: {exc.reason}",
+            "details": {"width": exc.width, "height": exc.height},
+        }
+    if isinstance(exc, AssetError):
+        text = str(exc)
+        offline = (
+            "not cached and offline" in text
+            or "not downloaded" in text
+            or "not installed" in text
+            or "unknown model id" in text
+        )
+        return {
+            "code": "model_not_found" if offline else "asset_not_ready",
+            "message": text,
+        }
+    if isinstance(exc, NsfwBlockedError):
+        return {
+            "code": "nsfw_blocked",
+            "message": str(exc),
+            "stage": exc.stage,
+        }
+    if isinstance(exc, LoraMergeError):
+        return {"code": "lora_merge", "message": str(exc)}
+    return {"code": "internal", "message": f"{type(exc).__name__}: {exc}"}
+
+
+@dataclass(frozen=True)
+class GenerationParams:
+    """Validated, mode-resolved generation request (core-layer shape)."""
+
+    mode: str
+    model: str
+    prompt: str
+    negative: str
+    seed: int
+    schedule_kind: str
+    steps: int
+    timestep_offset: int
+    slope: float
+    lora_asset: str | None
+    lora_strength: float | None
+    width: int | None
+    height: int | None
+    feather: int | None
+    start_sigma: float | None
+    preview_steps: tuple[int, ...]  # 1-based; final step is never previewed
+    auto_color: bool = False  # redraw only
+    sfw: bool = False  # screen source, previews and final (@doc docs/backend/sfw-screening.md)
+    # redraw only: the change mask PNG at the extract's size (1 = may
+    # change), padding already applied. Absent: a full-rect mask feathered
+    # by `feather` (@doc docs/backend/generation.md#masked-redraw-conditioning).
+    mask_png: bytes | None = None
+    variant: str = "refine"  # redraw only: refine | replace (@doc docs/backend/replace.md)
+
+
+class Job:
+    """One submitted generation: event queue, cancel flag, terminal state."""
+
+    def __init__(self, job_id: str):
+        self.id = job_id
+        self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self.cancel_event = threading.Event()
+        self.state = "running"  # running | done | error | cancelled | blocked
+
+    def emit_text(self, payload: dict[str, Any]) -> None:
+        self.events.put(("text", payload))
+
+    def emit_frame(self, frame: bytes) -> None:
+        self.events.put(("bytes", frame))
+
+
+Runner = Callable[["Job", "GenerationParams", "bytes | None", "JobManager"], None]
+
+
+def _ensure_fp16_vae(bundle: Any) -> None:
+    """Cast the VAE to fp16 once per bundle (the pristine fp32 tree is kept on
+    the bundle for the overflow fallback — a second cast from the already-fp16
+    tree would overwrite it lossily)."""
+    if getattr(bundle, "vae_fp32_params", None) is None:
+        cast_vae_fp16(bundle)
+
+
+# Server-side redraw start sigma when an exponential-schedule request does
+# not carry one: the UI's default retain (70% of the source signal survives
+# the initial noising, 1/sqrt(1 + sigma^2) = 0.70). Other schedule kinds
+# have no start point and run a full denoise.
+REDRAW_DEFAULT_START_SIGMA = ((1 / 0.70) ** 2 - 1) ** 0.5
+
+# Server-side redraw feather when the request does not carry one: the UI's
+# default paddingPercent (10%) of the extract's min side.
+REDRAW_FEATHER_FRACTION = 0.10
+
+
+def _load_cached_controlnet() -> Any:
+    """The union ControlNet from its cached, pin-verified support asset."""
+    return load_controlnet(download_controlnet_weights(allow_network=False))
+
+
+def _replace_request(
+    params: GenerationParams, extract_png: bytes, manager: JobManager
+) -> Img2ImgRequest:
+    """Resolve a Replace submission: the uploaded change mask (required and
+    size-checked at submission) is read as is, the recipe is fixed
+    (@doc docs/backend/replace.md#the-recipe)."""
+    assert params.mask_png is not None  # validated
+    pixels = png_to_pixels01(extract_png)
+    try:
+        return replace_request(
+            pixels=pixels,
+            mask01=png_to_mask01(params.mask_png),
+            controlnet=manager.require_controlnet(),
+            seed=params.seed,
+            prompt=params.prompt,
+            negative=params.negative,
+            schedule_kind=params.schedule_kind,
+            steps=params.steps,
+            timestep_offset=params.timestep_offset,
+            slope=params.slope,
+            preview_steps=frozenset(params.preview_steps),
+        )
+    except EmptySelectionError as exc:
+        raise JobError("invalid_params", str(exc)) from None
+
+
+def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequest:
+    """Resolve a redraw submission into the render-layer request.
+
+    The extract pixels are decoded at their submitted dims — never rescaled.
+    The sampler mask is the uploaded change mask when the request carries one
+    (its dims must equal the extract's); otherwise a full-coverage solid mask
+    with linear ramps feathering all four image edges (the feather comes from
+    the request or the server default).
+    """
+    pixels = png_to_pixels01(extract_png)
+    height, width = pixels.shape[:2]
+    try:
+        validate_dims(width, height)
+    except InvalidDimensions as exc:
+        raise JobError(
+            "invalid_dimensions",
+            f"invalid extract dimensions: {exc.reason}",
+            {"width": exc.width, "height": exc.height},
+        ) from None
+
+    if params.mask_png is not None:
+        mask = png_to_mask01(params.mask_png)
+        if mask.shape != (height, width):
+            raise JobError(
+                "invalid_params",
+                f"mask.png is {mask.shape[1]}x{mask.shape[0]}, the extract is "
+                f"{width}x{height}",
+            )
+    else:
+        feather = params.feather
+        if feather is None:
+            # Server default for a submission without one (or a direct
+            # JobManager caller): the UI's default paddingPercent of the
+            # extract's min side.
+            feather = max(1, round(REDRAW_FEATHER_FRACTION * min(width, height)))
+        mask = feathered_frame(width, height, feather)
+
+    start_sigma = params.start_sigma
+    if start_sigma is None and params.schedule_kind == "exponential":
+        start_sigma = REDRAW_DEFAULT_START_SIGMA
+    return Img2ImgRequest(
+        pixels=pixels,
+        mask=np.asarray(mask, dtype=np.float32),
+        seed=params.seed,
+        prompt=params.prompt,
+        schedule_kind=params.schedule_kind,
+        steps=params.steps,
+        negative=params.negative,
+        timestep_offset=params.timestep_offset,
+        slope=params.slope,
+        start_sigma=start_sigma,
+        preview_steps=frozenset(params.preview_steps),
+        auto_color=params.auto_color,
+    )
+
+
+def _step_screen(
+    detector: NsfwScorer,
+) -> Callable[[int, np.ndarray], tuple[np.ndarray, bool]]:
+    """Per-job step screen: blur a flagged preview, stop on the streak rule."""
+    rule = StepScreener()
+
+    def screen(step: int, image: np.ndarray) -> tuple[np.ndarray, bool]:
+        score = detector.score(image)
+        if rule.observe(score):
+            raise NsfwBlockedError("step", score)
+        if score >= BLUR_THRESHOLD:
+            return blur_heavily(image), True
+        return image, False
+
+    return screen
+
+
+def _run_generation(
+    job: Job,
+    params: GenerationParams,
+    extract_png: bytes | None,  # the extract blob arrives with redraw
+    manager: JobManager,
+) -> None:
+    """Default runner: load/prepare the bundle, render, stream events."""
+    models = manager.models
+    # Under SFW the detector must be ready and the redraw source clean before
+    # any checkpoint work: the job fails closed, never unscreened.
+    detector = manager.require_detector() if params.sfw else None
+    if detector is not None and extract_png is not None:
+        source_score = detector.score(png_to_pixels01(extract_png))
+        if source_score >= BLOCK_THRESHOLD:
+            raise NsfwBlockedError("source", source_score)
+    bundle = models.get_bundle(params.model)
+    _ensure_fp16_vae(bundle)
+    manager._ensure_lora(params, bundle)
+    previewer = (
+        TaesdPreviewer(ensure_asset(TAESD_DECODER_SPEC))
+        if params.preview_steps or detector is not None
+        else None
+    )
+
+    def emit_preview(image: Any, hidden: bool) -> None:
+        kind = b"\x02" if hidden else b"\x00"
+        job.emit_frame(kind + pixels01_to_jpeg(image))
+
+    hooks = RenderHooks(
+        on_progress=lambda step, total: job.emit_text(
+            {"type": "progress", "step": step, "total_steps": total}
+        ),
+        on_preview=emit_preview,
+        cancel=job.cancel_event.is_set,
+    )
+    if detector is not None:
+        hooks.screen = _step_screen(detector)
+        # Every step below the final one; the final image is checked whole.
+        hooks.screen_steps = frozenset(range(1, params.steps))
+    if params.mode == "generate":
+        result = render_txt2img(
+            bundle,
+            Txt2ImgRequest(
+                width=params.width or 0,
+                height=params.height or 0,
+                seed=params.seed,
+                prompt=params.prompt,
+                negative=params.negative,
+                schedule_kind=params.schedule_kind,
+                steps=params.steps,
+                timestep_offset=params.timestep_offset,
+                slope=params.slope,
+                preview_steps=frozenset(params.preview_steps),
+            ),
+            previewer=previewer,
+            hooks=hooks,
+        )
+        done: dict[str, Any] = {
+            "type": "done",
+            "token_counts": result.token_counts,
+            "step_seconds": [round(t, 3) for t in result.step_seconds],
+        }
+    else:
+        assert extract_png is not None  # validated at submission
+        request = (
+            _replace_request(params, extract_png, manager)
+            if params.variant == "replace"
+            else _masked_request(params, extract_png)
+        )
+        # The composite encode is deterministic in the decoded extract pixels,
+        # so a resubmit with unchanged blobs (and checkpoint) reuses the cached
+        # latent bitwise; any byte change misses by construction.
+        latent, encode_hit = manager.latents.get_or_encode(
+            params.model,
+            extract_png,
+            None,
+            encode=lambda: encode_composite(bundle, request.pixels),
+        )
+        request.latent = latent
+        result = render_img2img(
+            bundle,
+            request,
+            previewer=previewer,
+            hooks=hooks,
+        )
+        done = {
+            "type": "done",
+            "token_counts": result.token_counts,
+            "step_seconds": [round(t, 3) for t in result.step_seconds],
+            "encode_cache": "hit" if encode_hit else "miss",
+            # Latent-space blend report: unmasked region must be bitwise.
+            "preservation": {
+                "preserved_max_abs_diff": result.preservation[
+                    "preserved_max_abs_diff"
+                ],
+                "masked_mean_abs_diff": result.preservation["masked_mean_abs_diff"],
+            },
+        }
+    if detector is not None:
+        final_score = detector.score(result.image)
+        if final_score >= BLOCK_THRESHOLD:
+            raise NsfwBlockedError("final", final_score)
+    job.emit_text(done)
+    job.emit_frame(b"\x01" + pixels01_to_png(result.image))
+    job.state = "done"
+
+
+class JobManager:
+    """Owns the single in-flight job and its worker thread."""
+
+    def __init__(self, models: Any):
+        self.models = models
+        self.runner: Runner = _run_generation
+        self._lock = threading.Lock()
+        self._job: Job | None = None
+        # Composite latents keyed by submission bytes: the "tweak prompt/seed"
+        # resubmit loop skips the ~1 s fp16 VAE encode (core.latent_cache).
+        self.latents = CompositeLatentCache()
+        # SFW detector: loaded on first SFW job, swap-able in tests.
+        self.detector_loader: Callable[[], NsfwScorer] = load_detector
+        self._detector: NsfwScorer | None = None
+        # Union ControlNet: loaded on the first Replace job (a Refine job never
+        # loads it), swap-able in tests.
+        self.controlnet_loader: Callable[[], Any] = _load_cached_controlnet
+        self._controlnet: Any = None
+
+    def require_detector(self) -> NsfwScorer:
+        """The loaded detector; a typed error when its asset is not ready."""
+        if self._detector is None:
+            try:
+                self._detector = self.detector_loader()
+            except DetectorUnavailableError as exc:
+                raise JobError(
+                    "sfw_unavailable",
+                    "SFW mode is on but the NSFW detector is not ready "
+                    f"({exc}); nothing was generated",
+                ) from None
+        return self._detector
+
+    def require_controlnet(self) -> Any:
+        """The loaded union ControlNet, loaded once on first use; a typed
+        error while its support asset is not downloaded (a job never starts
+        the multi-gigabyte download itself)."""
+        if self._controlnet is None:
+            try:
+                self._controlnet = self.controlnet_loader()
+            except AssetError as exc:
+                raise JobError(
+                    "asset_not_ready",
+                    "Replace needs the union ControlNet, which is not downloaded yet "
+                    f"(support asset 'controlnet'): {exc}",
+                ) from None
+        return self._controlnet
+
+    @property
+    def active_job_id(self) -> str | None:
+        with self._lock:
+            job = self._job
+        return job.id if job is not None and job.state == "running" else None
+
+    def get(self, job_id: str) -> Job | None:
+        with self._lock:
+            job = self._job
+        return job if job is not None and job.id == job_id else None
+
+    def submit(
+        self,
+        params: GenerationParams,
+        extract_png: bytes | None = None,
+    ) -> Job:
+        """Accept a generation and start its worker thread.
+
+        Synchronous checks run before the job id is handed out: checkpoint
+        resolution (offline-only, never downloads) and LoRA compatibility;
+        single-flight is enforced against the currently running job.
+        """
+        state = self._merged_lora(params.model)
+        if state is not None and (params.lora_asset, params.lora_strength) != state:
+            raise JobError(
+                "invalid_params",
+                f"checkpoint {params.model!r} already has LoRA {state[0]!r} "
+                f"merged at strength {state[1]}; submit that configuration or "
+                f"restart the backend",
+                {"merged": {"asset_id": state[0], "strength": state[1]}},
+            )
+        # Offline-only resolution: raises AssetError (typed 404) for a
+        # not-installed catalog id before anything is accepted.
+        self.models.resolve_path(params.model)
+
+        with self._lock:
+            current = self._job
+            if current is not None and current.state == "running":
+                raise JobError(
+                    "job_active",
+                    f"job {current.id} is still running",
+                    {"job_id": current.id},
+                )
+            job = Job(uuid.uuid4().hex)
+            self._job = job
+
+        thread = threading.Thread(
+            target=self._thread_main,
+            args=(job, params, extract_png),
+            name=f"job-{job.id}",
+            daemon=True,
+        )
+        thread.start()
+        return job
+
+    def cancel(self, job_id: str) -> bool:
+        """Set the cancel flag on a running job; acknowledged by the stream."""
+        job = self.get(job_id)
+        if job is None or job.state != "running":
+            return False
+        job.cancel_event.set()
+        return True
+
+    def _thread_main(
+        self,
+        job: Job,
+        params: GenerationParams,
+        extract_png: bytes | None,
+    ) -> None:
+        try:
+            self.runner(job, params, extract_png, self)
+        except CancelledGeneration:
+            job.state = "cancelled"
+            job.emit_text({"type": "cancelled"})
+        except NsfwBlockedError as exc:
+            job.state = "blocked"
+            job.emit_text({"type": "blocked", **error_payload(exc)})
+        except BaseException as exc:  # noqa: BLE001 — thread boundary: everything maps to an event
+            job.state = "error"
+            job.emit_text({"type": "error", **error_payload(exc)})
+
+    def _merged_lora(self, model_id: str) -> tuple[str, float] | None:
+        """LoRA merged into the checkpoint's resident UNet, if any.
+
+        The merge mutates the UNet in place and is sticky for as long as the
+        bundle stays resident (an unmerge is not supported): a later job must
+        request the same asset and strength. The record lives on the bundle,
+        so an evicted and reloaded checkpoint starts pristine.
+        """
+        bundle = self.models.resident_bundle(model_id)
+        return None if bundle is None else bundle.merged_lora
+
+    def _ensure_lora(self, params: GenerationParams, bundle: Any) -> None:
+        """Merge the requested LoRA once per resident bundle, in place."""
+        state = bundle.merged_lora
+        if params.lora_asset is None or params.lora_strength is None:
+            if state is not None:
+                raise JobError(
+                    "invalid_params",
+                    f"checkpoint {params.model!r} already has LoRA {state[0]!r} "
+                    f"merged at strength {state[1]}; submit that configuration "
+                    f"or restart the backend",
+                )
+            return
+        wanted = (params.lora_asset, params.lora_strength)
+        if wanted == state:
+            return
+        path = self.models.dmd2_lora_path()
+        merge_lora_unet(bundle.unet, path, strength=params.lora_strength)
+        bundle.merged_lora = wanted

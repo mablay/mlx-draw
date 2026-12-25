@@ -1,0 +1,66 @@
+[project]
+name = "mlx-draw-backend"
+version = "0.1.0"
+description = "Python/MLX backend for the MLX Draw app"
+requires-python = ">=3.10"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
+# Runtime: MLX pipeline + FastAPI/uvicorn transport + HF hub asset resolution.
+# (torch is NOT a runtime dep: it's for local validation.)
+dependencies = [
+  "mlx>=0.29",
+  "fastapi",
+  "uvicorn",
+  "huggingface-hub",
+  "requests", # ranged header GETs for catalog verification
+  "numpy",
+  "pillow",
+  "pydantic>=2",
+  "python-multipart", # multipart form parsing for POST /jobs
+  # Vendored CLIP BPE tokenizer (pipeline/mlx_vendor/tokenizer.py).
+  "regex",
+]
+
+[project.optional-dependencies]
+# Qwen3.5-on-MLX vision-language runtime (pinned: its Qwen3.5
+# implementation tracks the checkpoint key layout, so version drift is the
+# main reproduction risk). An extra, not a base dep: mlx-vlm needs
+# transformers>=5.14, a heavy resolution constraint kept out of the default
+# runtime install.
+vlm = ["mlx-vlm==0.7.12", "huggingface-hub"]
+# mlx-audio STT runtime (Qwen3-ASR). Also needs transformers>=5.14, so it
+# lives in the same resolution family as the vlm extra.
+stt = ["mlx-audio==0.6.5", "huggingface-hub"]
+# SAM 2.1 cut-out segmentation runtime (mlx-sam). mlx-sam is a
+# Python-3.14-only package (pinned: its checkpoint key layout tracks the
+# converted MLX checkpoints, so version drift is the main reproduction risk),
+# so the extra carries a python marker and stays out of the default 3.13
+# resolution. Serve/test the /segment surface under 3.14:
+#   uv run --directory backend --python 3.14 --extra segmentation ...
+segmentation = ["mlx-sam==0.3.0; python_version >= '3.14'"]
+
+[dependency-groups]
+dev = [
+  "pytest",
+  "httpx", # fastapi TestClient transport
+  "pyright",
+  "types-requests>=2.33.0.20261030",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+# Vendored ml-examples stable-diffusion reference code stays unmodified by lint
+extend-exclude = ["mlxdraw_backend/pipeline/mlx_vendor"]
+
+[tool.ruff.lint.per-file-ignores]
+# Package marker inside the "backend" directory is not the module name.
+"__init__.py" = ["N999"]
+# Validation scripts bootstrap sys.path before their imports (GPU/local only).
+"scripts/*.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "gpu: requires Apple-silicon GPU + an installed checkpoint (run with MLXDRAW_GPU_TESTS=1)",
+]

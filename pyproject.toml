@@ -1,0 +1,18 @@
+[project]
+name = "mlx-draw"
+version = "0.0.0"
+description = "MLX Draw monorepo: canvas SPA, mlx backend with diffusion image generation and VLM support."
+requires-python = ">=3.10"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["backend"]
+
+[tool.ruff.lint.per-file-ignores]
+# Shared baseline. Ruff resolves config from the nearest pyproject.toml, so
+# members with their own pyproject repeat the overrides they need locally.
+"__init__.py" = ["N999"]
