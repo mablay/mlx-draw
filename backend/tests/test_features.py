@@ -84,7 +84,7 @@ def test_a_damaged_file_means_nothing_is_enabled(tmp_path: Path):
     assert EnabledFeatures(path).load() == {"captions"}
 
 
-def test_progress_counts_bytes_and_ignores_file_counts():
+def test_progress_is_the_larger_byte_count_and_ignores_file_counts():
     state: dict = {"downloaded_bytes": 0}
     bar_class = boot.progress_bar_class(state)
     download = bar_class(total=100, initial=10, unit="B", unit_scale=True)
@@ -93,6 +93,10 @@ def test_progress_counts_bytes_and_ignores_file_counts():
     transfer.update(25)
     bar_class(total=3, unit="it").update(1)
     assert state["downloaded_bytes"] == 40
+    transfer.update(50)  # received, but not written to the file yet
+    assert state["downloaded_bytes"] == 75
+    download.update(60)
+    assert state["downloaded_bytes"] == 100
 
 
 def test_weights_must_be_present_before_a_snapshot_counts(

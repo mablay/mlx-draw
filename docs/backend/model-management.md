@@ -122,9 +122,8 @@ Offline-only local discovery, never a network request:
 
 Each discovery record carries a stable id (catalog id, else the filename
 stem), filename, absolute path, source (`models_root` or `hf_cache`), size
-in bytes, architecture, and the catalog sha256 when known. Local files
-outside the catalog (downloads dropped into the models root) flow through
-the same discovery path.
+in bytes, architecture, and the catalog sha256 when known. Files
+dropped into the models root flow through the same discovery path.
 
 ### Remote candidates (`GET /models/catalog`)
 
@@ -180,8 +179,9 @@ verified against the verification-time content hash (see
 [Downloads](#downloads)). If the entry has not been verified yet, install
 performs the verification first, so a non-SDXL header is still refused
 before any weight bytes are fetched. Installing an already-installed entry
-is a no-op. The call returns once the checkpoint is installed; it then
-appears in `GET /models` and becomes selectable for jobs.
+is a no-op. The call answers at once and the install runs in the background,
+one at a time (another entry is refused meanwhile). `GET /models` reports its
+bytes or its error, and lists the checkpoint only once it is checked.
 
 ## Resolution
 

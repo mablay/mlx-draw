@@ -20,7 +20,7 @@
 
       <template v-if="feature.status === 'downloading'">
         <p>Downloading {{ gbLabel(feature.download_bytes) }}. You can keep working.</p>
-        <FeatureProgress :info="feature" />
+        <DownloadProgress :info="feature" />
       </template>
       <p v-else-if="feature.status === 'ready'">Ready to use.</p>
       <template v-else>
@@ -48,7 +48,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import FeatureProgress from '@/components/chrome/FeatureProgress.vue'
+import DownloadProgress from '@/components/chrome/DownloadProgress.vue'
 import { useFeatures } from '@/composables/useFeatures'
 import { gbLabel } from '@/composables/useModelsDialog'
 

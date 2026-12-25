@@ -169,9 +169,21 @@ export interface DiskUsageInfo {
   total_bytes: number
 }
 
+/** The image model being installed, or the last install that failed. */
+export interface ModelInstallInfo {
+  id: string
+  title: string
+  status: 'downloading' | 'failed'
+  /** Null until the size is known. */
+  download_bytes: number | null
+  downloaded_bytes: number
+  error: string | null
+}
+
 export interface ModelsInfo {
   models: ModelInfo[]
   installed_catalog_ids: string[]
+  install?: ModelInstallInfo | null
   support_assets: SupportAssetStatus
   features: Partial<Record<FeatureKey, FeatureInfo>>
   disk_usage: DiskUsageInfo
@@ -217,9 +229,8 @@ export interface VerificationInfo {
 
 export interface InstallInfo {
   id: string
+  /** True when the model was already there; false when its download started. */
   installed: boolean
-  path: string
-  size_bytes: number | null
 }
 
 export interface DeleteModelInfo {
@@ -249,6 +260,7 @@ export function verifyCatalogEntry(id: string): Promise<VerificationInfo> {
   return fetchJson(`/models/catalog/${encodeURIComponent(id)}`)
 }
 
+/** Start an install; answers before the download finishes. */
 export function installCatalogEntry(id: string): Promise<InstallInfo> {
   return fetchJson(`/models/catalog/${encodeURIComponent(id)}/install`, { method: 'POST' })
 }

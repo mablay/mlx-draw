@@ -21,6 +21,8 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
+from huggingface_hub.utils import tqdm
+
 from ..core.settings import Settings
 from ..pipeline.bundle import SdxlBundle
 from .assets import DMD2_LORA_SPEC, AssetError, ensure_asset, resolve_local
@@ -182,13 +184,16 @@ class ModelManager:
 
     # --- installation (the only weight-byte path) ---------------------------
 
-    def install_entry(self, model_id: str) -> tuple[Path, bool]:
+    def install_entry(
+        self, model_id: str, tqdm_class: type[tqdm] | None = None
+    ) -> tuple[Path, bool]:
         """Install a catalog entry; (path, already_present).
 
         Unverified entries are verified first, so a non-SDXL header is
         refused before any weight bytes are fetched. The download is
         sha-pinned against the verification-time content hash;
-        re-installing an installed entry is a no-op.
+        re-installing an installed entry is a no-op. `tqdm_class` receives
+        the download's byte progress.
         """
         entry = self._require_entry(model_id)
         cached = self.installed_path(entry)
@@ -197,8 +202,8 @@ class ModelManager:
 
         result = self._verify(entry)
         if entry.layout == LAYOUT_FOLDER:
-            return self._install_folder(entry, result), False
-        return self._install_single_file(entry, result), False
+            return self._install_folder(entry, result, tqdm_class), False
+        return self._install_single_file(entry, result, tqdm_class), False
 
     def _require_entry(self, model_id: str) -> CatalogEntry:
         entry = self.catalog.get_entry(model_id)
@@ -215,7 +220,9 @@ class ModelManager:
             self.catalog.record_verification(result)
         return result
 
-    def _install_single_file(self, entry: CatalogEntry, result) -> Path:
+    def _install_single_file(
+        self, entry: CatalogEntry, result, tqdm_class: type[tqdm] | None
+    ) -> Path:
         import hashlib
         import os
 
@@ -225,7 +232,11 @@ class ModelManager:
 
         if entry.filename is None:
             raise AssetError(f"catalog entry {entry.id} has no single-file filename")
-        path = Path(hf_hub_download(repo_id=entry.repo_id, filename=entry.filename))
+        path = Path(
+            hf_hub_download(
+                repo_id=entry.repo_id, filename=entry.filename, tqdm_class=tqdm_class
+            )
+        )
         pin = self.catalog.pin_for(entry) or result.content_hash
         if pin:
             digest = hashlib.sha256()
@@ -240,7 +251,9 @@ class ModelManager:
                 )
         return path
 
-    def _install_folder(self, entry: CatalogEntry, result) -> Path:
+    def _install_folder(
+        self, entry: CatalogEntry, result, tqdm_class: type[tqdm] | None
+    ) -> Path:
         import hashlib
 
         from huggingface_hub import snapshot_download
@@ -251,6 +264,7 @@ class ModelManager:
             repo_id=entry.repo_id,
             allow_patterns=result.files
             + _FOLDER_INSTALL_PATTERNS,  # tokenizers/scheduler/index beside the verified weights
+            tqdm_class=tqdm_class,  # type: ignore[arg-type]
         )
         for component, pin in result.pins.items():
             path = Path(snapshot) / component

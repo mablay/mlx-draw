@@ -95,9 +95,21 @@ class DiskUsage(BaseModel):
     total_bytes: int
 
 
+class ModelInstallState(BaseModel):
+    """The image model being installed, or the last install that failed."""
+
+    id: str
+    title: str
+    status: Literal["downloading", "failed"]
+    download_bytes: int | None = Field(description="None until the size is known")
+    downloaded_bytes: int
+    error: str | None = None
+
+
 class ModelsResponse(BaseModel):
     models: list[ModelInfo]
     installed_catalog_ids: list[str]
+    install: ModelInstallState | None = None
     support_assets: SupportAssetStatus
     features: dict[str, FeatureState]
     disk_usage: DiskUsage
@@ -168,9 +180,10 @@ class VerificationResponse(BaseModel):
 
 class InstallResponse(BaseModel):
     id: str
-    installed: bool = Field(description="False when this call performed the download")
-    path: str
-    size_bytes: int | None = None
+    installed: bool = Field(
+        description="True when the model was already there; False when its "
+        "download runs in the background, see `install` in GET /models"
+    )
 
 
 # --- job submission ---------------------------------------------------------

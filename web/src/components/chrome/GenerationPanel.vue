@@ -754,8 +754,9 @@ const autoEffortValue = computed(() =>
 // Model picker: local-only list from useCheckpoints (installing happens in
 // the Models dialog). Until the fetch resolves (or if it fails) the dropdown
 // offers the persisted value alone; the persisted default '' shows a
-// pick-a-model placeholder. A missing selection is not auto-replaced — the
-// Setup Check pick-model row owns steering the user to a valid model.
+// pick-a-model placeholder. A selected model that is not installed is not
+// replaced here; only an empty selection is filled, at page load
+// (@doc docs/frontend/models-dialog.md#first-start).
 const checkpoints = useCheckpoints()
 const modelsDialog = useModelsDialog()
 const modelOptions = computed<CheckpointOption[]>(() => {

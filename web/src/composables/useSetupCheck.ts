@@ -366,6 +366,7 @@ export function useSetupCheck() {
     detectorState,
     checking,
     checkAll,
+    probeBackend,
     recheck,
     revealSetupCheck,
   }

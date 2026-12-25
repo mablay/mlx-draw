@@ -64,11 +64,6 @@ export function featureStatus(key: FeatureKey): SupportAssetState | 'unknown' {
   return infoFor(key)?.status ?? 'unknown'
 }
 
-/** Download progress in whole percent. */
-export function featureProgress(info: FeatureInfo): number {
-  return Math.min(100, Math.floor((info.downloaded_bytes / info.download_bytes) * 100))
-}
-
 /**
  * Whether `key` can be used now. When it is not enabled, still downloading
  * or failed, the feature dialog opens and the answer is false.

@@ -104,27 +104,29 @@ def fetch_asr(tqdm_class: type[tqdm] | None = None) -> None:
 
 
 def progress_bar_class(state: AssetState) -> type[tqdm]:
-    """A tqdm class that adds a download's bytes to `state["downloaded_bytes"]`.
+    """A tqdm class that reports a download's bytes as `state["downloaded_bytes"]`.
 
     huggingface_hub counts bytes in bars with the unit "B", and may count the
-    same bytes twice: once as network transfer, once as file content. Only the
-    file content is added; it reaches exactly the file size. Nothing is
-    printed.
+    same bytes twice: once as network transfer, once as file content. The
+    content of a large file is written long after it was received, so the
+    larger count is reported; the content reaches exactly the file size.
+    Nothing is printed.
     """
+    counted = {"transfer": 0, "content": 0}
 
     class StateBar(tqdm):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             name = str(kwargs.get("name") or "")
-            self._counts_bytes = kwargs.get("unit") == "B" and not name.endswith(
-                ".transfer"
-            )
+            self._counter = "transfer" if name.endswith(".transfer") else "content"
+            self._counts_bytes = kwargs.get("unit") == "B"
             kwargs["disable"] = True
             super().__init__(*args, **kwargs)
             self._add(kwargs.get("initial") or 0)
 
         def _add(self, count: float) -> None:
             if self._counts_bytes:
-                state["downloaded_bytes"] = state.get("downloaded_bytes", 0) + int(count)
+                counted[self._counter] += int(count)
+                state["downloaded_bytes"] = max(counted.values())
 
         def update(self, n: float | None = 1) -> bool | None:
             self._add(n or 0)

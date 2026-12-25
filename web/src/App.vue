@@ -36,6 +36,7 @@
       <HotkeysDialog />
       <ProjectBrowserDialog />
       <ProjectNameDialog />
+      <FirstStartDialog />
       <FeatureDialog />
       <DestructiveConfirmModal />
       <SfwBlockedNotice />
@@ -62,10 +63,12 @@ import ModifierGestureHud from '@/components/transient/ModifierGestureHud.vue'
 import EyedropperMagnifier from '@/components/transient/EyedropperMagnifier.vue'
 import ToastStack from '@/components/transient/ToastStack.vue'
 import DestructiveConfirmModal from '@/components/transient/DestructiveConfirmModal.vue'
+import FirstStartDialog from '@/components/transient/FirstStartDialog.vue'
 import FeatureDialog from '@/components/transient/FeatureDialog.vue'
 import SfwBlockedNotice from '@/components/transient/SfwBlockedNotice.vue'
 import { useAutosave } from '@/composables/useAutosave'
 import { useEyedropperGesture } from '@/composables/useEyedropperGesture'
+import { startFirstStart } from '@/composables/useFirstStart'
 import { useHotkeyDispatch } from '@/composables/useHotkeyDispatch'
 import { usePasteListener } from '@/composables/usePasteListener'
 import { useStartupRestore } from '@/composables/useStartupRestore'
@@ -77,6 +80,7 @@ useEyedropperGesture()
 useAutosave()
 useStartupRestore()
 void startProjectsFolder()
+void startFirstStart()
 </script>
 
 <style>

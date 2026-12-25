@@ -10,7 +10,7 @@
 // hot-reloaded — same known limitation the stack listener had.
 //
 // Guards, in order: the destructive confirm modal and the open shortcuts,
-// project browser and project name dialogs block every hotkey; editable targets keep native text editing — including meta-combos
+// first-start, project browser and project name dialogs block every hotkey; editable targets keep native text editing — including meta-combos
 // (cmd+z in the generation prompt textarea is text undo, not document
 // undo); then, in scope precedence
 // order (table order within a scope), the first binding whose effective
@@ -26,6 +26,7 @@ import { hotkeyBindings } from '@/hotkeys/registry'
 import { comboFor, comboFromEvent, sameCombo } from '@/hotkeys/config'
 import { useConfirmStore } from './useConfirmStore'
 import { useFeatures } from './useFeatures'
+import { useFirstStart } from './useFirstStart'
 import { useHotkeysDialog } from './useHotkeysDialog'
 import { useProjectBrowser } from './useProjectBrowser'
 import { useProjectNameDialog } from './useProjectNameDialog'
@@ -58,7 +59,7 @@ export function resolveHotkey(pressed: HotkeyCombo, editable = false): HotkeyBin
 
 function onKeyDown(event: KeyboardEvent): void {
   if (useConfirmStore().state.open || useFeatures().asked.value !== null) return
-  if (useHotkeysDialog().open.value) return
+  if (useHotkeysDialog().open.value || useFirstStart().blocking.value) return
   if (useProjectBrowser().open.value || useProjectNameDialog().state.open) return
 
   const pressed = comboFromEvent(event)

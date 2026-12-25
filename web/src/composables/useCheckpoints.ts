@@ -16,10 +16,10 @@
 // which owns install (verify → size-confirm → install → refresh via
 // useModelsDialog) and delete.
 //
-// While any support asset reports `downloading` (the backend's startup
-// bootstrapper), `GET /models` is polled every ~4 s so statuses flip to
-// `ready` in the UI without a manual refresh; polling stops when nothing
-// is downloading.
+// While a support asset or an image model is downloading, `GET /models` is
+// polled every ~4 s so progress and statuses update without a manual
+// refresh; polling stops when nothing is downloading. A failed request in
+// between does not stop it.
 //
 // Architecture detection comes from the backend's classification, surfaced
 // as an informational badge in the Models dialog (the backend serves SDXL
@@ -67,15 +67,17 @@ let catalogInflight: Promise<void> | null = null
  */
 let catalogSeq = 0
 
-// -- support-asset downloading poll (~4 s) -----------------------------------
+// -- download poll (~4 s) -----------------------------------
 
 const POLL_INTERVAL_MS = 4000
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 function syncPolling(): void {
-  const downloading = Object.values(modelsInfo.value?.support_assets ?? {}).some(
-    (asset) => asset.status === 'downloading',
-  )
+  const info = modelsInfo.value
+  if (info === null) return
+  const downloading =
+    info.install?.status === 'downloading' ||
+    Object.values(info.support_assets).some((asset) => asset.status === 'downloading')
   if (downloading && pollTimer === null) {
     pollTimer = setInterval(() => {
       void loadLocal()

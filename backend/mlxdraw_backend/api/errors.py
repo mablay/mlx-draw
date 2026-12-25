@@ -18,6 +18,7 @@ from ..geometry import GeometryUnavailableError
 from ..inpainting import InpaintingUnavailableError
 from ..models.assets import AssetError
 from ..models.inflight import CheckpointFormatError
+from ..models.installer import InstallActiveError
 from ..models.loader import ModelValidationError
 from ..models.manager import UnknownCatalogEntryError, UnsupportedArchitectureError
 from ..models.verify import CatalogUnreachableError
@@ -31,6 +32,7 @@ STATUS_BY_CODE = {
     "model_readonly": 409,
     "job_not_found": 404,
     "job_active": 409,
+    "install_active": 409,
     "catalog_unreachable": 502,
     "asset_not_ready": 409,
     "vlm_unavailable": 503,
@@ -110,6 +112,10 @@ def register_error_handlers(app: FastAPI) -> None:
         _: Request, exc: UnknownCatalogEntryError
     ) -> JSONResponse:
         return error_response("model_not_found", f"unknown model id {exc.args[0]!r}")
+
+    @app.exception_handler(InstallActiveError)
+    async def _install_active(_: Request, exc: InstallActiveError) -> JSONResponse:
+        return error_response("install_active", str(exc))
 
     @app.exception_handler(CatalogUnreachableError)
     async def _catalog_unreachable(_: Request, exc: CatalogUnreachableError) -> JSONResponse:

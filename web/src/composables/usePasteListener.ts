@@ -14,6 +14,7 @@
 import { pasteFromDataTransfer } from '@/application/clipboard'
 import { useConfirmStore } from './useConfirmStore'
 import { useFeatures } from './useFeatures'
+import { useFirstStart } from './useFirstStart'
 import { isEditableTarget } from './useHotkeyDispatch'
 import { useHotkeysDialog } from './useHotkeysDialog'
 
@@ -21,6 +22,7 @@ let pasteListenerAttached = false
 
 function onPaste(event: ClipboardEvent): void {
   if (useConfirmStore().state.open || useFeatures().asked.value !== null) return
+  if (useFirstStart().blocking.value) return
   if (useHotkeysDialog().open.value) return
   if (isEditableTarget(event)) return
   const data = event.clipboardData

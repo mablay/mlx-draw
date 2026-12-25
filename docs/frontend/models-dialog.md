@@ -7,6 +7,19 @@ happens here — every other surface (the Generation panel's model dropdown,
 the burger menu's Backend rows) is local-only and steers the user into this dialog
 when something is missing.
 
+## First start
+
+On every page load the app looks for an image model, once:
+
+- **None installed**: a small dialog asks the user to choose one. It offers
+  two recommended models with what they are good at and their size, the way
+  to the full Models dialog, and **Not now**, which leaves the app usable
+  until the next page load asks again. While the model downloads the dialog
+  shows the progress and can be closed.
+- **The backend does not answer**: a notice, which blocks nothing, says how
+  to start it. The app keeps trying and then goes on with the check.
+- **Models installed but none ever selected**: the first one is selected.
+
 ## Layout
 
 A single scrollable modal under a sticky header. The header shows the
@@ -69,11 +82,11 @@ Actions per entry:
   ranged header fetch, done once per entry and cached; a failure shows the
   error and the Hugging Face link inside the expansion, and collapsing and
   re-expanding retries.
-- **Install** runs verify → size confirmation → install. The install is a
-  long-running synchronous download without progress or cancel, so the
-  button shows an indeterminate busy state and only one install can run at
-  a time. After it finishes the local list refreshes and the entry moves
-  to Local models.
+- **Install** runs verify → size confirmation → install. The backend
+  downloads in the background, one model at a time, without a way to cancel.
+  Local models shows the progress, also after a page reload, and the error of
+  a failed install. A toast announces the end. A new model becomes the
+  selected one unless the selected model is installed.
 
 The section header has a search input next to the Refresh button. Search
 queries the Hub live (the default list comes from the cached snapshot):
@@ -93,10 +106,9 @@ exactly like one from the default list.
 The local model state (installed list, support-asset statuses, disk
 usage) comes from the backend's model endpoint, re-fetched on demand
 (opening the dialog, Setup Check re-runs, after installs and deletes).
-While any support asset reports `downloading` — the startup bootstrapper
-at work — the frontend polls the local state every few seconds so rows
-flip to ready without a manual refresh; polling stops once nothing is
-downloading.
+While a support asset or an image model is downloading, the frontend polls
+the local state every few seconds, so progress and statuses update without a
+manual refresh; polling stops once nothing is downloading.
 
 ## Relationship to other surfaces
 

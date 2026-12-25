@@ -20,6 +20,7 @@ from ..geometry import GeometryService
 from ..inpainting import InpaintingService
 from ..models.bootstrapper import SupportAssetBootstrapper, initial_support_state
 from ..models.features import EnabledFeatures
+from ..models.installer import ModelInstaller
 from ..models.manager import ModelManager
 from ..segmentation import SegmentationService
 from ..vlm import VlmService
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.version = __version__
     app.state.models = ModelManager(settings)
+    app.state.installer = ModelInstaller(app.state.models)
     app.state.jobs = JobManager(app.state.models)
     app.state.vlm = VlmService()
     app.state.asr = AsrService()

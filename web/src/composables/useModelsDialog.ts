@@ -7,16 +7,16 @@
 //
 // Install flow (moved here from the old picker flow): verify the not-yet-
 // installed catalog entry (one ranged header GET — size, flagged keywords,
-// embedded LoRA/embedding counts), ask for a size confirmation, install
-// (indeterminate busy state — the backend install is a long-running
-// synchronous POST without progress or cancel), then refresh the local
-// list. Install errors surface as toasts.
+// embedded LoRA/embedding counts), ask for a size confirmation, start the
+// install. The backend downloads in the background and reports the progress
+// with the local model state; the end of an install, good or bad, is
+// announced as a toast wherever the user is by then.
 //
 // Delete flow: the destructive confirm (useConfirmStore) guards the call;
 // only HF-cache-installed catalog checkpoints are deletable, and the
 // backend answers with the freed bytes, surfaced as a toast.
 
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import {
   BackendError,
   deleteModel,
@@ -28,6 +28,7 @@ import {
 import { useCheckpoints } from './useCheckpoints'
 import { useConfirmStore } from './useConfirmStore'
 import { useToastStore } from './useToastStore'
+import { useUiPrefs } from './useUiPrefs'
 
 /** Debounce for the catalog search input (ms). */
 const SEARCH_DEBOUNCE_MS = 300
@@ -52,11 +53,29 @@ export function gbLabel(bytes: number | null | undefined): string {
   return `${(bytes / 1e9).toFixed(2)} GB`
 }
 
+/** Bytes of a download so far; a null total is not known yet. */
+export interface DownloadBytes {
+  downloaded_bytes: number
+  download_bytes: number | null
+}
+
+/** Download progress in whole percent, or null without a known size. */
+export function downloadPercent(info: DownloadBytes): number | null {
+  if (info.download_bytes === null || info.download_bytes <= 0) return null
+  return Math.min(100, Math.floor((info.downloaded_bytes / info.download_bytes) * 100))
+}
+
 // -- module-singleton state ---------------------------------------------------
 
 const open = ref(false)
-/** Catalog entry currently installing (indeterminate busy state). */
-const installingId = ref<string | null>(null)
+/** Catalog entry whose install is being confirmed or requested. */
+const requestedId = ref<string | null>(null)
+/** The install the backend works on; kept here to announce how it ended. */
+const running = ref<{ id: string; title: string } | null>(null)
+/** The request that starts an install is on its way. */
+let requesting = false
+/** Catalog entry that keeps every other one from being installed. */
+const installingId = computed(() => requestedId.value ?? running.value?.id ?? null)
 /** Local checkpoint currently being deleted (busy state). */
 const deletingId = ref<string | null>(null)
 /** Entry ids with a Details expansion currently open. */
@@ -74,6 +93,51 @@ let searchDebounce: ReturnType<typeof setTimeout> | null = null
 const searching = ref(false)
 /** True while a Load-more request is in flight. */
 const loadingMore = ref(false)
+
+/** Start an install and follow it. The caller has shown the size. */
+async function startInstall(entry: { id: string; title: string }): Promise<void> {
+  if (running.value !== null) return
+  running.value = { id: entry.id, title: entry.title }
+  requesting = true
+  try {
+    await installCatalogEntry(entry.id).finally(() => (requesting = false))
+    // The fresh state starts the download polling.
+    await useCheckpoints().refreshLocal()
+  } catch (err) {
+    running.value = null
+    useToastStore().push(err instanceof BackendError ? err.message : 'Install failed', 'error')
+  }
+}
+
+/** A new model is selected unless the selected one can be used. */
+function selectInstalled(id: string): void {
+  const { lastGenerationParams } = useUiPrefs()
+  if (useCheckpoints().isInstalled(lastGenerationParams.value.model)) return
+  lastGenerationParams.value = { ...lastGenerationParams.value, model: id }
+}
+
+// Every fresh model state tells how the running install is doing. A page
+// loaded during an install picks it up here.
+watch(useCheckpoints().modelsInfo, (info) => {
+  if (info === null) return
+  const install = info.install ?? null
+  if (install?.status === 'downloading') {
+    running.value = { id: install.id, title: install.title }
+    return
+  }
+  const ended = running.value
+  if (ended === null) return
+  // The request that starts the install may still be on its way.
+  if (requesting) return
+  running.value = null
+  if (useCheckpoints().isInstalled(ended.id)) {
+    selectInstalled(ended.id)
+    useToastStore().push(`${ended.title} is ready to use`)
+  } else {
+    const reason = install?.id === ended.id && install.error ? `: ${install.error}` : ''
+    useToastStore().push(`${ended.title} was not installed${reason}`, 'error')
+  }
+})
 
 export function useModelsDialog() {
   const { refreshLocal, refresh, searchCatalog, loadMoreCatalog, catalogError } = useCheckpoints()
@@ -175,18 +239,17 @@ export function useModelsDialog() {
   }
 
   /**
-   * Verify → size-confirm → install → refresh, for a not-installed catalog
-   * entry. Resolves true only when the model is installed locally, so the
-   * caller can act on it; false leaves everything untouched.
+   * Verify → size-confirm → start the install, for a not-installed catalog
+   * entry. Resolves when the download runs or nothing was started.
    */
-  async function installCandidate(entry: CatalogEntry): Promise<boolean> {
+  async function installCandidate(entry: CatalogEntry): Promise<void> {
     const toast = useToastStore()
     const confirm = useConfirmStore()
     if (installingId.value !== null) {
       toast.push('An install is already running', 'error')
-      return false
+      return
     }
-    installingId.value = entry.id
+    requestedId.value = entry.id
     try {
       const cached = detailCache.get(entry.id)
       const verified = cached ?? (await verifyCatalogEntry(entry.id))
@@ -207,16 +270,11 @@ export function useModelsDialog() {
         message: lines.join('\n'),
         confirmLabel: gb ? `Install (${gb} GB)` : 'Install',
       })
-      if (!ok) return false
-      await installCatalogEntry(entry.id)
-      await refreshLocal()
-      toast.push(`${entry.title} installed`, 'info')
-      return true
+      if (ok) await startInstall(entry)
     } catch (err) {
       toast.push(err instanceof BackendError ? err.message : 'Install failed', 'error')
-      return false
     } finally {
-      installingId.value = null
+      requestedId.value = null
     }
   }
 
@@ -261,6 +319,7 @@ export function useModelsDialog() {
     toggleDetails,
     detailsFor,
     installCandidate,
+    startInstall,
     deleteLocal,
     onSearchInput,
     commitSearch,

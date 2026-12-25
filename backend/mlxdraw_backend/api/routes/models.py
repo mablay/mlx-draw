@@ -19,7 +19,8 @@ network behavior, and lifecycle:
   ranged header GET (no weight bytes) confirms architecture, detects
   embedded LoRA/embedding weights, and captures the download pin.
 - `POST /models/catalog/{id}/install` — explicit installation, the only
-  path that fetches weight bytes: sha-pinned, idempotent.
+  path that fetches weight bytes: sha-pinned, idempotent. Answers at once;
+  `GET /models` reports the progress.
 - `POST /features/enable` — enables opt-in features: queues their model
   downloads in the background and answers at once with every feature's
   state. Enabling a failed feature again retries it.
@@ -48,6 +49,7 @@ from ..schemas import (
     FeatureState,
     InstallResponse,
     ModelInfo,
+    ModelInstallState,
     ModelsResponse,
     SizeContract,
     SupportAssetState,
@@ -62,7 +64,12 @@ router = APIRouter(tags=["models"])
 def list_models(request: Request) -> ModelsResponse:
     manager = request.app.state.models
     settings = request.app.state.settings
+    install = request.app.state.installer.current()
     infos, installed = manager.list_local()
+    if install is not None:
+        # Files may be in place before the install has checked them.
+        infos = [info for info in infos if info.id != install["id"]]
+        installed = [entry_id for entry_id in installed if entry_id != install["id"]]
     states = _support_states(request.app.state.support_assets)
     checkpoints_bytes = sum(info.size_bytes for info in infos)
     support_bytes = sum(
@@ -71,6 +78,7 @@ def list_models(request: Request) -> ModelsResponse:
     return ModelsResponse(
         models=[ModelInfo(**info.__dict__) for info in infos],
         installed_catalog_ids=installed,
+        install=None if install is None else ModelInstallState(**install),
         support_assets=SupportAssetStatus(**states),
         features=_feature_states(request.app.state.support_assets, states),
         disk_usage=DiskUsage(
@@ -200,17 +208,14 @@ def verify_catalog_entry(entry_id: str, request: Request) -> VerificationRespons
     )
 
 
-@router.post("/models/catalog/{entry_id}/install", response_model=InstallResponse)
+@router.post(
+    "/models/catalog/{entry_id}/install", response_model=InstallResponse, status_code=202
+)
 def install_catalog_entry(entry_id: str, request: Request) -> InstallResponse:
     manager = request.app.state.models
     entry = _entry_or_404(manager, entry_id)
-    path, already_installed = manager.install_entry(entry_id)
-    return InstallResponse(
-        id=entry.id,
-        installed=already_installed,
-        path=str(path),
-        size_bytes=entry.size_bytes,
-    )
+    started = request.app.state.installer.start(entry)
+    return InstallResponse(id=entry.id, installed=not started)
 
 
 def _entry_or_404(manager, entry_id: str):

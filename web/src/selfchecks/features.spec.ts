@@ -13,8 +13,8 @@ import type { FeatureInfo, FeatureKey, ModelsInfo, SupportAssetState } from '@/b
 import { createEmptySprite } from '@/canvas/sprite'
 import { useCheckpoints } from '@/composables/useCheckpoints'
 import { useDocumentStore } from '@/composables/useDocumentStore'
-import { featureProgress, requireFeature, useFeatures } from '@/composables/useFeatures'
-import { useModelsDialog } from '@/composables/useModelsDialog'
+import { requireFeature, useFeatures } from '@/composables/useFeatures'
+import { downloadPercent, useModelsDialog } from '@/composables/useModelsDialog'
 import { useSessionState } from '@/composables/useSessionState'
 import { useSetupCheck } from '@/composables/useSetupCheck'
 import { captionSpriteName } from '@/composables/useSpriteName'
@@ -213,7 +213,7 @@ export async function runFeaturesSelfCheck(): Promise<CheckResult[]> {
     check('and enables what is missing or failed', enabled, [['captions', 'replace', 'turn3d']])
     check(
       'progress is in whole percent',
-      featureProgress(models({ turn3d: 'downloading' }).features.turn3d!),
+      downloadPercent(models({ turn3d: 'downloading' }).features.turn3d!),
       25,
     )
   } finally {

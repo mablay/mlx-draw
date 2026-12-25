@@ -46,7 +46,7 @@
               >
               <span class="size">{{ gbLabel(feature.download_bytes) }}</span>
               <span v-if="feature.status === 'ready'" class="badge">enabled</span>
-              <FeatureProgress
+              <DownloadProgress
                 v-else-if="feature.status === 'downloading'"
                 class="feature-progress"
                 :info="feature"
@@ -87,7 +87,25 @@
 
         <section>
           <h3>Local models</h3>
-          <div v-if="localModels.length === 0" class="section-note">No models installed.</div>
+          <div v-if="install" class="feature">
+            <div class="row" :class="`st-${install.status}`">
+              <span class="glyph"
+                ><AppIcon
+                  :name="STATUS_ICONS[install.status]"
+                  :size="14"
+                  :spin="install.status === 'downloading'"
+              /></span>
+              <span class="label">{{ install.title }}</span>
+              <DownloadProgress
+                v-if="install.status === 'downloading'"
+                class="feature-progress"
+                :info="install"
+              />
+              <span v-else class="badge">not installed</span>
+            </div>
+            <div v-if="install.status === 'failed'" class="asset-error">{{ install.error }}</div>
+          </div>
+          <div v-else-if="localModels.length === 0" class="section-note">No models installed.</div>
           <div v-for="model in localModels" :key="model.value" class="row">
             <span class="label">{{ model.label }}</span>
             <span class="meta">{{ archLabel(model.architecture) }}</span>
@@ -231,7 +249,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
-import FeatureProgress from './FeatureProgress.vue'
+import DownloadProgress from './DownloadProgress.vue'
 import { useFeatures } from '@/composables/useFeatures'
 import type { IconName } from '@/components/icons/iconRegistry'
 import { useCheckpoints, type CheckpointArch } from '@/composables/useCheckpoints'
@@ -278,6 +296,9 @@ interface AssetRow {
   size: string
   error: string | null
 }
+
+/** The running install, or the last one that failed. */
+const install = computed(() => modelsInfo.value?.install ?? null)
 
 const { features, notEnabled, enabling, enable } = useFeatures()
 const notEnabledBytes = computed(() =>
