@@ -8,6 +8,12 @@ your Mac with [MLX](https://github.com/ml-explore/mlx); there is no account
 and no cloud service. The app contacts Hugging Face to list and download
 models.
 
+> [!NOTE]
+> **MLX Draw is in an alpha phase.** Expect bugs and rough edges in the user
+> experience. Feedback is very welcome: please
+> [open an issue](https://github.com/mablay/mlx-draw/issues) if something
+> breaks, feels awkward or is missing.
+
 ## Requirements
 
 - **Mac with Apple Silicon** (M1 or later) and macOS 14 or later. Intel Macs,
