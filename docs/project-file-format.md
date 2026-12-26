@@ -63,7 +63,7 @@ The writer always writes version **4**, and the reader accepts only version 4; e
 - IndexedDB (db `mlxdraw`, store `projects`, key `current`) holds **the exact blob "Save Project" writes** — one artifact, one encode path, one decode path shared by startup restore, upload and opening from the projects folder.
 - "Save Project" writes the same blob to the document's file in the connected [projects folder](frontend/projects-folder.md), or downloads it when no folder is connected. The disk file changes only on an explicit save; browser storage also on autosave.
 - Autosave writes that blob 1.5 s after the last document mutation and flushes on tab hide / pagehide.
-- On startup the app restores from IndexedDB: absent → seed document; corrupt blob → error toast and the seed stays, with the blob deliberately left in place for possible recovery. Upload goes through the same decode path after a destructive confirm and is refused while a generation is running.
+- On startup the app restores from IndexedDB: absent → empty document; corrupt blob → error toast and the empty document stays, with the blob deliberately left in place for possible recovery. Upload goes through the same decode path after a destructive confirm and is refused while a generation is running.
 
 ## Known trade-offs
 

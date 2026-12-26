@@ -1,6 +1,7 @@
 // canvas/document.ts
 //
-// Pure document-level predicates and read helpers: which sprites persist,
+// The empty document every new project starts as, and pure document-level
+// predicates and read helpers: which sprites persist,
 // which are skipped by composite passes, the shared scene-source selector
 // (effectively visible and non-transient, optionally below the Magic Mask
 // frame), effective visibility (the sprite's own flag and its group's), and
@@ -8,6 +9,7 @@
 // No store access — callers hand in the document.
 // (@doc docs/frontend/canvas-operations.md#source-inclusion-and-effective-appearance)
 
+import { randomUuid } from '@/lib/uuid'
 import type { CanvasSprite, CanvasSpriteGroup, Document, SpriteId } from '@/types/canvas'
 
 /**
@@ -81,4 +83,22 @@ export function sceneSourcesBelowFrame(doc: Document, frameSpriteId: SpriteId): 
     throw new Error('sceneSourcesBelowFrame: frame sprite not found in this document')
   }
   return doc.sprites.slice(0, frameIndex).filter((sprite) => isSceneSource(doc, sprite))
+}
+
+/** A new project: no sprites, default canvas settings. */
+export function createEmptyDocument(): Document {
+  return {
+    id: randomUuid() as Document['id'],
+    name: 'Untitled',
+    sprites: [],
+    groups: [],
+    canvasSettings: {
+      panX: 0,
+      panY: 0,
+      zoom: 1,
+      snapEnabled: true,
+      canvasWidth: 1024,
+      canvasHeight: 1024,
+    },
+  }
 }

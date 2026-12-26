@@ -42,6 +42,16 @@ interface SpecOutcome {
 test.describe('selfchecks', () => {
   test.skip(specFiles.length === 0, 'no spec modules found under src/selfchecks/')
 
+  test('the first visit starts with an empty canvas', async ({ page }) => {
+    await page.goto('/')
+    await page.waitForSelector('.layer-stage canvas')
+    const count = await page.evaluate(async () => {
+      const store = '/src/composables/useDocumentStore.ts'
+      return (await import(store)).useDocumentStore().sprites.value.length
+    })
+    expect(count).toBe(0)
+  })
+
   for (const specFile of specFiles) {
     test(`selfcheck: ${specFile}`, async ({ page }) => {
       await page.goto('/')
@@ -53,6 +63,9 @@ test.describe('selfchecks', () => {
       const outcome = (await page.evaluate(async (file): Promise<SpecOutcome> => {
         // The specifier is built at runtime on purpose: the fixtures run
         // in the page (Vite dev server), not in the Node-side test file.
+        // The app starts empty; the specs run on a document with shapes.
+        const fixture = '/src/selfchecks/fixture.ts'
+        ;(await import(fixture)).loadShapes()
         const specifier = `/src/selfchecks/${file}`
         const module = await import(specifier)
         const entries = Object.entries(module)

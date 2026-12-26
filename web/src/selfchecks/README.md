@@ -28,7 +28,8 @@ broken imports and type drift.
 
 The runner (`e2e-selfchecks/` + `playwright.selfchecks.config.ts`) starts the
 Vite dev server (reusing one that is already running), loads the real app in
-Chromium, and — per spec file — dynamically imports the module inside the page
+Chromium, and — per spec file — loads a document with three plain shapes
+(`loadShapes` in `fixture.ts`), dynamically imports the module inside the page
 and calls every exported `run*SelfCheck()` entry point. A spec passes when
 every returned `CheckResult` has `pass: true`; failures are reported with
 their actual/expected values.
@@ -45,6 +46,7 @@ Manual fallback: the same entries can still be invoked from the browser
 console against `pnpm dev`:
 
 ```js
+;(await import('/src/selfchecks/fixture.ts')).loadShapes() // replaces the open project
 const m = await import('/src/selfchecks/codec.spec.ts')
 await m.runCodecSelfCheck() // → array of { name, pass, actual, expected }
 ```

@@ -295,7 +295,7 @@ export interface CanvasSprite {
  * z-order" is just position-in-list — which maps 1:1 onto Konva child
  * order, so there's no separate zIndex field to keep in sync.
  */
-export type SpriteList = CanvasSprite[]
+type SpriteList = CanvasSprite[]
 
 // ---------------------------------------------------------------------------
 // Groups — contiguous z-blocks

@@ -8,7 +8,7 @@
 // the stored Blob (or undefined when absent) and run codec.decode
 // themselves, so the startup-load path is shared with "Upload project". A
 // stored value that is not a Blob throws so startup can treat it as
-// corruption and fall back to the seed document (decision 8).
+// corruption and keep the empty document.
 
 import { createStore, del, get, set } from 'idb-keyval'
 

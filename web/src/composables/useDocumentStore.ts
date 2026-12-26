@@ -28,7 +28,7 @@
 
 import { computed, reactive } from 'vue'
 import { compositeThroughMask } from '@/canvas/raster'
-import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
+import { createEmptyDocument } from '@/canvas/document'
 import { identityTransform } from '@/canvas/geometry'
 import { reorderGroupBlock } from '@/canvas/reorder'
 import { clampOpacity } from '@/lib/clamp'
@@ -38,13 +38,10 @@ import {
   type CanvasSprite,
   type CanvasSpriteGroup,
   type Document,
-  type DocumentId,
-  type GenerationProvenance,
   type GroupId,
   type SpriteEffectKey,
   type SpriteEffects,
   type SpriteId,
-  type SpriteList,
   type SpriteText,
   type RasterSurface,
   type Transform,
@@ -54,74 +51,11 @@ import { useStageBridge } from './useStageBridge'
 import { recordDocumentTransition } from '@/application/journal'
 import { randomUuid } from '@/lib/uuid'
 
-function makeSeedSprite(
-  id: string,
-  transform: Transform,
-  fill: string,
-  width = 1024,
-  height = 1024,
-  provenance: GenerationProvenance | null = null,
-): CanvasSprite {
-  const triplet = createCanvasSpriteTriplet(width, height)
-  triplet.content.ctx.fillStyle = fill
-  triplet.content.ctx.fillRect(0, 0, width, height)
-  compositeThroughMask(triplet.content, triplet.mask, triplet.composite)
-  return assembleSprite(triplet, {
-    id: id as SpriteId,
-    name: null,
-    transform,
-    opacity: 1,
-    visible: true,
-    status: { kind: 'idle' },
-    provenance,
-  })
-}
-
-function createSeedDocument(): Document {
-  const sprites: SpriteList = [
-    makeSeedSprite(
-      'seed-1',
-      { x: 240, y: 180, scaleX: 0.25, scaleY: 0.25, rotation: 0 },
-      '#4f8cff',
-      1216,
-      832,
-    ),
-    makeSeedSprite(
-      'seed-2',
-      { x: 620, y: 320, scaleX: 0.25, scaleY: 0.25, rotation: -8 },
-      '#ff7a59',
-      1024,
-      1024,
-    ),
-    makeSeedSprite(
-      'seed-3',
-      { x: 980, y: 220, scaleX: 0.25, scaleY: 0.25, rotation: 6 },
-      '#54c98c',
-      832,
-      1216,
-    ),
-  ]
-  return {
-    id: 'doc-seed' as DocumentId,
-    name: 'Untitled',
-    sprites,
-    groups: [],
-    canvasSettings: {
-      panX: 0,
-      panY: 0,
-      zoom: 1,
-      snapEnabled: true,
-      canvasWidth: 1024,
-      canvasHeight: 1024,
-    },
-  }
-}
-
 interface State {
   document: Document
 }
 
-const state = reactive<State>({ document: createSeedDocument() })
+const state = reactive<State>({ document: createEmptyDocument() })
 
 export function useDocumentStore() {
   function addSprite(sprite: CanvasSprite): void {

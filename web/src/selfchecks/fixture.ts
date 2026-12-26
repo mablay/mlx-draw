@@ -1,8 +1,9 @@
 // src/selfchecks/fixture.ts
 //
 // Reusable deterministic browser fixture for the canvas-operations
-// self-checks. Pure module: no store access — callers apply the document
-// through `useDocumentStore().replaceDocument` or read from it directly.
+// self-checks. Callers apply the document through
+// `useDocumentStore().replaceDocument` or read from it directly; only
+// `loadShapes` writes to the store itself.
 //
 // The fixture scene exercises every transform/inclusion/opacity axis the
 // canvas operations rely on: overlapping sprites, fractional and
@@ -17,6 +18,7 @@
 // Drawing is plain canvas 2D ops (fills, gradients) — deterministic within
 // a browser, which the self-check comparisons rely on.
 
+import { createEmptyDocument } from '@/canvas/document'
 import { compositeThroughMask } from '@/canvas/raster'
 import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
 import {
@@ -31,6 +33,7 @@ import {
   type Transform,
 } from '@/types/canvas'
 import { neutralEffects } from '@/canvas/effects'
+import { useDocumentStore } from '@/composables/useDocumentStore'
 
 /** Configured output canvas for the fixture document (deliberately small). */
 const FIXTURE_CANVAS = { canvasWidth: 512, canvasHeight: 384 } as const
@@ -313,4 +316,44 @@ export function emptyFixtureDocument(): Document {
       canvasHeight: FIXTURE_CANVAS.canvasHeight,
     },
   }
+}
+
+/**
+ * Three plain overlapping shapes in the live document. The runner loads them
+ * before every spec, so checks that need any sprite find one; the app itself
+ * starts empty.
+ *
+ * @public Imported by the runner inside the page.
+ */
+export function loadShapes(): void {
+  const shape = (
+    id: string,
+    fill: string,
+    width: number,
+    height: number,
+    x: number,
+    y: number,
+    rotation: number,
+  ): CanvasSprite =>
+    makeSprite(
+      id,
+      null,
+      width,
+      height,
+      { x, y, scaleX: 0.25, scaleY: 0.25, rotation },
+      {
+        paint(content) {
+          content.ctx.fillStyle = fill
+          content.ctx.fillRect(0, 0, width, height)
+        },
+      },
+    )
+  useDocumentStore().replaceDocument({
+    ...createEmptyDocument(),
+    sprites: [
+      shape('shape-1', '#4f8cff', 1216, 832, 240, 180, 0),
+      shape('shape-2', '#ff7a59', 1024, 1024, 620, 320, -8),
+      shape('shape-3', '#54c98c', 832, 1216, 980, 220, 6),
+    ],
+  })
 }

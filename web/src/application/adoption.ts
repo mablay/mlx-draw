@@ -20,7 +20,7 @@
 
 import type { Document } from '@/types/canvas'
 import { ACTION_APPLIED, actionRejected, type ActionResult } from '@/types/action'
-import { randomUuid } from '@/lib/uuid'
+import { createEmptyDocument } from '@/canvas/document'
 import { useCommandStack } from '@/composables/useCommandStack'
 import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useJobsStore } from '@/composables/useJobsStore'
@@ -31,29 +31,6 @@ import { decode, isProjectFile } from '@/project/codec'
 import { projectNameOf, readFolderFile } from '@/project/projectsFolder'
 import { fromSerialized } from '@/project/fromSerialized'
 import { recordDocumentTransition } from './journal'
-
-/**
- * Fresh empty document for the "New project" action: no sprites, default
- * canvas settings. Deliberately NOT the seed document — the seed exists
- * only so a brand-new session has something to look at; an explicit "new"
- * must be empty.
- */
-function createEmptyDocument(): Document {
-  return {
-    id: randomUuid() as Document['id'],
-    name: 'Untitled',
-    sprites: [],
-    groups: [],
-    canvasSettings: {
-      panX: 0,
-      panY: 0,
-      zoom: 1,
-      snapEnabled: true,
-      canvasWidth: 1024,
-      canvasHeight: 1024,
-    },
-  }
-}
 
 /**
  * Swap the whole document in. Refused with a toast while a generation is

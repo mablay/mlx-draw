@@ -11,11 +11,9 @@
 // directly-painted backing bitmap), while the double exercises exactly the
 // code under test — the client→bitmap mapping through the pixel ratio, the
 // bounds and alpha gates, and the click-into-color-pref wiring in the brush
-// tool's paint binding. Live-app integration (real world canvas, real
-// sprites) is verified by sampling the running app's seed sprites: each
-// returns its own fill color and empty canvas returns null. It
-// snapshot-and-restores everything it touches (active tool, brush color
-// pref, confirm-modal flag, eyedropper armed flag) — no wipe.
+// tool's paint binding. It snapshot-and-restores everything it touches
+// (active tool, brush color pref, confirm-modal flag, eyedropper armed
+// flag) — no wipe.
 // Asserts: gesture arming gates (brush tool only, no modifiers, not in
 // editable targets, blocked by the confirm modal), keyup / tool-switch /
 // window-blur disarm, the repeat-keydown guard, sampling maps a client
