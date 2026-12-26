@@ -46,11 +46,16 @@ class UseGroup:
         self.lock = threading.RLock()
         self.last_session = time.monotonic()
         self._marked: list[Holding] | None = None
+        # What the running (or last) session loaded, and released for it.
+        self.loaded: list[str] = []
+        self.released: list[str] = []
 
     @contextmanager
     def session(self) -> Iterator[None]:
         with self.lock:
             self._marked = []
+            self.loaded = []
+            self.released = []
             try:
                 yield
             finally:
@@ -106,6 +111,7 @@ class Holding:
 
     def before_load(self) -> None:
         """Make room for this model. Call right before loading it."""
+        self.group.loaded.append(self.name)
         if self._keeper is not None:
             self._keeper.make_room(self)
 
@@ -176,6 +182,7 @@ class MemoryKeeper:
                 return
             if holding is not wanted and holding.try_release(f"room for {wanted.name}"):
                 missing -= holding.weights_gb * GB
+                wanted.group.released.append(holding.name)
 
     def check(self) -> None:
         """One look at pressure and idle times."""

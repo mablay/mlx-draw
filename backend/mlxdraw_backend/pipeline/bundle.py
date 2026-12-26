@@ -25,8 +25,9 @@ cfg 1, where the single positive pass is exact.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import mlx.core as mx
 
@@ -68,6 +69,13 @@ class SdxlBundle:
     # (asset id, strength) of the LoRA merged into `unet`. Lives on the bundle
     # so it vanishes with the weights when the bundle is evicted or reloaded.
     merged_lora: tuple[str, float] | None = None
+    # The VAE's precision state (pipeline.fp16_vae): whether it was cast to
+    # fp16, whether fp16 works for it, the pristine fp32 weights while they
+    # are kept, and how to read them from the checkpoint again.
+    vae_cast: bool = False
+    vae_fp16_ok: bool = True
+    vae_fp32_params: dict[str, Any] | None = None
+    load_vae_fp32: Callable[[], dict[str, Any]] | None = None
 
     def ensure_loaded(self) -> None:
         """Materialize every lazy weight (MLX "model load" cost)."""

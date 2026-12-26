@@ -75,7 +75,8 @@ One WebSocket per job carries the event sequence:
 - binary preview frames — TAESD-decoded, full-resolution JPEG (~quality 85).
   Kind `0x00` is a preview as rendered; kind `0x02` is a preview the SFW
   screen blurred.
-- `done` — the final image.
+- `done` — the final image. Its `memory` field reports the job's memory
+  peaks and what was done to fit the [budget](memory-relief.md#the-budget).
 - `error {code, message}` — typed codes for unsupported architecture, bad
   params, size-contract violations, and `sfw_unavailable` (SFW is on but the
   detector asset is not ready).

@@ -582,7 +582,7 @@ def test_replace_job_builds_the_fixed_recipe(client: TestClient, monkeypatch: py
             preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
         )
 
-    bundle = SimpleNamespace(vae_fp32_params=object())
+    bundle = SimpleNamespace(vae_cast=True)
     monkeypatch.setattr(manager.models, "get_bundle", lambda model: bundle)
     monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle: None)
     monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
@@ -646,7 +646,7 @@ def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: 
             preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
         )
 
-    monkeypatch.setattr(manager.models, "get_bundle", lambda model: SimpleNamespace(vae_fp32_params=object()))
+    monkeypatch.setattr(manager.models, "get_bundle", lambda model: SimpleNamespace(vae_cast=True))
     monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle: None)
     monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
     monkeypatch.setattr(jobs_mod, "encode_composite", lambda bundle, pixels: "latent")

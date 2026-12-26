@@ -50,7 +50,36 @@ recently used one first, until it fits. The load goes ahead either way.
 - The active checkpoint (the one used last) and the ControlNet: 30 minutes.
 - MLX's pool of freed buffers: 30 seconds without any work.
 
+## The budget
+
+A generation job also compares its own needs with the machine's size. The
+budget is the GPU working set that macOS recommends for the machine (about
+10.7 GB on a 16 GB Mac), less a margin of 0.5 GB. Before the encode, the
+sampling and each decode, the job adds the phase's
+[known peak](memory.md#encode-and-decode-peaks) to the memory in use, and
+raises that peak for a picture above one megapixel. When the sum is over the
+budget, it does the following, stopping as soon as the phase fits:
+
+1. Clear MLX's pool of freed buffers.
+2. Drop the full-precision copy of the VAE (0.3 GB). It is only needed when
+   half precision overflows, and is then read from the checkpoint file again.
+
+Neither changes the picture. A phase that still does not fit runs anyway:
+macOS may swap, which makes the job slower. On a machine with enough memory
+the budget changes nothing.
+
+`pnpm serve --memory-budget 10.7` makes the backend act as if the GPU had
+that much memory. It shows what a job would need on a smaller Mac, but not
+swapping, a slower drive or the memory of the browser.
+
 ## Observing it
+
+Every finished job logs its peak in each phase, the budget, what it did to
+fit, and which models it loaded or released; going over the budget is logged
+as a warning. The same figures are in the job's
+[done event](job-lifecycle.md#stream-ws-jobsidstream). They cover the whole
+process, including models that other features keep loaded.
+
 
 The backend logs every release with the model, its size and the reason, and
 every change of the pressure level. `memory_pressure -S -l warn -s 90` (run

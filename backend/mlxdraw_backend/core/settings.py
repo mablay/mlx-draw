@@ -38,6 +38,9 @@ class Settings:
     # SDXL checkpoints kept heap-resident; eviction drops the least-recently
     # used checkpoint (@doc docs/backend/model-management.md).
     checkpoint_lru_cap: int = DEFAULT_LRU_CAP
+    # GPU memory the backend may use, in GB, to act like a smaller machine;
+    # None for this machine's own (@doc docs/backend/memory-relief.md#the-budget).
+    memory_budget_gb: float | None = None
     # Catalog candidates: TTL cache (memory + disk) over the live refresh;
     # the bundled snapshot is the permanent offline fallback.
     catalog_cache_path: Path = field(

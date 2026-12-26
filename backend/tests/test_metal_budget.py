@@ -65,15 +65,13 @@ class _StubAE:
         return x * 0.5
 
 
-def test_encode_does_not_apply_budget(monkeypatch):
-    """The encode path must not touch the decode budget: it runs before the
-    sampling loop, where the decode limits would throttle every step."""
-    calls: list[str] = []
-    monkeypatch.setattr(fp16_vae, "apply_decode_budget", lambda: calls.append("d"))
-
+def test_encode_runs_under_its_own_limit_and_lifts_it(limits):
+    """The encode runs before the sampling loop, which a leftover limit would
+    throttle at every step."""
     bundle = type("Bundle", (), {"autoencoder": _StubAE()})()
     fp16_vae.encode_checked(bundle, np.zeros((8, 8, 3), np.float32))
-    assert calls == []
+    assert limits["mem"] == [1 * GB, metal_budget._DEFAULT_MEMORY_LIMIT]
+    assert limits["cache"] == [4 * GB, metal_budget._DEFAULT_MEMORY_LIMIT]
 
 
 def test_decode_applies_budget(monkeypatch):

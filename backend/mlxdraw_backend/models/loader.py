@@ -179,7 +179,11 @@ def load_sdxl_from_file(
 
     if tokenizer_files is None:
         tokenizer_files = ensure_tokenizer_files(allow_network=True)
-    return _assemble_bundle(sections, tokenizer_files, dtype)
+    bundle = _assemble_bundle(sections, tokenizer_files, dtype)
+    bundle.load_vae_fp32 = lambda: _vae_fp32_params(
+        inflight.remap_checkpoint(cast(dict[str, mx.array], mx.load(str(checkpoint)))).vae
+    )
+    return bundle
 
 
 # --- folder-layout (diffusers-style) source --------------------------------
@@ -249,7 +253,18 @@ def load_sdxl_from_directory(
         directory / "tokenizer_2" / "vocab.json",
         directory / "tokenizer_2" / "merges.txt",
     )
-    return _assemble_bundle(sections, tokenizer_files, dtype)
+    bundle = _assemble_bundle(sections, tokenizer_files, dtype)
+    bundle.load_vae_fp32 = lambda: _vae_fp32_params(
+        _load_component(directory, VAE_COMPONENT)
+    )
+    return bundle
+
+
+def _vae_fp32_params(tensors: dict[str, mx.array]) -> dict[str, Any]:
+    """The pristine VAE weights as the autoencoder's parameter tree."""
+    autoencoder = Autoencoder(VAE_CONFIG)
+    _load_into_model(autoencoder, map_vae_weights, tensors, mx.float32)
+    return autoencoder.parameters()
 
 
 def _assemble_bundle(

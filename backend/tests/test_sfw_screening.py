@@ -140,7 +140,7 @@ def _params(**over: Any) -> GenerationParams:
 
 
 def _manager(monkeypatch: pytest.MonkeyPatch, detector: Any) -> JobManager:
-    bundle = SimpleNamespace(merged_lora=None, vae_fp32_params=object())
+    bundle = SimpleNamespace(merged_lora=None, vae_cast=True)
     manager = JobManager(SimpleNamespace(get_bundle=lambda _m: bundle))
     manager.detector_loader = lambda: detector
     monkeypatch.setattr(jobs_module, "TaesdPreviewer", lambda _p: _Previewer())

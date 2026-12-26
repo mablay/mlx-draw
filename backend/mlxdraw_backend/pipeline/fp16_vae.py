@@ -13,22 +13,22 @@ Fidelity: decode-only check on identical latents through the pristine fp32
 VAE and the fp16 VAE — max|diff| 2.50e-02, PSNR 64.9 dB, 0.000% of pixels
 > 0.05. Render diff vs the fp32 baseline: PSNR 58+ dB.
 
-Decode-phase budget only: the Metal memory/cache limits are applied at the
-top of `decode_checked` and cleared at render entry (`apply_sampling_budget`)
-— never as a side effect of the setup encodes, where they throttle the
-following sampling loop (pipeline.metal_budget).
+Each direction runs under its own Metal memory limit: the decode's is cleared
+at render entry (`apply_sampling_budget`), the encode's right after the
+encode, so neither throttles a sampling loop (pipeline.metal_budget).
 """
 
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any, cast
 
 import mlx.core as mx
 import numpy as np
 from mlx.utils import tree_flatten, tree_map
 
-from .metal_budget import apply_decode_budget
+from .metal_budget import apply_decode_budget, encode_budget
 
 
 def cast_vae_fp16(bundle) -> dict:
@@ -59,10 +59,29 @@ def cast_vae_fp16(bundle) -> dict:
         return _orig(x.astype(_dtype))
 
     bundle.autoencoder.encode = encode
+    bundle.vae_cast = True
     return {"cast_seconds": time.time() - t0, "vae_dtype": str(ae_dtype)}
 
 
-def decode_checked(bundle, latent: mx.array) -> mx.array:
+def _restore_fp32(bundle) -> bool:
+    """Put the pristine fp32 weights back, from the kept copy or else from the
+    checkpoint file; whether there were any."""
+    fp32_params = getattr(bundle, "vae_fp32_params", None)
+    reload = getattr(bundle, "load_vae_fp32", None)
+    if fp32_params is None and reload is not None:
+        fp32_params = reload()
+    if fp32_params is None:
+        return False
+    bundle.autoencoder.update(fp32_params)
+    mx.eval(bundle.autoencoder.parameters())
+    bundle.vae_fp32_params = fp32_params
+    bundle.vae_fp16_ok = False
+    return True
+
+
+def decode_checked(
+    bundle, latent: mx.array, before_attempt: Callable[[], None] | None = None
+) -> mx.array:
     """fp16 decode with an fp32 fallback for overflow-prone VAEs.
 
     The stock SDXL-base-1.0 VAE overflows fp16 in the decoder (NaN output —
@@ -70,24 +89,25 @@ def decode_checked(bundle, latent: mx.array) -> mx.array:
     is what most fine-tunes bake in). Such VAEs are upcast to fp32, mirroring
     diffusers: decode fp16 first (the fast path), and on non-finite output
     restore the pristine fp32 weights, decode again, and leave the VAE fp32
-    for the bundle's lifetime.
+    for the bundle's lifetime. `before_attempt` is called before each decode.
     """
+    if before_attempt is not None:
+        before_attempt()
     apply_decode_budget()
     image = mx.clip(
         bundle.autoencoder.decode(latent.astype(mx.float16)) / 2 + 0.5, 0, 1
     )
     mx.eval(image)
-    fp32_params = getattr(bundle, "vae_fp32_params", None)
-    if bool(mx.isfinite(image).all()) or fp32_params is None:
+    if bool(mx.isfinite(image).all()) or not _restore_fp32(bundle):
         return image
 
-    bundle.autoencoder.update(fp32_params)
-    mx.eval(bundle.autoencoder.parameters())
+    del image
+    if before_attempt is not None:
+        before_attempt()
     image = mx.clip(
         bundle.autoencoder.decode(latent.astype(mx.float16)) / 2 + 0.5, 0, 1
     )
     mx.eval(image)
-    bundle.vae_fp16_ok = False
     return image
 
 
@@ -100,23 +120,15 @@ def encode_checked(bundle, pixels01: np.ndarray) -> mx.array:
     render running on such a checkpoint. Encode fp16 first (the fast path),
     and on non-finite output restore the pristine fp32 weights, encode
     again, and leave the VAE fp32 for the bundle's lifetime. pixels01:
-    (H, W, 3) float [0, 1] — the [-1, 1] VAE rescale happens here. The
-    decode budget is deliberately NOT applied here: encode is setup work
-    that precedes the sampling loop, and the decode limits would throttle
-    it (pipeline.metal_budget).
+    (H, W, 3) float [0, 1] — the [-1, 1] VAE rescale happens here.
     """
     t = mx.array(pixels01[None] * 2.0 - 1.0)
-    mean = _encode_mean(bundle.autoencoder.encode(t))
-    mx.eval(mean)
-    fp32_params = getattr(bundle, "vae_fp32_params", None)
-    if bool(mx.isfinite(mean).all()) or fp32_params is None:
-        return mean.astype(mx.float32)
-
-    bundle.autoencoder.update(fp32_params)
-    mx.eval(bundle.autoencoder.parameters())
-    mean = _encode_mean(bundle.autoencoder.encode(t))
-    mx.eval(mean)
-    bundle.vae_fp16_ok = False
+    with encode_budget():
+        mean = _encode_mean(bundle.autoencoder.encode(t))
+        mx.eval(mean)
+        if not bool(mx.isfinite(mean).all()) and _restore_fp32(bundle):
+            mean = _encode_mean(bundle.autoencoder.encode(t))
+            mx.eval(mean)
     return mean.astype(mx.float32)
 
 

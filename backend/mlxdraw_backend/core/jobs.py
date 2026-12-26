@@ -20,6 +20,7 @@ emits synthetic events without touching the GPU.
 
 from __future__ import annotations
 
+import io
 import queue
 import threading
 import uuid
@@ -28,6 +29,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from PIL import Image
 
 from ..imaging.pixels import (
     pixels01_to_jpeg,
@@ -61,6 +63,7 @@ from ..safety import (
     load_detector,
 )
 from ..size_contract import InvalidDimensions, validate_dims
+from .job_memory import JobMemory, MemoryBudget, log_report
 from .latent_cache import CompositeLatentCache
 from .residency import ACTIVE_IDLE_SECONDS, Holding, MemoryKeeper, UseGroup
 
@@ -171,7 +174,7 @@ def _ensure_fp16_vae(bundle: Any) -> None:
     """Cast the VAE to fp16 once per bundle (the pristine fp32 tree is kept on
     the bundle for the overflow fallback — a second cast from the already-fp16
     tree would overwrite it lossily)."""
-    if getattr(bundle, "vae_fp32_params", None) is None:
+    if not bundle.vae_cast:
         cast_vae_fp16(bundle)
 
 
@@ -305,6 +308,8 @@ def _run_generation(
         source_score = detector.score(png_to_pixels01(extract_png))
         if source_score >= BLOCK_THRESHOLD:
             raise NsfwBlockedError("source", source_score)
+    memory = manager.job_memory(params, extract_png)
+    memory.start("load")
     bundle = models.get_bundle(params.model)
     _ensure_fp16_vae(bundle)
     manager._ensure_lora(params, bundle)
@@ -324,6 +329,8 @@ def _run_generation(
         ),
         on_preview=emit_preview,
         cancel=job.cancel_event.is_set,
+        before_sampling=lambda: memory.before_sampling(bundle),
+        before_decode=lambda: memory.before_decode(bundle),
     )
     if detector is not None:
         hooks.screen = _step_screen(detector)
@@ -362,11 +369,12 @@ def _run_generation(
         # The composite encode is deterministic in the decoded extract pixels,
         # so a resubmit with unchanged blobs (and checkpoint) reuses the cached
         # latent bitwise; any byte change misses by construction.
+        def encode() -> Any:
+            memory.before_encode(bundle)
+            return encode_composite(bundle, request.pixels)
+
         latent, encode_hit = manager.latents.get_or_encode(
-            params.model,
-            extract_png,
-            None,
-            encode=lambda: encode_composite(bundle, request.pixels),
+            params.model, extract_png, None, encode=encode
         )
         request.latent = latent
         result = render_img2img(
@@ -392,6 +400,8 @@ def _run_generation(
         final_score = detector.score(result.image)
         if final_score >= BLOCK_THRESHOLD:
             raise NsfwBlockedError("final", final_score)
+    done["memory"] = memory.report()
+    log_report(job.id, done["memory"])
     job.emit_text(done)
     job.emit_frame(b"\x01" + pixels01_to_png(result.image))
     job.state = "done"
@@ -405,8 +415,10 @@ class JobManager:
         models: Any,
         keeper: MemoryKeeper | None = None,
         group: UseGroup | None = None,
+        budget: MemoryBudget | None = None,
     ):
         self.models = models
+        self.budget = budget or MemoryBudget.of_machine()
         self.runner: Runner = _run_generation
         self._lock = threading.Lock()
         self._job: Job | None = None
@@ -435,6 +447,13 @@ class JobManager:
 
     def _drop_controlnet(self) -> None:
         self._controlnet = None
+
+    def job_memory(self, params: GenerationParams, extract_png: bytes | None) -> JobMemory:
+        """The memory record of one job, sized by its picture."""
+        width, height = params.width or 0, params.height or 0
+        if extract_png is not None:
+            width, height = Image.open(io.BytesIO(extract_png)).size
+        return JobMemory(self.budget, self.group, width * height / 1024**2)
 
     def require_detector(self) -> NsfwScorer:
         """The loaded detector; a typed error when its asset is not ready."""

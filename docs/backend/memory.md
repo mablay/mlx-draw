@@ -56,7 +56,8 @@ Notes:
 - Reading the checkpoint's header and building its modules takes 0.07 s;
   the weights are read when they materialize.
 - The DMD2 LoRA is merged into the UNet in place, so a reloaded UNet pays
-  the merge again.
+  the merge again. The merge runs in small batches: loading and merging peaks
+  at 5.9 GB, where merging all at once would hold the UNet twice (10.5 GB).
 - The full-precision VAE copy exists for VAEs that overflow in half
   precision ([VAE precision handling](generation.md#vae-precision-handling)).
 - The text encoders load as part of the checkpoint; there is no separate
@@ -66,6 +67,7 @@ Notes:
 
 Peak MLX memory above the resident weights, second run of two (the first
 compiles kernels). The buffer pool is what MLX keeps afterwards for reuse.
+The decodes were measured with only the VAE loaded.
 
 | Operation | Memory limit | Peak GB | Seconds | Pool left GB |
 |---|---|---|---|---|
@@ -76,15 +78,19 @@ compiles kernels). The buffer pool is what MLX keeps afterwards for reuse.
 | Decode | 2 GB (the decode budget) | 4.26 | 1.02 | 1.26 |
 | Decode | 4 GB | 4.51 | 0.97 | 3.10 |
 
-- The encode runs at MLX defaults today. A memory limit halves its peak
-  at no measurable cost, because MLX then reuses buffers instead of
-  allocating new ones; the image is still encoded in one pass.
+- The encode runs under the 1 GB limit. It halves the peak at no measurable
+  cost, because MLX then reuses buffers instead of allocating new ones; the
+  image is still encoded in one pass.
+- MLX compares the limit with all of its memory, the resident weights
+  included. With a checkpoint loaded, every limit below its size therefore
+  acts the same: the decode peaks at 3.30 GB under 1, 2 and 4 GB alike.
+- In full precision, with a checkpoint loaded, the encode peaks at 3.8 GB
+  and the decode at 6.6 GB.
 - The decode runs under its own memory and cache limits
   ([decode-time memory budget](generation.md#decode-memory)), which are
   restored to MLX defaults before sampling.
-- An encode at MLX defaults leaves about 9.6 GB of freed buffers in the
-  pool. MLX reuses them for its own later allocations, but other processes
-  cannot use that memory until the pool is cleared.
+- MLX reuses the freed buffers in its pool for later allocations, but other
+  processes cannot use that memory until the pool is cleared.
 - The sampling loop adds about 1.4 GB at one megapixel.
 
 ## Measuring

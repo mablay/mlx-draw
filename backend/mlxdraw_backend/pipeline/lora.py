@@ -76,6 +76,10 @@ class LoraMergeError(RuntimeError):
     """Raised when LoRA keys do not fully match the UNet parameter tree."""
 
 
+# Weights merged per evaluation.
+MERGE_BATCH = 32
+
+
 def merge_lora_unet(unet: nn.Module, lora_file: Path, strength: float = 1.0) -> dict:
     """Merge LoRA deltas into an MLX UNet, in place.
 
@@ -87,9 +91,23 @@ def merge_lora_unet(unet: nn.Module, lora_file: Path, strength: float = 1.0) -> 
     unmatched_targets: list[str] = []
     scales: set[float] = set()
 
+    # Deltas are lazy ops over the loaded LoRA arrays; evaluating them batch
+    # by batch makes the merge real before sampling and frees each batch's
+    # unmerged weights, so the UNet is never held twice.
+    applied = 0
     updates: dict[str, mx.array] = {}
+
+    def flush() -> None:
+        nonlocal applied
+        unet.update(tree_unflatten(list(updates.items())))
+        mx.eval(list(updates.values()))
+        applied += len(updates)
+        updates.clear()
+
     params = cast(list[tuple[str, Any]], tree_flatten(unet.parameters()))
-    for path, w in params:
+    params.reverse()
+    while params:
+        path, w = params.pop()
         if not path.endswith(".weight"):
             continue
         mod, is_geglu = _mlx_module_to_diffusers(path[: -len(".weight")])
@@ -106,8 +124,8 @@ def merge_lora_unet(unet: nn.Module, lora_file: Path, strength: float = 1.0) -> 
         alpha = cast(float, lora[alpha_key].item()) if alpha_key in lora else 1.0
         matched.add(dkey)
         matched.add(ukey)
-        if (base + ".alpha") in lora:
-            matched.add(base + ".alpha")
+        if alpha_key in lora:
+            matched.add(alpha_key)
         scales.add(alpha / rank)
 
         # delta = mat1.flatten(1) @ mat2.flatten(1), reshaped to weight shape.
@@ -127,20 +145,16 @@ def merge_lora_unet(unet: nn.Module, lora_file: Path, strength: float = 1.0) -> 
         scale = strength * (alpha / rank)
         # fp32 diff, cast to weight dtype, added to the fp16 weight.
         updates[path] = w + (scale * delta).astype(w.dtype)
+        del w
+        if len(updates) >= MERGE_BATCH:
+            flush()
 
-    new_flat = [
-        (path, updates.get(path, w))
-        for path, w in cast(list[tuple[str, Any]], tree_flatten(unet.parameters()))
-    ]
-    unet.update(tree_unflatten(new_flat))
-
-    # Deltas are lazy ops over the loaded LoRA arrays; force eval so the merge
-    # is real before sampling.
+    flush()
     mx.eval(unet.parameters())
 
     leftover = sorted(set(lora.keys()) - matched)
     report = {
-        "applied_weights": len(updates),
+        "applied_weights": applied,
         "scales_alpha_over_rank": sorted(scales),
         "unmatched_target_params": unmatched_targets,
         "unmatched_lora_keys": leftover,

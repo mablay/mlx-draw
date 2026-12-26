@@ -142,6 +142,10 @@ class RenderHooks:
     # to end the job. Needs the previewer, whether or not the step is also previewed.
     screen: Callable[[int, np.ndarray], tuple[np.ndarray, bool]] | None = None
     screen_steps: frozenset[int] = frozenset()
+    # Memory budget: called when the prompt and sampling start, and before
+    # each decode attempt.
+    before_sampling: Callable[[], None] | None = None
+    before_decode: Callable[[], None] | None = None
 
 
 def _step_hook(
@@ -191,6 +195,8 @@ def render_txt2img(
     # (pipeline.metal_budget).
     apply_sampling_budget()
     hooks = hooks or RenderHooks()
+    if hooks.before_sampling is not None:
+        hooks.before_sampling()
     sampler = LcmSampler(bundle, control=request.control)
     sigmas = sampler.schedule(
         request.schedule_kind, request.steps, request.timestep_offset, request.slope
@@ -217,7 +223,7 @@ def render_txt2img(
         on_step=on_step if (hooks.on_progress or previewer) else None,
         cancel=hooks.cancel,
     )
-    image = decode_checked(bundle, frames[-1])
+    image = decode_checked(bundle, frames[-1], hooks.before_decode)
     t1, t2 = count_prompt_tokens(bundle, request.prompt)
     n1, n2 = count_prompt_tokens(bundle, request.negative) if request.negative else (0, 0)
     return Txt2ImgResult(
@@ -271,6 +277,8 @@ def render_img2img(
         request.latent if request.latent is not None else encode_composite(bundle, pixels)
     )
     mx.eval(latent_orig)
+    if hooks.before_sampling is not None:
+        hooks.before_sampling()
 
     mx.random.seed(request.seed)
     noise = mx.random.normal((1, latent_h, latent_w, 4))
@@ -300,7 +308,9 @@ def render_img2img(
         on_step=on_step if (hooks.on_progress or previewer) else None,
         cancel=hooks.cancel,
     )
-    image = np.asarray(decode_checked(bundle, frames[-1]), dtype=np.float32)
+    image = np.asarray(
+        decode_checked(bundle, frames[-1], hooks.before_decode), dtype=np.float32
+    )
     if image.ndim == 4:  # the decoder returns a batch of one
         image = image[0]
     if request.auto_color:

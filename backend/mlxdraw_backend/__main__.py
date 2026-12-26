@@ -37,8 +37,23 @@ def parse_settings(argv: list[str] | None = None) -> tuple[Settings, str]:
         default="info",
         choices=["critical", "error", "warning", "info", "debug", "trace"],
     )
+    parser.add_argument(
+        "--memory-budget",
+        type=float,
+        metavar="GB",
+        help="act as if the GPU could use only this much memory (a 16 GB Mac: "
+        "10.7); by default the machine's own limit",
+    )
     args = parser.parse_args(argv)
-    return replace(settings, host=args.host, port=args.port), args.log_level
+    if args.memory_budget is not None and args.memory_budget <= 0:
+        parser.error("--memory-budget must be above 0")
+    settings = replace(
+        settings,
+        host=args.host,
+        port=args.port,
+        memory_budget_gb=args.memory_budget,
+    )
+    return settings, args.log_level
 
 
 def main() -> None:

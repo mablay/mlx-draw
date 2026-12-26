@@ -24,18 +24,21 @@ budget therefore belongs to the decode phase only:
   throttle the next loop. TAESD preview decodes inside the loop run at
   the restored defaults (small net).
 
-Encode never applies the budget: it runs before sampling, and the decode
-limits would poison the following loop.
+The encode runs under its own limit (`encode_budget`), which is lifted again
+before sampling starts.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import mlx.core as mx
 
 DEFAULT_MEMORY_LIMIT_GB = 2
 DEFAULT_CACHE_LIMIT_GB = 4
+ENCODE_MEMORY_LIMIT_GB = 1
 _GB = 1024 * 1024 * 1024
 
 # MLX defaults, captured at import before any phase function runs. MLX has
@@ -43,6 +46,14 @@ _GB = 1024 * 1024 * 1024
 # `set_cache_limit` docs), so restoring both from the captured memory limit
 # reproduces the pristine state exactly.
 _DEFAULT_MEMORY_LIMIT = mx.get_memory_limit()
+
+
+def set_default_limit(limit: int) -> None:
+    """Run outside the encode and decode under `limit` bytes instead of MLX's
+    own default, as a machine of that size would."""
+    global _DEFAULT_MEMORY_LIMIT
+    _DEFAULT_MEMORY_LIMIT = limit
+    apply_sampling_budget()
 
 
 def _decode_limits() -> tuple[int, int]:
@@ -63,6 +74,17 @@ def apply_decode_budget() -> None:
     memory, cache = _decode_limits()
     mx.set_memory_limit(memory)
     mx.set_cache_limit(cache)
+
+
+@contextmanager
+def encode_budget() -> Iterator[None]:
+    """Encode under a 1 GB memory limit: half the peak at the same speed."""
+    mx.set_memory_limit(ENCODE_MEMORY_LIMIT_GB * _GB)
+    mx.set_cache_limit(DEFAULT_CACHE_LIMIT_GB * _GB)
+    try:
+        yield
+    finally:
+        apply_sampling_budget()
 
 
 def apply_sampling_budget() -> None:

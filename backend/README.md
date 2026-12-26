@@ -18,7 +18,9 @@ pnpm dev --host
 ```
 
 `--host <address>` listens on that address only; `--port` and `--log-level`
-(`debug` shows the app's own debug output) exist too. Who may connect is
+(`debug` shows the app's own debug output) exist too. `--memory-budget 10.7`
+makes the backend act like a 16 GB Mac
+([memory relief](../docs/backend/memory-relief.md#the-budget)). Who may connect is
 described in the [backend overview](../docs/backend/overview.md#who-may-connect).
 
 The full serve surface (vlm + stt + segmentation) runs under Python 3.14,
