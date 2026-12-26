@@ -23,6 +23,7 @@ import {
   type SerializedCanvasSpriteGroup,
   type SpriteEffects,
   type SpriteId,
+  type SpriteProvenance,
 } from '@/types/canvas'
 import type { DecodedFramePair, DecodedProject } from '@/project/codec'
 
@@ -41,6 +42,15 @@ function effectsFromSerialized(raw: unknown): SpriteEffects {
   return effects
 }
 
+/** The provenance record, or null for a kind this version does not know. */
+function provenanceFromSerialized(
+  raw: SpriteProvenance | null | undefined,
+): SpriteProvenance | null {
+  if (!raw) return null
+  const known = raw.mode === 'entityMask' || raw.mode === 'objectRemoval' || 'prompt' in raw
+  return known ? { ...raw } : null
+}
+
 /**
  * Rebuild one `CanvasSprite` from its serialized metadata and its decoded
  * content/mask pair. Copies name/transform/provenance out of the metadata
@@ -57,6 +67,7 @@ export function spriteFromSerialized(
       `sprite "${serialized.id}": content surface is ${content.width}×${content.height} but mask is ${mask.width}×${mask.height}`,
     )
   }
+  if (!serialized.transform) throw new Error(`sprite "${serialized.id}" has no transform`)
   return assembleSprite(
     // A fresh composite surface here (sprites aren't rendered yet), so no
     // Konva cache invalidation is needed; the whole layer re-renders after
@@ -64,17 +75,16 @@ export function spriteFromSerialized(
     { content, mask, composite: compositeThroughMask(content, mask) },
     {
       id: serialized.id,
-      // Additive v1 key: files saved before it existed simply lack the key.
       name: serialized.name ?? null,
       transform: { ...serialized.transform },
-      opacity: serialized.opacity,
+      opacity: serialized.opacity ?? 1,
       effects: effectsFromSerialized(serialized.effects),
       // The stored raster is kept as saved, never re-rendered on load; an
       // invalid record decodes as a plain sprite.
       text: normalizeSpriteText(serialized.text),
-      visible: serialized.visible,
+      visible: serialized.visible !== false,
       status: { kind: 'idle' },
-      provenance: serialized.provenance ? { ...serialized.provenance } : null,
+      provenance: provenanceFromSerialized(serialized.provenance),
     },
   )
 }

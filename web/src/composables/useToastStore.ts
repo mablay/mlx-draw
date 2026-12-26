@@ -1,11 +1,12 @@
 // composables/useToastStore.ts
 //
 // Ephemeral status messages per ux-layout "Toast / Status
-// Line". Auto-dismissed after a few seconds.
+// Line". Auto-dismissed after a few seconds; a warning stays until the
+// user closes it.
 
 import { reactive } from 'vue'
 
-export type ToastKind = 'info' | 'error'
+export type ToastKind = 'info' | 'warning' | 'error'
 
 interface Toast {
   id: number
@@ -24,7 +25,7 @@ export function useToastStore() {
   function push(message: string, kind: ToastKind = 'info'): void {
     const toast: Toast = { id: Date.now() + Math.random(), message, kind }
     state.messages.push(toast)
-    setTimeout(() => dismiss(toast.id), DEFAULT_TTL)
+    if (kind !== 'warning') setTimeout(() => dismiss(toast.id), DEFAULT_TTL)
   }
 
   function dismiss(id: number): void {

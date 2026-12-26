@@ -27,9 +27,9 @@ import { useJobsStore } from '@/composables/useJobsStore'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToastStore } from '@/composables/useToastStore'
 import { useProjectsFolder } from '@/composables/useProjectsFolder'
-import { decode, isProjectFile } from '@/project/codec'
+import { isProjectFile } from '@/project/codec'
+import { openProject } from '@/project/openProject'
 import { projectNameOf, readFolderFile } from '@/project/projectsFolder'
-import { fromSerialized } from '@/project/fromSerialized'
 import { recordDocumentTransition } from './journal'
 
 /**
@@ -76,9 +76,10 @@ async function adoptProjectFile(
   if (!isProjectFile(buffer)) {
     throw new Error('not a MLX Draw project file')
   }
-  const next = fromSerialized(await decode(buffer))
+  const { document: next, warning } = await openProject(buffer)
   if (name !== undefined) next.name = name
   const result = adoptDocument(next)
+  if (warning && result.status === 'applied') useToastStore().push(warning, 'warning')
   return { result, documentId: result.status === 'applied' ? next.id : null }
 }
 

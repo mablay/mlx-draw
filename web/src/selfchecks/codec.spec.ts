@@ -8,7 +8,7 @@
 // with known pixels, encode → decode, and assert metadata equality (sprite
 // records with their sparse effects, group records), q100 VP8 RGB tolerance
 // (≤ 3/channel), byte-exact mask alpha, container structure, the
-// corruption-rejection paths, and the upgrade of a previous-version file.
+// corruption-rejection paths, and reading files of a newer version.
 
 import {
   PROJECT_FORMAT_VERSION,
@@ -593,12 +593,6 @@ async function corruptionFixtures(blob: Blob, assert: CheckAssert): Promise<void
 
   await assert('decode rejects a truncated buffer', async () => {
     await expectThrows(() => decode(bytes.slice(0, 40).buffer), '')
-  })
-
-  await assert('decode rejects an unsupported future version byte', async () => {
-    const payload = meta.payload.slice()
-    payload[0] = PROJECT_FORMAT_VERSION + 1
-    await expectThrows(() => decode(withMetaPayload(bytes, payload).buffer), 'version')
   })
 
   await assert('decode rejects JSON whose version differs from the format', async () => {

@@ -14,8 +14,7 @@
 // document by then (New / Upload inside the decode window), the current one
 // wins: the swap is skipped rather than clobbering it.
 
-import { decode } from '@/project/codec'
-import { fromSerialized } from '@/project/fromSerialized'
+import { openProject } from '@/project/openProject'
 import { loadBlob } from '@/project/persistence'
 import { recordDocumentTransition } from '@/application/journal'
 import { useDocumentStore } from './useDocumentStore'
@@ -35,9 +34,10 @@ async function restoreSavedProject(): Promise<void> {
   try {
     const blob = await loadBlob()
     if (!blob) return
-    const decoded = await decode(await blob.arrayBuffer())
+    const { document: restored, warning } = await openProject(await blob.arrayBuffer())
     if (doc.document.value !== initial) return
-    doc.replaceDocument(fromSerialized(decoded))
+    doc.replaceDocument(restored)
+    if (warning) toast.push(warning, 'warning')
     // The restored swap is one committed transition, recorded after it is
     // coherent (identity check passed, document replaced).
     recordDocumentTransition('startup-restored', `document ${doc.document.value.id} restored`)

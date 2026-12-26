@@ -22,8 +22,9 @@
 // `sprites[i]` maps to CDPF chunks 2i (content) and 2i + 1 (mask), z-order =
 // array order. `encodeDocument` assembles the artifact shared by autosave
 // and "Save Project". Sprite effects are stored as values in the JSON, never
-// baked into the CDPF rasters, so they stay editable after a reload. The
-// reader accepts only the current format version.
+// baked into the CDPF rasters, so they stay editable after a reload. Files of
+// a newer version are read as far as this version understands them
+// (@doc docs/project-file-format.md#versions).
 
 import { isPersistable } from '@/canvas/document'
 import { flattenDocumentCover } from '@/canvas/render'
@@ -53,7 +54,10 @@ import { EFFECT_KEYS, isNeutralEffect } from '@/canvas/effects'
 export const PROJECT_MAGIC = 'CDPJ'
 /** FourCC of a sprite raster chunk: one standalone still WebP. */
 export const SPRITE_CHUNK = 'CDPF'
+/** Raised with every change to the format, additions included. */
 export const PROJECT_FORMAT_VERSION = 4
+/** The oldest version that can be opened. It never rises. */
+const OLDEST_FORMAT_VERSION = 4
 const META_HEADER_BYTES = 1
 
 interface ProjectMeta extends SerializedDocument {
@@ -170,27 +174,39 @@ export async function encode(
   return new Blob([riff], { type: 'image/webp' })
 }
 
-function validateMeta(meta: ProjectMeta): void {
-  if (typeof meta !== 'object' || meta === null)
+/** The metadata chunk's JSON, its version checked but nothing else. */
+function parseMetaPayload(payload: Uint8Array): Partial<ProjectMeta> {
+  if (payload.length < META_HEADER_BYTES) throw new Error('CDPJ chunk truncated')
+  const version = payload[0] ?? 0
+  if (version < OLDEST_FORMAT_VERSION) {
+    throw new Error(`unsupported project format version ${version}`)
+  }
+  const meta: unknown = JSON.parse(new TextDecoder().decode(payload.subarray(META_HEADER_BYTES)))
+  if (typeof meta !== 'object' || meta === null) {
     throw new Error('project metadata is not an object')
-  if (meta.version !== PROJECT_FORMAT_VERSION) {
+  }
+  const record = meta as Partial<ProjectMeta>
+  if (record.version !== version) {
     throw new Error(
-      `project metadata version ${meta.version} does not match its chunk version ${PROJECT_FORMAT_VERSION}`,
+      `project metadata version ${record.version} does not match its chunk version ${version}`,
     )
   }
-  if (!Array.isArray(meta.sprites)) throw new Error('project metadata has no sprites array')
+  return record
 }
 
-/** Walk the top-level chunk headers only (no payload copies) looking for CDPJ. */
-function hasMetaChunk(bytes: Uint8Array): boolean {
+/**
+ * Walk the top-level chunk headers only (no payload copies) and return the
+ * version byte of the CDPJ chunk, or null when there is none.
+ */
+function metaChunkVersion(bytes: Uint8Array): number | null {
   const { chunksStart, chunksEnd } = parseRiff(bytes, 'WEBP')
   let pos = chunksStart
   while (pos + 8 <= chunksEnd) {
-    if (readAscii(bytes, pos, 4) === PROJECT_MAGIC) return true
+    if (readAscii(bytes, pos, 4) === PROJECT_MAGIC) return bytes[pos + 8] ?? 0
     const size = readU32le(bytes, pos + 4)
     pos += 8 + size + (size & 1)
   }
-  return false
+  return null
 }
 
 /**
@@ -200,8 +216,16 @@ function hasMetaChunk(bytes: Uint8Array): boolean {
  */
 export function isProjectFile(buffer: ArrayBuffer): boolean {
   try {
-    const bytes = new Uint8Array(buffer)
-    return hasMetaChunk(bytes)
+    return metaChunkVersion(new Uint8Array(buffer)) !== null
+  } catch {
+    return false
+  }
+}
+
+/** Was this project file written by a newer version of the app? */
+export function isNewerProjectFile(buffer: ArrayBuffer): boolean {
+  try {
+    return (metaChunkVersion(new Uint8Array(buffer)) ?? 0) > PROJECT_FORMAT_VERSION
   } catch {
     return false
   }
@@ -217,7 +241,7 @@ interface BlobChunkSpan {
  * Walk a blob's top-level RIFF chunk headers with ranged reads (8 bytes a
  * chunk, never a payload) and return the span of the first `fourCC` chunk.
  * Throws on a header that is not a RIFF WebP, the way `parseRiff` does; the
- * walk itself is as lenient as `hasMetaChunk`, so both agree on every file.
+ * walk itself is as lenient as `metaChunkVersion`, so both agree on every file.
  */
 async function findBlobChunk(blob: Blob, fourCC: string): Promise<BlobChunkSpan | null> {
   const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
@@ -256,23 +280,15 @@ export interface ProjectIdentity {
 
 /**
  * Read a project file's document id and name from its metadata chunk
- * alone. Throws when the blob is not a project file of the current
- * format version.
+ * alone; every format version keeps both at the top level of the JSON.
+ * Throws when the blob is not a project file this app can read.
  */
 export async function readProjectMeta(blob: Blob): Promise<ProjectIdentity> {
   const span = await findBlobChunk(blob, PROJECT_MAGIC)
   if (!span) throw new Error('not an MLX Draw project file (CDPJ chunk missing)')
   const payload = new Uint8Array(await blob.slice(span.start, span.start + span.size).arrayBuffer())
-  if (payload.length < META_HEADER_BYTES || payload.length !== span.size) {
-    throw new Error('CDPJ chunk truncated')
-  }
-  if (payload[0] !== PROJECT_FORMAT_VERSION) {
-    throw new Error(`unsupported project format version ${payload[0] ?? 0}`)
-  }
-  const meta = JSON.parse(new TextDecoder().decode(payload.subarray(META_HEADER_BYTES))) as {
-    id?: unknown
-    name?: unknown
-  }
+  if (payload.length !== span.size) throw new Error('CDPJ chunk truncated')
+  const meta = parseMetaPayload(payload)
   if (typeof meta.id !== 'string' || typeof meta.name !== 'string') {
     throw new Error('project metadata has no id or name')
   }
@@ -291,17 +307,9 @@ export async function decode(buffer: ArrayBuffer): Promise<DecodedProject> {
   const [metaPayload] = metaChunks.map((chunk) => chunk.payload)
   if (metaChunks.length > 1 || !metaPayload)
     throw new Error(`expected one CDPJ chunk, found ${metaChunks.length}`)
-  if (metaPayload.length < META_HEADER_BYTES) throw new Error('CDPJ chunk truncated')
-  const version = metaPayload[0] ?? 0
-  if (version !== PROJECT_FORMAT_VERSION) {
-    throw new Error(
-      `unsupported project format version ${version} (this build supports ${PROJECT_FORMAT_VERSION})`,
-    )
-  }
-  const meta = JSON.parse(
-    new TextDecoder().decode(metaPayload.subarray(META_HEADER_BYTES)),
-  ) as ProjectMeta
-  validateMeta(meta)
+  const parsed = parseMetaPayload(metaPayload)
+  if (!Array.isArray(parsed.sprites)) throw new Error('project metadata has no sprites array')
+  const meta = parsed as ProjectMeta
 
   const rasters = chunks.filter((chunk) => chunk.fourCC === SPRITE_CHUNK)
   const expected = 2 * meta.sprites.length

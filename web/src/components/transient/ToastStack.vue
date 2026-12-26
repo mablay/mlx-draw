@@ -28,12 +28,16 @@
       @click="dismiss(t.id)"
     >
       {{ t.message }}
+      <button v-if="t.kind === 'warning'" aria-label="Dismiss" title="Dismiss">
+        <AppIcon name="action.close" :size="16" />
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppIcon from '@/components/icons/AppIcon.vue'
 import { useSaveProgress } from '@/composables/useSaveProgress'
 import { useToastStore } from '@/composables/useToastStore'
 
@@ -105,6 +109,25 @@ const saveLabel = computed(() => {
 }
 .toast-info {
   border-color: #2f5cff;
+}
+.toast-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
+  border-color: #d9a13b;
+  color: #ffe0a3;
+  line-height: 1.45;
+  text-align: left;
+}
+.toast-warning button {
+  display: flex;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 .toast-error {
   border-color: #ff5c5c;

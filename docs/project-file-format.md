@@ -52,11 +52,22 @@ An optional `groups` array — per group `id`, `name`, `spriteIds` (members in z
 
 The decoder is defensive: a missing or invalid key decodes as no groups, and any entry referencing an unknown sprite id or violating the contiguity invariant is dropped record-by-record (the sprites themselves decode normally) — the tolerance is for hand-edited files, since app-written files satisfy the invariant (every reorder path maintains the record's member order). A pending-generation sprite is excluded from encoding, so a group holding one loses that member on disk; on decode, the affected group is dropped by the same contiguity check (in-memory it never happens — pending sprites stay members).
 
-Decode: find the single `CDPJ` chunk, verify its version byte, parse and validate the JSON (its `version` must equal the version byte), check the `CDPF` count, and decode each `CDPF` payload with `createImageBitmap` into a raster surface at its native size.
+Decode: find the single `CDPJ` chunk, check its version byte, parse and validate the JSON (its `version` must equal the version byte), check the `CDPF` count, and decode each `CDPF` payload with `createImageBitmap` into a raster surface at its native size.
 
 ### Versions
 
-The writer always writes version **4**, and the reader accepts only version 4; every other version is rejected.
+The writer always writes the current version, **4**. Every project saved with version 4 or later opens in all later versions of the app; versions before 4 are rejected.
+
+A file with a **newer** version than the app knows is opened as far as the app understands it, with a warning that stays until closed: parts may be missing, saving here loses them, and the app should be updated. When such a file cannot be read at all, the error asks for the update.
+
+### Extending the format
+
+Every change to the format raises the version, small additions included, so that an older app knows when to warn. No list of capabilities is needed. An older app keeps opening the file, without the new part, when the change is one of these:
+
+- **A new JSON key.** Unknown keys are ignored. The reader gives a missing key a default, which is what older files get.
+- **New binary data.** It goes into a chunk with a FourCC of its own, and the JSON entry it belongs to refers to it. Unknown chunks are skipped. `CDPF` stays reserved for the content and mask pairs, because sprites find theirs by position and the count is checked.
+
+Any other change needs a conversion from the previous version in the reader. `id`, `name`, `version` and the version byte keep their place in every version. Each version has a sample file that must always open; samples are added, never changed.
 
 ## Storage and lifecycle
 
