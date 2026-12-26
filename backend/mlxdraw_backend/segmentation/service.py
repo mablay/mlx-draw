@@ -1,10 +1,10 @@
-"""SAM 2.1 entity-mask service: lazy load, always resident, serialized calls.
+"""SAM 2.1 entity-mask service: lazy load, serialized calls.
 
 The checkpoint resolves through the shared HF cache like every other support
 asset (sha-pinned single file, @doc docs/backend/model-management.md); the
-`mlx-sam` runtime imports lazily on first use and its weights stay
-heap-resident — one small SAM (~200 MB) co-resident with the generation
-stack in unified memory.
+`mlx-sam` runtime imports lazily on first use and its weights
+(about 200 MB) stay in memory until the memory keeper releases them
+(core/residency.py).
 
 Predict calls serialize behind one lock (single-flight): concurrent requests
 wait, they never interleave on the one model. The image encoder runs once
@@ -43,7 +43,6 @@ into the typed response.
 from __future__ import annotations
 
 import logging
-import threading
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -52,6 +51,7 @@ from typing import Any, Protocol
 import numpy as np
 from PIL import Image
 
+from ..core.residency import Holding
 from ..models.assets import (
     MATTING_SPEC,
     SAM_REPO,
@@ -165,7 +165,7 @@ def _replay(
 
 
 class SegmentationService:
-    """Cut-out entry point over the always-resident SAM 2.1 small."""
+    """Cut-out entry point over SAM 2.1 small."""
 
     def __init__(
         self,
@@ -174,11 +174,23 @@ class SegmentationService:
     ):
         self._repo_id = repo_id
         self._sha256 = sha256
-        self._lock = threading.Lock()
         self._model: Any = None
         self._matting: Matter | None = None
         self._matting_failed = False
         self._states: OrderedDict[str, dict] = OrderedDict()
+        self.holding = Holding(
+            "the magic mask models",
+            weights_gb=0.47,
+            work_gb=2.6,
+            loaded=lambda: self.loaded,
+            drop=self._drop,
+        )
+
+    def _drop(self) -> None:
+        """Both models and the encoded images; a failed matting load stays remembered."""
+        self._model = None
+        self._matting = None
+        self._states.clear()
 
     @property
     def loaded(self) -> bool:
@@ -213,7 +225,7 @@ class SegmentationService:
             dtype=np.float32,
         )
         labels = np.array([int(label) for _x, _y, label in points], dtype=np.int32)
-        with self._lock:
+        with self.holding.use():
             model = self._ensure_loaded()
             encoded = self._encoded_for(model, content_sha256, image)
             try:
@@ -325,6 +337,7 @@ class SegmentationService:
                 "extra (mlx-sam) is a Python-3.14-only package; run the backend "
                 "with --python 3.14 --extra segmentation"
             ) from exc
+        self.holding.before_load()
         try:
             path = ensure_asset(
                 AssetSpec(SAM_SPEC.repo_id, SAM_SPEC.filename, self._sha256)

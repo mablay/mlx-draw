@@ -28,8 +28,8 @@ typed 503 (`vlm_unavailable`).
   setup/dev utility fetches it alongside the other support assets. In the
   app it belongs to an [opt-in feature](features.md);
   until it is installed both endpoints answer `vlm_unavailable`.
-  Loading is lazy on first use; the weights stay heap-resident for the
-  process lifetime.
+  Loading is lazy on first use; the weights then stay in memory
+  until they are released ([memory relief](memory-relief.md)).
 - The runtime library is pinned (`mlx-vlm`): its Qwen3.5
   implementation is keyed to the checkpoint's weight-key layout, so an
   unpinned upgrade is the main drift risk. A checkpoint revision bump must
@@ -90,7 +90,7 @@ detail wrongly, so its answers are descriptions, never proof.
 
 The VLM is co-resident with the generation pipeline in one process — one
 uvicorn process serves both the SDXL checkpoint stack (UNet + two CLIP
-encoders + VAE, heap-resident under the LRU cap) and the always-resident
+encoders + VAE, heap-resident under the LRU cap) and the
 VLM, on Apple Silicon unified memory, with no interference between them.
 Measured steady state is ~10.3 GiB active for the whole stack (SDXL
 generation + DMD2 LoRA + VLM), well inside the 48 GB budget, and a

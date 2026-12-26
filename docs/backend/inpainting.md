@@ -20,8 +20,8 @@ continue regular structure (plank lines, stripes, tiles) across the hole.
 - **Cost:** about 0.5 s for one megapixel on Apple silicon. The forward
   pass is evaluated stage by stage, which keeps the peak memory under 2 GB.
   Building the whole pass as one graph would peak at about 3 GB.
-- **Residency:** the weights load on the first fill and then stay resident
-  beside the generation stack. Fills run one at a time behind a lock.
+- **Residency:** the weights load on the first fill and then stay in
+  memory until they are released ([memory relief](memory-relief.md)). Fills run one at a time behind a lock.
 - **Behaviour:** the network never invents a new object. When it fails,
   it fails as a smear or a soft, slightly blurry patch. Open water, busy
   repeating patterns and very large holes are its weak cases.

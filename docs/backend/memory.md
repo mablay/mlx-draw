@@ -16,13 +16,14 @@ and the on-demand models of other features at the same time.
 
 ## Residency today
 
-- Every model loads on first use and stays resident until the process
-  ends. The only release is the checkpoint cap: at most two SDXL
-  checkpoints stay resident, and loading a third evicts the least recently
-  used one ([checkpoint residency](checkpoint-loading.md#residency)).
+- Every model loads on first use and stays resident until it is released:
+  under memory pressure, to make room for another model, or after a long
+  idle time ([memory relief](memory-relief.md)).
+- At most two SDXL checkpoints stay resident; loading a third evicts the
+  least recently used one
+  ([checkpoint residency](checkpoint-loading.md#residency)).
 - Weights are opened lazily from the model file and materialize on first
   use, so a load costs file reading plus module construction.
-- Nothing is released because of memory pressure or idle time.
 
 ## Resident weights
 
@@ -40,6 +41,7 @@ the 48 GB machine; smaller Macs have slower drives).
 | VAE, full-precision copy | 0.31 | 0.03 s | 0.05 s |
 | VAE, half-precision working copy | 0.16 | cast, 0.00 s | none |
 | One checkpoint in total | 6.77 | about 1 s | 1.0 s |
+| Union ControlNet | 2.34 | 0.95 to 1.0 s | 0.35 s |
 | Geometry model (MoGe-3) | 4.66 | 2.3 to 2.5 s | 0.7 s |
 | Caption model (Qwen3.5 2B VLM) | 1.60 | 1.4 to 1.7 s | 0.25 s |
 | Speech model (Qwen3 ASR) | 0.94 | 0.6 to 0.9 s | 0.15 s |

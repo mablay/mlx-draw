@@ -137,4 +137,5 @@ Model residency and acquisition are described in
 [job-lifecycle](job-lifecycle.md); generation internals in
 [generation](generation.md); checkpoint loading in
 [checkpoint-loading](checkpoint-loading.md); the VLM in [vlm](vlm.md); GPU
-memory footprint and reload costs in [memory](memory.md).
+memory footprint and reload costs in [memory](memory.md); when models are
+released in [memory relief](memory-relief.md).

@@ -2,7 +2,8 @@
 
 - Checkpoints load in flight from the original safetensors on first use;
   weights stay heap-resident (MLX unified memory) and the least-recently-
-  used checkpoint is evicted beyond the LRU cap
+  used checkpoint is evicted beyond the LRU cap; the memory keeper releases
+  unused ones earlier when needed (core/residency.py)
   (@doc docs/backend/model-management.md). Two source layouts are supported:
   single-file ldm checkpoints and folder-layout (diffusers-style) repos.
 - Discovery (`list_local`) never touches the network: models-root files are
@@ -23,6 +24,13 @@ from pathlib import Path
 
 from huggingface_hub.utils import tqdm
 
+from ..core.residency import (
+    ACTIVE_IDLE_SECONDS,
+    HELPER_IDLE_SECONDS,
+    Holding,
+    MemoryKeeper,
+    UseGroup,
+)
 from ..core.settings import Settings
 from ..pipeline.bundle import SdxlBundle
 from .assets import DMD2_LORA_SPEC, AssetError, ensure_asset, resolve_local
@@ -62,10 +70,20 @@ class UnknownCatalogEntryError(KeyError):
 class ModelManager:
     """Owns checkpoint discovery, resolution, installation, and residency."""
 
-    def __init__(self, settings: Settings, catalog: CatalogService | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        catalog: CatalogService | None = None,
+        keeper: MemoryKeeper | None = None,
+        group: UseGroup | None = None,
+    ):
         self.settings = settings
         self.catalog = catalog or CatalogService(settings)
         self._bundles: OrderedDict[str, SdxlBundle] = OrderedDict()
+        self._keeper = keeper or MemoryKeeper()
+        # What a generation job uses: checkpoints, and the job manager's models.
+        self.group = group or UseGroup()
+        self._holdings: dict[str, Holding] = {}
         self._info_cache: dict[str, CheckpointInfo] = {}
 
     # --- discovery -------------------------------------------------------
@@ -343,18 +361,50 @@ class ModelManager:
         bundle = self._bundles.get(model_id)
         if bundle is not None:
             self._bundles.move_to_end(model_id)
+            self._mark_active(model_id)
             return bundle
 
         path, _sha = self.resolve_path(model_id)
         self._check_architecture(model_id, path)
 
-        if path.is_dir():
-            bundle = load_sdxl_from_directory(path)
-        else:
-            bundle = load_sdxl_from_file(path)
+        holding = Holding(
+            f"checkpoint {model_id}",
+            weights_gb=6.8,
+            work_gb=4.3,
+            loaded=lambda: model_id in self._bundles,
+            drop=lambda: self._drop_bundle(model_id),
+            group=self.group,
+        )
+        self._keeper.add(holding)
+        try:
+            holding.before_load()
+            if path.is_dir():
+                bundle = load_sdxl_from_directory(path)
+            else:
+                bundle = load_sdxl_from_file(path)
+        except BaseException:
+            self._keeper.remove(holding)
+            raise
+        self._holdings[model_id] = holding
         self._bundles[model_id] = bundle
+        self._mark_active(model_id)
         self._evict_overflow()
         return bundle
+
+    def _mark_active(self, model_id: str) -> None:
+        """This checkpoint is the active one and stays longest when idle."""
+        for key, holding in self._holdings.items():
+            if key == model_id:
+                holding.idle_seconds = ACTIVE_IDLE_SECONDS
+                self.group.mark(holding)
+            else:
+                holding.idle_seconds = HELPER_IDLE_SECONDS
+
+    def _drop_bundle(self, model_id: str) -> None:
+        self._bundles.pop(model_id, None)
+        holding = self._holdings.pop(model_id, None)
+        if holding is not None:
+            self._keeper.remove(holding)
 
     def resident_bundle(self, model_id: str) -> SdxlBundle | None:
         """The bundle if currently heap-resident; never loads, never reorders."""
@@ -382,8 +432,7 @@ class ModelManager:
 
     def _evict_overflow(self) -> None:
         while len(self._bundles) > self.settings.checkpoint_lru_cap:
-            _, evicted = self._bundles.popitem(last=False)
-            del evicted
+            self._drop_bundle(next(iter(self._bundles)))
 
     @property
     def loaded_models(self) -> list[str]:

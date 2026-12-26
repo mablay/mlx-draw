@@ -2,7 +2,7 @@
 
 Both accept the app's JSON shape — a base64 or data-URL image plus the
 request payload — and answer synchronously (single-user local app, no
-queue). The model loads lazily on first call and stays resident; load or
+queue). The model loads lazily on first call; load or
 generation failures surface as typed 503 (`vlm_unavailable`), malformed
 images as typed 422 (`invalid_params`).
 """

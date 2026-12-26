@@ -22,7 +22,6 @@ Y-down, Z-forward output.
 from __future__ import annotations
 
 import logging
-import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,6 +31,7 @@ import mlx.core as mx
 import numpy as np
 from PIL import Image
 
+from ..core.residency import Holding
 from ..models.assets import ensure_geometry_files
 from .classify import DEFAULT_CUT_FACTOR, DEFAULT_MIN_FACES, classify_cells
 
@@ -107,9 +107,18 @@ class GeometryService:
 
     def __init__(self, loader: Loader | None = None):
         self._loader = loader or _load_predictor
-        self._lock = threading.Lock()
         self._predictor: Any = None
         self._results: OrderedDict[tuple, GeometryPrediction] = OrderedDict()
+        self.holding = Holding(
+            "the 3D geometry model",
+            weights_gb=4.7,
+            work_gb=4.8,
+            loaded=lambda: self.loaded,
+            drop=self._drop,
+        )
+
+    def _drop(self) -> None:
+        self._predictor = None
 
     @property
     def loaded(self) -> bool:
@@ -125,7 +134,7 @@ class GeometryService:
         """Geometry of an RGBA image; `content_sha256` keys the result cache."""
         key = (content_sha256, resolution_level, refine)
         rgba = np.asarray(image.convert("RGBA"), dtype=np.uint8)
-        with self._lock:
+        with self.holding.use():
             cached = self._results.get(key)
             if cached is not None:
                 self._results.move_to_end(key)
@@ -154,6 +163,7 @@ class GeometryService:
 
     def _ensure_loaded(self) -> Any:
         if self._predictor is None:
+            self.holding.before_load()
             try:
                 self._predictor = self._loader()
             except Exception as exc:

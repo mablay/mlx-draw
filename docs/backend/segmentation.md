@@ -95,9 +95,9 @@ video tracker and its memory are not involved.
 
 ## Runtime
 
-- Weights lazy-load on first use and stay heap-resident (fine alongside the SDXL checkpoint stack; the encode peaks
-  near 3.5 GB); the first prediction of a session
-  pays the one-time load, later ones are fast.
+- Weights load on first use and stay in memory until they are released
+  ([memory relief](memory-relief.md)); the encode peaks near 3.5 GB. The
+  first prediction after a load pays for it, later ones are fast.
 - The image encoder runs once per image; encoded features are kept in a
   small LRU cache (four entries) keyed by the content blob's sha256, so
   repeated predictions on the same (unchanged) raster skip the ~0.2 s

@@ -62,6 +62,7 @@ from ..safety import (
 )
 from ..size_contract import InvalidDimensions, validate_dims
 from .latent_cache import CompositeLatentCache
+from .residency import ACTIVE_IDLE_SECONDS, Holding, MemoryKeeper, UseGroup
 
 if TYPE_CHECKING:
     from ..api.schemas import GenerationParams
@@ -399,7 +400,12 @@ def _run_generation(
 class JobManager:
     """Owns the single in-flight job and its worker thread."""
 
-    def __init__(self, models: Any):
+    def __init__(
+        self,
+        models: Any,
+        keeper: MemoryKeeper | None = None,
+        group: UseGroup | None = None,
+    ):
         self.models = models
         self.runner: Runner = _run_generation
         self._lock = threading.Lock()
@@ -414,6 +420,21 @@ class JobManager:
         # loads it), swap-able in tests.
         self.controlnet_loader: Callable[[], Any] = _load_cached_controlnet
         self._controlnet: Any = None
+        # A job is one session of the group it shares with the checkpoints.
+        self.group = group or UseGroup()
+        self._controlnet_holding = Holding(
+            "the ControlNet",
+            weights_gb=2.3,
+            work_gb=1.4,
+            loaded=lambda: self._controlnet is not None,
+            drop=self._drop_controlnet,
+            group=self.group,
+            idle_seconds=ACTIVE_IDLE_SECONDS,
+        )
+        (keeper or MemoryKeeper()).add(self._controlnet_holding)
+
+    def _drop_controlnet(self) -> None:
+        self._controlnet = None
 
     def require_detector(self) -> NsfwScorer:
         """The loaded detector; a typed error when its asset is not ready."""
@@ -433,6 +454,7 @@ class JobManager:
         error while its support asset is not downloaded (a job never starts
         the multi-gigabyte download itself)."""
         if self._controlnet is None:
+            self._controlnet_holding.before_load()
             try:
                 self._controlnet = self.controlnet_loader()
             except AssetError as exc:
@@ -441,6 +463,7 @@ class JobManager:
                     "Replace needs the union ControlNet, which is not downloaded yet "
                     f"(support asset 'controlnet'): {exc}",
                 ) from None
+        self.group.mark(self._controlnet_holding)
         return self._controlnet
 
     @property
@@ -513,7 +536,8 @@ class JobManager:
         extract_png: bytes | None,
     ) -> None:
         try:
-            self.runner(job, params, extract_png, self)
+            with self.group.session():
+                self.runner(job, params, extract_png, self)
         except CancelledGeneration:
             job.state = "cancelled"
             job.emit_text({"type": "cancelled"})

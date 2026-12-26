@@ -8,6 +8,8 @@ created once and shared via `app.state`.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .. import __version__
 from ..asr import AsrService
 from ..core.jobs import JobManager
+from ..core.residency import MemoryKeeper, UseGroup
 from ..core.settings import Settings
 from ..geometry import GeometryService
 from ..inpainting import InpaintingService
@@ -44,6 +47,16 @@ def _configure_app_logging() -> None:
         app_logger.propagate = False
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """The memory keeper watches for as long as the server runs."""
+    app.state.keeper.start()
+    try:
+        yield
+    finally:
+        app.state.keeper.stop()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     _configure_app_logging()
@@ -51,17 +64,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="MLX Draw Backend",
         version=__version__,
         description="Purpose-built Python/MLX generation backend for the MLX Draw canvas.",
+        lifespan=_lifespan,
     )
     app.state.settings = settings
     app.state.version = __version__
-    app.state.models = ModelManager(settings)
+    keeper = MemoryKeeper()
+    generation = UseGroup()
+    app.state.keeper = keeper
+    app.state.models = ModelManager(settings, keeper=keeper, group=generation)
     app.state.installer = ModelInstaller(app.state.models)
-    app.state.jobs = JobManager(app.state.models)
+    app.state.jobs = JobManager(app.state.models, keeper=keeper, group=generation)
     app.state.vlm = VlmService()
     app.state.asr = AsrService()
     app.state.segmentation = SegmentationService()
     app.state.geometry = GeometryService()
     app.state.inpainting = InpaintingService()
+    for service in (
+        app.state.vlm,
+        app.state.asr,
+        app.state.segmentation,
+        app.state.geometry,
+        app.state.inpainting,
+    ):
+        keeper.add(service.holding)
     app.state.support_assets = initial_support_state()
     app.state.bootstrapper = SupportAssetBootstrapper(
         app.state.support_assets, EnabledFeatures(settings.features_path)

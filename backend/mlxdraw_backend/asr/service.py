@@ -1,24 +1,22 @@
-"""Qwen3-ASR service: lazy load, always resident, serialized calls.
+"""Qwen3-ASR service: lazy load, serialized calls.
 
 The model resolves through the shared HF cache like every other support
 asset: `mlx_audio.stt.load` with the pinned revision picks up the cached
-snapshot and downloads on first use when missing. Weights stay heap-resident
-for the process lifetime — one generation stack plus the VLM and ASR models
-on Apple-silicon unified memory, no eviction.
+snapshot and downloads on first use when missing. Weights stay in
+memory until the memory keeper releases them (core/residency.py).
 
 Transcription is greedy (the runtime's default temperature 0), so repeat
-calls on the same recording are deterministic. Calls are serialized behind
-a lock: concurrent transcribe requests must not interleave on one model.
+calls on the same recording are deterministic. Calls are serialized: concurrent transcribe requests must not interleave on one model.
 """
 
 from __future__ import annotations
 
 import tempfile
-import threading
 import wave
 from pathlib import Path
 from typing import Any
 
+from ..core.residency import Holding
 from ..models.assets import ASR_REPO, ASR_REVISION, asr_cached
 
 SAMPLE_RATE = 16000  # web transport contract: 16 kHz mono PCM
@@ -29,13 +27,22 @@ class AsrUnavailableError(RuntimeError):
 
 
 class AsrService:
-    """Transcribe entry point over the always-resident Qwen3-ASR."""
+    """Transcribe entry point over Qwen3-ASR."""
 
     def __init__(self, repo_id: str = ASR_REPO, revision: str = ASR_REVISION):
         self._repo_id = repo_id
         self._revision = revision
-        self._lock = threading.Lock()
         self._model: Any = None
+        self.holding = Holding(
+            "the speech model",
+            weights_gb=0.94,
+            work_gb=0.9,
+            loaded=lambda: self.loaded,
+            drop=self._drop,
+        )
+
+    def _drop(self) -> None:
+        self._model = None
 
     @property
     def loaded(self) -> bool:
@@ -47,8 +54,8 @@ class AsrService:
         `language=None` lets the model auto-detect the language (its default
         behavior); a code like "en" pins the prompt prefix instead.
         """
-        self._ensure_loaded()
-        with self._lock:
+        with self.holding.use():
+            self._ensure_loaded()
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     path = Path(tmp) / "audio.wav"
@@ -73,6 +80,7 @@ class AsrService:
             raise AsrUnavailableError("voice prompts are not enabled: the ASR model is not installed")
         from mlx_audio.stt import load
 
+        self.holding.before_load()
         try:
             model = load(self._repo_id, revision=self._revision)
         except Exception as exc:  # any load failure is user-facing

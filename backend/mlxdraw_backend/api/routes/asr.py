@@ -3,7 +3,7 @@
 Accepts the app's JSON shape — a base64 or data-URL WAV of the mic recording
 (16 kHz mono 16-bit PCM, the web transport contract) — and answers
 synchronously (single-user local app, no queue). The model loads lazily on
-first call and stays resident; load or transcription failures surface as
+first call; load or transcription failures surface as
 typed 503 (`asr_unavailable`), malformed audio as typed 422
 (`invalid_params`).
 """

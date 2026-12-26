@@ -1,11 +1,11 @@
-"""Object-removal fill service over Big-LaMa: lazy load, resident, serialized.
+"""Object-removal fill service over Big-LaMa: lazy load, serialized.
 
 The weights resolve through the shared HF cache like every other support
 asset (sha-pinned single file, @doc docs/backend/model-management.md). The
 startup bootstrapper downloads them; until it has, a fill is refused as
 unavailable instead of downloading inside a request. The first fill loads
-the weights (about 200 MB), and they then stay resident beside the
-generation stack. Calls serialize behind one lock.
+the weights (about 200 MB), and they then stay in memory until the
+memory keeper releases them (core/residency.py). Calls serialize behind one lock.
 
 A fill takes an RGB picture and a hole and answers the same picture with
 the hole filled: pixels outside the hole come back exactly as sent, so the
@@ -20,13 +20,13 @@ from __future__ import annotations
 
 import logging
 import math
-import threading
 from collections.abc import Callable
 
 import mlx.core as mx
 import numpy as np
 from PIL import Image
 
+from ..core.residency import Holding
 from ..models.assets import LAMA_SPEC, AssetError, ensure_asset
 
 logger = logging.getLogger("mlxdraw.inpainting")
@@ -54,8 +54,17 @@ class InpaintingService:
 
     def __init__(self, load_network: Callable[[], Network] | None = None):
         self._load_network = load_network or _load_lama
-        self._lock = threading.Lock()
         self._network: Network | None = None
+        self.holding = Holding(
+            "the object-removal model",
+            weights_gb=0.19,
+            work_gb=1.2,
+            loaded=lambda: self.loaded,
+            drop=self._drop,
+        )
+
+    def _drop(self) -> None:
+        self._network = None
 
     @property
     def loaded(self) -> bool:
@@ -68,7 +77,7 @@ class InpaintingService:
         empty; the caller validates that.
         """
         height, width = hole.shape
-        with self._lock:
+        with self.holding.use():
             network = self._ensure_loaded()
             scale = min(1.0, math.sqrt(RUN_MAX_PIXELS / (width * height)))
             run_w = max(1, round(width * scale))
@@ -115,6 +124,7 @@ class InpaintingService:
 
     def _ensure_loaded(self) -> Network:
         if self._network is None:
+            self.holding.before_load()
             self._network = self._load_network()
         return self._network
 

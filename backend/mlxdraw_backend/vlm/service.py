@@ -1,17 +1,15 @@
-"""Qwen3.5-on-MLX service: lazy load, always resident, serialized calls.
+"""Qwen3.5-on-MLX service: lazy load, serialized calls.
 
 The model resolves through the shared HF cache like every other support
 asset: `mlx_vlm.load` with the pinned revision picks up the cached
 snapshot (checkpoint, tokenizer, processor configs and chat template in one
 repo) and downloads on first use when missing. Each prompt is wrapped in
 the checkpoint's chat template with one image placeholder and thinking
-disabled, so answers arrive without a reasoning block. Weights stay
-heap-resident for the process lifetime — one generation stack plus one
-VLM on Apple-silicon unified memory, no eviction.
+disabled, so answers arrive without a reasoning block. Weights stay in
+memory until the memory keeper releases them (core/residency.py).
 
 Generation is greedy (the runtime's default temperature 0), so repeat
-calls on the same image are deterministic. Calls are serialized behind a
-lock: concurrent describe/caption requests must not interleave on one
+calls on the same image are deterministic. Calls are serialized: concurrent describe/caption requests must not interleave on one
 model.
 """
 
@@ -19,12 +17,12 @@ from __future__ import annotations
 
 import re
 import tempfile
-import threading
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
+from ..core.residency import Holding
 from ..models.assets import VLM_REPO, VLM_REVISION, vlm_cached
 from .image_size import fit_input
 from .prompts import (
@@ -45,14 +43,24 @@ class VlmUnavailableError(RuntimeError):
 
 
 class VlmService:
-    """Describe/caption entry points over the always-resident Qwen3.5 VLM."""
+    """Describe/caption entry points over the Qwen3.5 VLM."""
 
     def __init__(self, repo_id: str = VLM_REPO, revision: str = VLM_REVISION):
         self._repo_id = repo_id
         self._revision = revision
-        self._lock = threading.Lock()
         self._model: Any = None
         self._processor: Any = None
+        self.holding = Holding(
+            "the caption model",
+            weights_gb=1.6,
+            work_gb=1.2,
+            loaded=lambda: self.loaded,
+            drop=self._drop,
+        )
+
+    def _drop(self) -> None:
+        self._model = None
+        self._processor = None
 
     @property
     def loaded(self) -> bool:
@@ -88,6 +96,7 @@ class VlmService:
             raise VlmUnavailableError("captions are not enabled: the VLM is not installed")
         from mlx_vlm.utils import load
 
+        self.holding.before_load()
         try:
             model, processor = load(self._repo_id, revision=self._revision)
         except Exception as exc:  # any load failure is user-facing
@@ -103,24 +112,24 @@ class VlmService:
         The runtime's generate path takes image paths, so the decoded PIL
         image is written to a throwaway PNG per call.
         """
-        self._ensure_loaded()
-        from mlx_vlm.generate.dispatch import stream_generate
-        from mlx_vlm.prompt_utils import apply_chat_template
+        with self.holding.use():
+            self._ensure_loaded()
+            from mlx_vlm.generate.dispatch import stream_generate
+            from mlx_vlm.prompt_utils import apply_chat_template
 
-        chat_prompt = apply_chat_template(
-            self._processor,
-            self._model.config,
-            [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            num_images=1,
-            enable_thinking=False,
-        )
-        if not isinstance(chat_prompt, str):  # only returned for return_messages
-            raise VlmUnavailableError("VLM chat template did not render a prompt")
+            chat_prompt = apply_chat_template(
+                self._processor,
+                self._model.config,
+                [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+                num_images=1,
+                enable_thinking=False,
+            )
+            if not isinstance(chat_prompt, str):  # only returned for return_messages
+                raise VlmUnavailableError("VLM chat template did not render a prompt")
 
-        with self._lock:
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     path = Path(tmp) / "image.png"

@@ -45,7 +45,8 @@ loaded as fp16, the VAE as fp32.
   component.
 - Residency is capped at 2 SDXL checkpoints (configurable via
   `MLXDRAW_CHECKPOINT_LRU_CAP`); eviction drops the least-recently-used
-  checkpoint.
+  checkpoint. An unused checkpoint is also released under memory pressure or
+  after a long idle time ([memory relief](memory-relief.md)).
 
 ## Architecture classification
 

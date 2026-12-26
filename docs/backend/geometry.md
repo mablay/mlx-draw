@@ -99,7 +99,8 @@ size and modification time instead of being hashed again on every poll.
 ## Runtime
 
 - The model loads on first use from the local snapshot, with no network
-  access, and stays resident.
+  access, and stays in memory until it is released
+  ([memory relief](memory-relief.md)).
 - Requests serialise behind one single-flight lock. Geometry is local
   compute, not a generation job: it never touches the one-generation-at-a-time
   rule.
@@ -120,4 +121,4 @@ Measured on the development Mac (a 1264 × 1848 picture):
 
 The resident size is large next to the generation stack but fits a 48 GB
 machine; a half-precision conversion would halve it and is the first thing to
-evaluate if memory pressure is observed.
+evaluate if its size becomes a problem.
