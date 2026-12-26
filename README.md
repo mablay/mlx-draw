@@ -42,10 +42,23 @@ pnpm dev
 Then:
 
 1. Open <http://localhost:5173>.
-2. Click **Models…** in the Generation panel. The dialog shows the state of
-   the core models, whose download begins when the backend starts.
-3. Install an image model from the catalog there. SDXL Base 1.0 is a safe
-   first choice.
+2. The app asks you to choose an image model. Pick one and click
+   **Download**:
+
+   | Model | Good at |
+   | --- | --- |
+   | [Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok) | realistic pictures, and most other styles if you name them; a good first choice |
+   | [Nova Anime XL](https://civitai.com/models/376130) | colourful anime and illustration |
+   | [DynaVision XL](https://civitai.com/models/122606) | people and characters in the look of 3D animated films |
+
+   **Browse all models** opens the full catalog instead. You can paint and
+   import pictures while the model downloads.
+3. When the model is ready, choose the **Generate** tool on the left and drag
+   a rectangle on the canvas. Describe the picture in the panel at the bottom
+   and click **Submit**.
+
+To add or remove models later, click **Models…** in the same panel. It shows
+while the Generate tool is active and a picture or frame is selected.
 
 ### What gets downloaded
 
@@ -53,7 +66,7 @@ Then:
 | --- | --- | --- |
 | Python packages | first `pnpm serve` | about 0.3 GB |
 | Core models | automatically, on first backend start | 0.9 GB |
-| One SDXL image model | when you choose it | about 6.9 GB |
+| One SDXL image model | when you choose it | about 7 GB |
 
 That is **about 8.2 GB** to get started. These features are optional; enable
 them under **Models…**, one by one or all at once, or when you first use one:
