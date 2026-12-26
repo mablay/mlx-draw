@@ -10,9 +10,24 @@
     />
     <link rel="icon" href="icon.svg" />
     <link rel="stylesheet" href="style.css" />
+    <script>
+      // Decided before the first paint, so the finished picture never flashes up.
+      if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('replaying')
+      }
+    </script>
   </head>
   <body>
     <header class="hero">
+      <div class="stage">
+        <div class="scene" id="scene">
+          <img
+            class="final"
+            src="img/hero.webp"
+            alt="A painter in a dark studio reaches up to a gigantic whale that floats out of a colourful wall of wet paint"
+          />
+        </div>
+      </div>
       <nav class="wrap">
         <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32" />MLX Draw</a>
         <a href="#tools">Tools</a>
@@ -21,6 +36,7 @@
       </nav>
       <div class="wrap hero-text" id="top">
         <h1><span>Big ideas.</span> <span>Zero cloud.</span></h1>
+        <p class="step" id="step" aria-hidden="true"></p>
         <p>
           An AI canvas for your Mac. Paint, generate and rework pictures without sending a single one
           to a cloud.
@@ -28,6 +44,7 @@
         <p class="actions">
           <a class="button" href="https://github.com/mablay/mlx-draw">View on GitHub</a>
           <a class="button quiet" href="#install">Install</a>
+          <button class="button quiet" id="replay" type="button" hidden>Replay</button>
         </p>
       </div>
     </header>
@@ -185,5 +202,6 @@ pnpm dev</code></pre>
       <p>The pictures on this page are AI-generated. The people in them do not exist.</p>
     </footer>
     <script src="compare.js"></script>
+    <script src="replay.js" onerror="document.documentElement.classList.remove('replaying')"></script>
   </body>
 </html>

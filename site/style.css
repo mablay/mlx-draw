@@ -70,9 +70,76 @@ section {
   min-height: min(100svh, 1000px);
   display: flex;
   flex-direction: column;
-  background:
-    linear-gradient(#0008, transparent 18%, transparent 62%, #000b),
-    url(img/hero.webp) 36% 40% / cover;
+  position: relative;
+}
+.hero > .wrap {
+  position: relative;
+}
+/* The scene covers the hero like a background picture, and its layers are
+   placed in percent of it. */
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+}
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0008, transparent 18%, transparent 62%, #000b);
+}
+.scene {
+  --w: max(100cqw, 168.42cqh);
+  position: absolute;
+  left: calc((100cqw - var(--w)) * 0.36);
+  top: calc((100cqh - var(--w) / 1.6842) * 0.4);
+  width: var(--w);
+  aspect-ratio: 1664 / 988;
+}
+.scene > * {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.scene .full {
+  inset: 0;
+}
+.scene img {
+  max-width: none;
+}
+.scene .full,
+.scene .final {
+  width: 100%;
+  height: 100%;
+}
+.replaying .final,
+.replaying h1 {
+  opacity: 0;
+}
+.title {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: min(62%, 900px);
+  translate: -50% -50%;
+}
+.frame {
+  border: 2px solid var(--blue);
+}
+.frame i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -6px;
+  border: 1px solid var(--blue);
+  background: #fff;
+}
+.ring {
+  border: 2px solid #fffc;
+  border-radius: 50%;
+}
+.selected {
+  filter: drop-shadow(0 0 2px #4dff9d) drop-shadow(0 0 12px #2fd27a);
 }
 nav {
   display: flex;
@@ -107,6 +174,25 @@ h1 {
 h1 span {
   display: inline-block;
 }
+h1,
+.step {
+  grid-row: 1;
+}
+.hero-text .step {
+  grid-column: 1 / -1;
+  align-self: end;
+  max-width: 40em;
+  margin: 0;
+  font-size: clamp(1.1rem, 2vw, 1.5rem);
+}
+.step:empty {
+  visibility: hidden;
+}
+.step b {
+  display: block;
+  font-size: 1.5em;
+  letter-spacing: -0.02em;
+}
 .hero-text p {
   max-width: 34em;
   margin-top: 20px;
@@ -125,6 +211,12 @@ h1 span {
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
+}
+button {
+  border: 0;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
 }
 .button:hover {
   filter: brightness(1.12);
@@ -310,6 +402,52 @@ footer p + p {
   }
   .styles {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+/* Phones, upright or turned: the picture fills the screen with nothing but the
+   step description and Skip on it. The headline and the rest follow below. */
+@media (max-width: 760px), (max-height: 500px) {
+  .hero {
+    --picture: 100svh;
+    --nav: 72px;
+    min-height: 0;
+  }
+  .stage {
+    bottom: auto;
+    height: var(--picture);
+  }
+  .stage::after {
+    background: linear-gradient(#0008, transparent 18%);
+  }
+  nav {
+    height: var(--nav);
+    padding-block: 0;
+  }
+  .hero > .hero-text {
+    position: static;
+    margin-top: calc(var(--picture) - var(--nav));
+  }
+  /* Always there, as it no longer covers the picture; stronger than the
+     fade-in at the end of the replay. */
+  h1 {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+  .hero-text .step {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--picture);
+    translate: 0 -100%;
+    max-width: none;
+    padding: 72px 104px 24px 20px;
+    background: linear-gradient(transparent, #000a 45%, #000c);
+  }
+  #replay {
+    position: absolute;
+    right: 20px;
+    top: calc(var(--picture) - 24px);
+    translate: 0 -100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
