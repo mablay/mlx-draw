@@ -249,12 +249,19 @@ button {
 .tool:nth-of-type(even) {
   grid-template-columns: 4fr 7fr;
 }
-.tool:nth-of-type(even) .compare {
+.tool:nth-of-type(even) > :first-child {
   order: 1;
 }
+.tool h3 {
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
 .tool p {
-  margin-top: 10px;
+  margin-top: 16px;
   color: var(--soft);
+  font-size: clamp(1.2rem, 1.9vw, 1.55rem);
+  line-height: 1.45;
 }
 .compare {
   position: relative;
@@ -270,7 +277,7 @@ button {
   width: 100%;
   height: 100%;
 }
-.compare .before {
+.compare .left {
   clip-path: inset(0 calc(100% - var(--at, 50%)) 0 0);
 }
 .compare::before,
@@ -311,6 +318,20 @@ button {
   outline-width: 4px;
 }
 
+/* Two pairs of pictures under each other, each with its two names below */
+.zoom .compare {
+  width: 100%;
+}
+.zoom p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 1rem;
+}
+.zoom p + .compare {
+  margin-top: 24px;
+}
+
 /* Feature cards and styles */
 figure {
   margin: 0;
@@ -323,14 +344,167 @@ figure {
 }
 .cards img {
   width: 100%;
+}
+.cards figure > img,
+.shot {
   border-radius: 8px;
 }
 .cards figcaption {
-  margin-top: 16px;
+  margin-top: 18px;
   color: var(--soft);
+  font-size: 1.15rem;
 }
 .cards h3 {
   color: var(--ink);
+  font-size: 1.8rem;
+}
+.shot {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #0d0e10;
+  container-type: inline-size;
+}
+/* Whale and painter lie on the studio picture, in percent of it. */
+.shot .whale,
+.shot .painter {
+  position: absolute;
+  left: 25.6%;
+  top: 16.76%;
+  width: 56.61%;
+}
+.shot .painter {
+  left: 35.12%;
+  top: 38.8%;
+  width: 13.74%;
+}
+.describe img {
+  height: 100%;
+}
+.describe p {
+  position: absolute;
+  inset: auto 4% 4%;
+  padding: 0.8em 1em;
+  border: 1px solid #ffffff2e;
+  border-radius: 8px;
+  background: #0d0e10e0;
+  color: #fff;
+  font-size: clamp(0.85rem, 3cqw, 1.1rem);
+  line-height: 1.45;
+}
+/* Text not typed yet keeps its place, so the box never changes its size. */
+.describe p span {
+  opacity: 0;
+}
+.layers {
+  perspective: 160cqw;
+}
+.sheets {
+  position: absolute;
+  left: 8%;
+  top: 17%;
+  width: 84%;
+  aspect-ratio: 1664 / 988;
+  transform-style: preserve-3d;
+  transform: rotateX(-10deg) rotateY(30deg);
+}
+.sheets > div {
+  --lift: calc((var(--sheet) - 1) * 17cqw);
+  position: absolute;
+  inset: 0;
+  border: 1px solid #ffffff59;
+  transform: translateZ(var(--lift));
+}
+.sheets > :nth-child(1) {
+  --sheet: 0;
+}
+.sheets > :nth-child(2) {
+  --sheet: 1;
+  background: #ffffff0d;
+}
+.sheets > :nth-child(3) {
+  --sheet: 2;
+  background: #ffffff0d;
+}
+.playing .sheets > div {
+  animation: drift 4s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from {
+    transform: translateZ(calc(var(--lift) * 0.25));
+  }
+}
+.mask .sheet {
+  position: absolute;
+  left: -34%;
+  top: -4%;
+  width: 153%;
+}
+.mask .whale {
+  filter: drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 10px #2fd27a);
+  translate: 0 -5%;
+  scale: 1.05;
+}
+.mask i {
+  position: absolute;
+  left: 52%;
+  top: 33%;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2fd27a;
+}
+.playing.mask .whale {
+  animation: pick 5s ease-in-out infinite;
+}
+.playing.mask i {
+  animation: click 5s ease-out infinite;
+}
+@keyframes pick {
+  0%,
+  16% {
+    filter: none;
+    translate: 0 0;
+    scale: 1;
+  }
+  20%,
+  34% {
+    filter: drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 10px #2fd27a);
+    translate: 0 0;
+    scale: 1;
+  }
+  50%,
+  84% {
+    filter: drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 1px #4dff9d) drop-shadow(0 0 10px #2fd27a);
+    translate: 0 -5%;
+    scale: 1.05;
+  }
+  100% {
+    filter: none;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes click {
+  0%,
+  10% {
+    opacity: 0;
+    scale: 2.4;
+  }
+  16%,
+  30% {
+    opacity: 1;
+    scale: 1;
+  }
+  38%,
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
 }
 .more {
   margin-top: 40px;
@@ -397,7 +571,7 @@ footer p + p {
   .install .wrap {
     grid-template-columns: 1fr;
   }
-  .tool:nth-of-type(even) .compare {
+  .tool:nth-of-type(even) > :first-child {
     order: 0;
   }
   .styles {

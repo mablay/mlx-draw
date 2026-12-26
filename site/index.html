@@ -64,7 +64,7 @@
         <article class="tool">
           <div class="compare" style="--ratio: 896 / 1216">
             <img src="img/replace-after.webp" alt="Portrait of a woman in a green velvet blazer" />
-            <img class="before" src="img/replace-before.webp" alt="The same portrait with a yellow blazer" />
+            <img class="left" src="img/replace-before.webp" alt="The same portrait with a yellow blazer" />
             <input type="range" min="0" max="100" value="50" aria-label="Compare before and after Replace" />
           </div>
           <div>
@@ -77,46 +77,56 @@
         </article>
 
         <article class="tool">
-          <div class="compare" style="--ratio: 1200 / 780">
-            <img src="img/refine-after.webp" alt="Close-up of sharp, detailed eyes" />
-            <img class="before" src="img/refine-before.webp" alt="The same eyes, blurry" />
-            <input type="range" min="0" max="100" value="50" aria-label="Compare before and after Refine" />
+          <div class="zoom">
+            <div class="compare" style="--ratio: 1088 / 832">
+              <img src="img/neon-after.webp" alt="The woman's face, sharp down to single hairs, still in magenta light" />
+              <img class="left" src="img/neon-before.webp" alt="The same face, enlarged from the whole picture and blurry" />
+              <input type="range" min="0" max="100" value="50" aria-label="Compare before and after Refine" />
+            </div>
+            <p><span>Before</span><span>Refined</span></p>
+            <div class="compare" style="--ratio: 1440 / 823">
+              <img src="img/neon-back-auto.webp" alt="The refined face back in the neon market street, without a visible join" />
+              <img class="left" src="img/neon-back-plain.webp" alt="The same without Auto-color: a blue box shows around her head" />
+              <input type="range" min="0" max="100" value="72" aria-label="Compare the picture without and with Auto-color" />
+            </div>
+            <p><span>Without Auto&#8209;color</span><span>With Auto&#8209;color</span></p>
           </div>
           <div>
             <h3>Refine</h3>
             <p>
-              Small faces and hands often come out soft. Select the area and have it drawn again at full
-              resolution, right where it is.
+              Small faces often come out soft. Select the area and have it drawn again at full
+              resolution, right where it is. Auto-color matches light and colours to the picture around
+              it, so no box shows.
             </p>
           </div>
         </article>
 
         <article class="tool">
-          <div class="compare" style="--ratio: 1400 / 1250">
-            <img src="img/expand-after.webp" alt="Charcoal drawing of a woman in an armchair by a window" />
-            <img class="before" src="img/expand-before.webp" alt="The original drawing, showing head and shoulders only" />
-            <input type="range" min="0" max="100" value="50" aria-label="Compare before and after Expand" />
+          <div class="compare" style="--ratio: 1392 / 768">
+            <img src="img/dragon-before.webp" alt="The original picture: the knight alone, with an empty frame beside him" />
+            <img class="left" src="img/dragon-after.webp" alt="A knight on a cliff faces a dragon that sweeps in over the waves" />
+            <input type="range" min="0" max="100" value="55" aria-label="Expand the picture" />
           </div>
           <div>
             <h3>Expand</h3>
             <p>
-              Pull the frame wider and the drawing continues past its edges, in the same charcoal on
-              the same paper.
+              What is the knight looking at? Pull the frame wider, describe it, and the picture goes on
+              past its edge.
             </p>
           </div>
         </article>
 
         <article class="tool">
-          <div class="compare" style="--ratio: 631 / 505">
-            <img src="img/blend-after.webp" alt="A woman reading, settled into a leather armchair" />
-            <img class="before" src="img/blend-before.webp" alt="The same woman, pasted onto the armchair" />
+          <div class="compare" style="--ratio: 1320 / 720">
+            <img src="img/lion-after.webp" alt="A lion lies heavily on a sofa, the cushion creased under its paws" />
+            <img class="left" src="img/lion-before.webp" alt="The same lion, pasted flat onto the sofa" />
             <input type="range" min="0" max="100" value="50" aria-label="Compare before and after Blend" />
           </div>
           <div>
             <h3>Blend</h3>
             <p>
-              Put a cut-out figure into another picture. Blend redraws its outline, so it sinks into
-              the cushions and casts a shadow.
+              Paste a lion onto your sofa. Blend redraws the edge where the two meet: the cushion
+              creases under its paws, and the mane catches the light from the window.
             </p>
           </div>
         </article>
@@ -126,25 +136,48 @@
         <h2>A whole studio on one canvas</h2>
         <div class="cards">
           <figure>
-            <img src="img/card-layers.webp" alt="The app with a figure selected on the canvas and the sprite list" loading="lazy" />
+            <div class="shot layers" role="img" aria-label="The studio, the whale and the painter as three separate sheets, one behind the other">
+              <div class="sheets">
+                <div><img src="cards/studio.webp" alt="" loading="lazy" /></div>
+                <div><img class="whale" src="cards/whale.webp" alt="" loading="lazy" /></div>
+                <div><img class="painter" src="cards/painter.webp" alt="" loading="lazy" /></div>
+              </div>
+            </div>
             <figcaption><h3>Everything stays movable</h3>Each picture is its own sprite. Move, turn, group, hide or adjust it at any time.</figcaption>
           </figure>
           <figure>
-            <img src="img/card-mask.webp" alt="Magic Mask with a figure selected in green" loading="lazy" />
+            <div class="shot mask" role="img" aria-label="The whale, selected with a green outline and lifted out of the picture">
+              <div class="sheet">
+                <img src="cards/studio.webp" alt="" loading="lazy" />
+                <img class="whale" src="cards/whale.webp" alt="" loading="lazy" />
+                <img class="painter" src="cards/painter.webp" alt="" loading="lazy" />
+                <i></i>
+              </div>
+            </div>
             <figcaption><h3>Magic Mask</h3>Click a thing to select it. Then lift it out, copy it or remove it and fill the gap.</figcaption>
           </figure>
           <figure>
-            <img src="img/card-turn.webp" alt="A photo of a man, turned in depth" loading="lazy" />
+            <video class="shot" src="cards/turn.mp4" poster="cards/turn.webp" muted loop playsinline preload="none" aria-label="The whale turns slightly in depth, as if the camera circled around it"></video>
             <figcaption><h3>3D Turn</h3>Turn a flat picture in depth to see it from a slightly different angle.</figcaption>
           </figure>
           <figure>
-            <img src="img/card-text.webp" alt="A portrait with handwritten text on top" loading="lazy" />
-            <figcaption><h3>Text</h3>Set type on the canvas and keep it editable.</figcaption>
+            <video class="shot" src="cards/liquify.mp4" poster="cards/liquify.webp" muted loop playsinline preload="none" aria-label="The painter's arm is twisted up at the elbow, then the body relaxes back into place"></video>
+            <figcaption><h3>Liquify</h3>Push, twist and relax a picture like clay. One twist at the elbow raises the arm.</figcaption>
+          </figure>
+          <figure>
+            <video class="shot" src="cards/text.mp4" poster="cards/text.webp" muted loop playsinline preload="none" aria-label="A text box is drawn onto a concert poster, filled with the title Midnight Jazz and set in different fonts"></video>
+            <figcaption><h3>Text</h3>Set type on the canvas and keep it editable. The empty space for this title came from Expand.</figcaption>
+          </figure>
+          <figure>
+            <div class="shot describe" role="img" aria-label="A neon market street with its description written below: A stylized cyberpunk woman with vibrant purple hair in a ponytail, wearing a glossy black leather jacket and cargo pants, stands in a wet, neon-lit alleyway with a reflective asphalt surface.">
+              <img src="cards/market.webp" alt="" loading="lazy" />
+              <p>A stylized cyberpunk woman with vibrant purple hair in a ponytail, wearing a glossy black leather jacket and cargo pants, stands in a wet, neon-lit alleyway with a reflective asphalt surface.</p>
+            </div>
+            <figcaption><h3>Describe</h3>Let a model put a picture into words, then use them as your next prompt.</figcaption>
           </figure>
         </div>
         <p class="more">
-          Also on board: brushes and masks, Liquify, voice prompts, and a model that describes a
-          picture for you.
+          Also on board: brushes, masks and voice prompts.
         </p>
       </section>
 
@@ -152,9 +185,9 @@
         <h2>Bring your own style</h2>
         <p class="lead">Name it in the prompt, or load any SDXL model you like.</p>
         <div class="styles">
-          <figure><img src="img/style-watercolor.webp" alt="Watercolour portrait" loading="lazy" /><figcaption>Watercolour</figcaption></figure>
+          <figure><img src="img/style-cutpaper.webp" alt="Bass player in a yellow suit, made of flat cut-paper shapes" loading="lazy" /><figcaption>Cut paper</figcaption></figure>
           <figure><img src="img/style-charcoal.webp" alt="Charcoal portrait" loading="lazy" /><figcaption>Charcoal</figcaption></figure>
-          <figure><img src="img/style-oil.webp" alt="Oil portrait" loading="lazy" /><figcaption>Oil</figcaption></figure>
+          <figure><img src="img/style-3d.webp" alt="Woman with copper curls and a green turtleneck as a character from a 3D animated film" loading="lazy" /><figcaption>3D character</figcaption></figure>
           <figure><img src="img/style-ink.webp" alt="Ink portrait" loading="lazy" /><figcaption>Ink</figcaption></figure>
         </div>
       </section>
@@ -202,6 +235,7 @@ pnpm dev</code></pre>
       <p>The pictures on this page are AI-generated. The people in them do not exist.</p>
     </footer>
     <script src="compare.js"></script>
+    <script src="cards.js"></script>
     <script src="replay.js" onerror="document.documentElement.classList.remove('replaying')"></script>
   </body>
 </html>
