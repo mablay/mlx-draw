@@ -26,6 +26,7 @@ from typing import Any
 from PIL import Image
 
 from ..models.assets import VLM_REPO, VLM_REVISION, vlm_cached
+from .image_size import fit_input
 from .prompts import (
     ANSWER_MAX_TOKENS,
     SYSTEM_PROMPT,
@@ -72,9 +73,12 @@ class VlmService:
         return self._generate(describe_prompt(question), image, ANSWER_MAX_TOKENS)
 
     def caption(self, image: Image.Image, length: CaptionLength) -> str:
-        """Image + length variant -> caption text."""
+        """Image + length variant -> caption text.
+
+        Captions read the image at the model's natural input size.
+        """
         prompt, max_tokens = caption_call(length)
-        return self._generate(prompt, image, max_tokens)
+        return self._generate(prompt, fit_input(image), max_tokens)
 
     def _ensure_loaded(self) -> None:
         if self._model is not None:

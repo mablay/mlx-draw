@@ -13,13 +13,17 @@
 // premultiplied and a WebGL2 texture, which returns the file's straight
 // values. Without WebGL2, or for a source the bitmap decode rejects (SVG),
 // the layers come from the 2D-canvas picture instead: its pixels as the
-// content, an all-white mask.
-// (@doc docs/frontend/clipboard.md#pasting)
+// content, an all-white mask. (@doc docs/frontend/clipboard.md#pasting)
+//
+// An image above the sprite size is scaled down on the way in.
+// (@doc docs/backend/size-contract.md#sprite-size)
 
+import { fitSpriteDims } from '@/backend/sizes'
+import { downscaleStraight } from '@/canvas/downscale'
 import { compositeThroughMask, createOpaqueMask, createRasterSurface } from '@/canvas/raster'
 import type { RasterSurface } from '@/types/canvas'
 
-/** Content and mask of an imported image, at its native size. */
+/** Content and mask of an imported image, at the sprite's size. */
 export interface ImageLayers {
   /** The colours, opaque wherever the decode was straight. */
   content: RasterSurface
@@ -31,10 +35,12 @@ export interface ImageLayers {
 
 /** The layers of an image whose transparency stays in its content: `picture` through a white mask. */
 export function layersFromPicture(picture: RasterSurface): ImageLayers {
-  const content = createRasterSurface(picture.width, picture.height)
-  content.ctx.drawImage(picture.canvas, 0, 0)
+  const { width, height } = fitSpriteDims(picture.width, picture.height)
+  const content = createRasterSurface(width, height)
+  content.ctx.imageSmoothingQuality = 'high'
+  content.ctx.drawImage(picture.canvas, 0, 0, width, height)
   content.markDirty()
-  const mask = createOpaqueMask(picture.width, picture.height)
+  const mask = createOpaqueMask(width, height)
   return { content, mask, composite: compositeThroughMask(content, mask) }
 }
 
@@ -117,7 +123,13 @@ export async function decodeStraightLayers(file: Blob): Promise<ImageLayers | nu
   try {
     if (bitmap.width === 0 || bitmap.height === 0) return null
     const rgba = readStraightPixels(bitmap)
-    return rgba ? layersFromStraight(rgba, bitmap.width, bitmap.height) : null
+    if (!rgba) return null
+    const { width, height } = fitSpriteDims(bitmap.width, bitmap.height)
+    const fitted =
+      width === bitmap.width && height === bitmap.height
+        ? rgba
+        : downscaleStraight(rgba, bitmap.width, bitmap.height, width, height)
+    return layersFromStraight(fitted, width, height)
   } finally {
     bitmap.close()
   }

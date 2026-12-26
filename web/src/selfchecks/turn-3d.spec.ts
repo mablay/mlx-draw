@@ -8,6 +8,7 @@
 // step in depth plus an alpha cut-out. Everything else is real — the mesh,
 // the WebGL render, the `turn-sprite-3d` action, the command stack. Asserts:
 //  - an identity-pose commit equals the source composite within ±1 per channel,
+//  - a source above one megapixel commits at about 1 MP in the same place,
 //  - a yaw of 20° on the plane matches the analytic homography at sampled pixels,
 //  - cells flagged transparent never render, holes mode leaves cut cells open
 //    and stretch mode bridges them,
@@ -262,6 +263,30 @@ export async function runTurn3dSelfCheck(): Promise<CheckResult[]> {
         worst = Math.max(worst, Math.abs(before[i]! - after[i]!))
       }
       expectEq(worst <= 1, true, `worst channel difference ${worst}`)
+      reset()
+    })
+
+    await assert('a source above 1 MP commits at about 1 MP in the same place', async () => {
+      const [width, height] = [W * 16, H * 16] // 3 MP
+      answer = {
+        ...(geometryPayload(planeScene) as object),
+        source_width: width,
+        source_height: height,
+      }
+      const source = gradientSprite('large', false)
+      const triplet = createCanvasSpriteTriplet(width, height)
+      triplet.content.ctx.fillStyle = 'rgb(40, 90, 160)'
+      triplet.content.ctx.fillRect(0, 0, width, height)
+      triplet.composite.ctx.drawImage(triplet.content.canvas, 0, 0)
+      doc.addSprite({ ...source, ...triplet })
+      const turned = await turnSprite(source, {})
+      const area = (turned.content.width * turned.content.height) / 1024 ** 2
+      expectEq(area > 0.98 && area < 1.02, true, `area ${area.toFixed(3)} MP`)
+      expectEq(
+        Math.abs(turned.content.width * turned.transform.scaleX - width) < 4,
+        true,
+        'the same width on the canvas',
+      )
       reset()
     })
 

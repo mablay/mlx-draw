@@ -17,8 +17,11 @@
 // with the same id and byte-identical rasters). A PNG written byte by byte
 // with colours under transparent and faint pixels checks the straight
 // decode: the colours arrive opaque in the content and exact, the alpha in
-// the mask, rows in order, and the composite shows the picture.
+// the mask, rows in order, and the composite shows the picture. A picture
+// above one megapixel arrives scaled down, covering the same canvas area,
+// and the downscale keeps hidden colours out of a cut-out's edge.
 
+import { downscaleStraight } from '@/canvas/downscale'
 import { cloneRasterSurface, createRasterSurface } from '@/canvas/raster'
 import type { RasterSurface } from '@/types/canvas'
 import { importImageFile } from '@/composables/useImageDrop'
@@ -318,6 +321,44 @@ export async function runImageImportSelfCheck(): Promise<CheckResult[]> {
         )
       },
     )
+    await assert('image import: a large picture is scaled down to about 1 MP', async () => {
+      // Left half red, right half blue, the bottom half transparent.
+      const source = createRasterSurface(2400, 1600)
+      source.ctx.fillStyle = 'rgb(255, 0, 0)'
+      source.ctx.fillRect(0, 0, 1200, 800)
+      source.ctx.fillStyle = 'rgb(0, 0, 255)'
+      source.ctx.fillRect(1200, 0, 1200, 800)
+      const file = new File([await canvasToBlob(source.canvas)], 'large.png', { type: 'image/png' })
+      const id = await importImageFile(file, { x: 0, y: 0 }, { x: 600, y: 600 })
+      const sprite = doc.sprites.value.find((s) => s.id === id)
+      if (!sprite) throw new Error('imported sprite not found in the document')
+      const { width, height } = sprite.content
+      expectEq([width, height], [1254, 836], 'content size')
+      expectEq([sprite.mask.width, sprite.mask.height], [width, height], 'mask size')
+      expectEq([sprite.composite.width, sprite.composite.height], [width, height], 'composite size')
+      expectEq(Math.round(width * sprite.transform.scaleX), 600, 'width on the canvas')
+      expectEq(Math.round(height * sprite.transform.scaleY), 400, 'height on the canvas')
+      expectPixel(sprite.composite, 10, 10, [255, 0, 0, 255], 'top left')
+      expectPixel(sprite.composite, width - 10, 10, [0, 0, 255, 255], 'top right')
+      expectEq(pixelAt(sprite.mask, 10, height - 10)[3], 0, 'bottom stays transparent')
+    })
+    await assert('downscale: alpha-weighted colours, exact averages, uneven ratios', () => {
+      // White next to hidden black: the soft edge stays white.
+      const edge = new Uint8Array([255, 255, 255, 255, 0, 0, 0, 0])
+      expectEq([...downscaleStraight(edge, 2, 1, 1, 1)], [255, 255, 255, 128], 'edge')
+      // Only hidden colours: their average survives under the mask.
+      const hidden = new Uint8Array([100, 0, 0, 0, 200, 0, 0, 0])
+      expectEq([...downscaleStraight(hidden, 2, 1, 1, 1)], [150, 0, 0, 0], 'hidden')
+      // 3 → 2 columns: each output covers one and a half source pixels.
+      const ramp = new Uint8Array([0, 0, 0, 255, 90, 0, 0, 255, 180, 0, 0, 255])
+      expectEq([...downscaleStraight(ramp, 3, 1, 2, 1)], [30, 0, 0, 255, 150, 0, 0, 255], 'uneven')
+      const flat = new Uint8Array(97 * 61 * 4).fill(200)
+      expectEq(
+        downscaleStraight(flat, 97, 61, 40, 23).every((v) => v === 200),
+        true,
+        'a flat picture stays flat',
+      )
+    })
   } finally {
     restore()
   }

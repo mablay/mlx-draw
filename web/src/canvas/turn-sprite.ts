@@ -6,7 +6,7 @@
 // canvas/turn-render.ts; this module only connects them to sprites.
 
 import type { CanvasSprite, Document, RasterSurface } from '@/types/canvas'
-import { MAX_AREA_MP } from '@/backend/sizes'
+import { spriteScale } from '@/backend/sizes'
 import { isCompositeEmpty } from '@/canvas/bounds'
 import { neutralEffects } from '@/canvas/effects'
 import { spriteWorldTransform } from '@/canvas/geometry'
@@ -23,8 +23,6 @@ import {
   type TurnMesh,
   type TurnPose,
 } from './turn-mesh'
-
-const MP = 1024 * 1024
 
 /** What a sprite offers the geometry model, and what the mesh is textured with. */
 export interface TurnInput {
@@ -69,15 +67,16 @@ export interface TurnedRaster {
   mask: RasterSurface
   /** Integer rect of the source's local raster the pixels cover. */
   footprint: LocalRect
-  /** Output pixels per source raster pixel: 1 unless the size contract's area cap applied. */
+  /** Output pixels per source raster pixel: 1 unless the footprint exceeds the sprite size. */
   outputScale: number
 }
 
 /**
  * Renders the turned object over its projected footprint, one output pixel
- * per source raster pixel (capped by the size contract's maximum area). The
- * pixels come back un-premultiplied as content, with the rendered alpha as
- * the mask — together they composite to exactly what the view showed.
+ * per source raster pixel (scaled down when the footprint exceeds the
+ * sprite size). The pixels come back un-premultiplied as content, with the
+ * rendered alpha as the mask — together they composite to exactly what the
+ * view showed.
  */
 export function renderTurnedRaster(
   renderer: TurnRenderer,
@@ -87,9 +86,9 @@ export function renderTurnedRaster(
 ): TurnedRaster | null {
   const footprint = projectedFootprint(mesh, pose, mode)
   if (!footprint) return null
-  const areaCap = Math.sqrt((MAX_AREA_MP * MP) / (footprint.width * footprint.height))
+  const areaCap = spriteScale(footprint.width, footprint.height)
   const sideCap = renderer.maxSide / Math.max(footprint.width, footprint.height)
-  const outputScale = Math.min(1, areaCap, sideCap)
+  const outputScale = Math.min(areaCap, sideCap)
   const width = Math.max(1, Math.round(footprint.width * outputScale))
   const height = Math.max(1, Math.round(footprint.height * outputScale))
   const canvas = renderer.render({ pose, mode, highlight: false, view: footprint, width, height })

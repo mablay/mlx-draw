@@ -45,12 +45,14 @@ import { useUiPrefs } from '@/composables/useUiPrefs'
 import { useViewport } from '@/composables/useViewport'
 import { commitPreparedCommand } from './commit'
 
-/** Font size of a pasted text box, in its raster pixels. */
+/** Font size of a pasted text box, in screen pixels. */
 const PASTED_TEXT_FONT_SIZE = 64
 /** Widest line of a pasted text box before it wraps, in raster pixels. */
 const PASTED_TEXT_MAX_WIDTH = 1024
-/** Tallest pasted text box, in raster pixels; lines past it are cut off. */
-const PASTED_TEXT_MAX_HEIGHT = 4096
+/** Tallest pasted text box, in raster pixels: with the width, one megapixel. */
+const PASTED_TEXT_MAX_HEIGHT = 1024
+/** A long text gets a smaller raster font down to this; lines past the box are then cut off. */
+const PASTED_TEXT_MIN_FONT_SIZE = 12
 
 /** What a paste did. */
 export type PasteOutcome = 'sprites' | 'image' | 'text' | 'nothing'
@@ -265,19 +267,28 @@ async function pasteImage(file: File): Promise<PasteOutcome> {
 
 /** A new text box holding `content`, in the last Text panel style, centered in the view. */
 async function pasteText(content: string): Promise<PasteOutcome> {
-  const text = applyTextPatch(defaultSpriteText(1, 1), {
+  let text = applyTextPatch(defaultSpriteText(1, 1), {
     ...useUiPrefs().lastTextStyle.value,
     content,
     fontSize: PASTED_TEXT_FONT_SIZE,
   })
   await ensureFontLoaded(text)
+  // A text too long for the box gets a smaller raster font, so all of it
+  // fits in a sprite of the usual size.
+  while (
+    text.fontSize > PASTED_TEXT_MIN_FONT_SIZE &&
+    fittedTextRaster(text, PASTED_TEXT_MAX_WIDTH, Infinity).height > PASTED_TEXT_MAX_HEIGHT
+  ) {
+    const fontSize = Math.max(PASTED_TEXT_MIN_FONT_SIZE, Math.floor(text.fontSize * 0.9))
+    text = applyTextPatch(text, { fontSize })
+  }
   const raster = fittedTextRaster(text, PASTED_TEXT_MAX_WIDTH, PASTED_TEXT_MAX_HEIGHT)
 
-  // One raster pixel per screen pixel at the current zoom, shrunk when the
-  // box would be wider than half the visible canvas.
+  // The text shows at the pasted font size in screen pixels at the current
+  // zoom, shrunk when the box would be wider than half the visible canvas.
   const { zoom } = useDocumentStore().canvasSettings.value
   const safeZoom = zoom > 0 ? zoom : 1
-  let scale = 1 / safeZoom
+  let scale = PASTED_TEXT_FONT_SIZE / text.fontSize / safeZoom
   const half = halfViewport()
   if (half && half.x > 0) scale = Math.min(scale, half.x / raster.width)
   const center = viewportCenter()

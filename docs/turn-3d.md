@@ -126,7 +126,8 @@ no session, the action infers the geometry first and resolves after the commit.
 
 The handler renders the posed mesh offscreen at the source's own detail — one
 output pixel per source raster pixel — over the projected footprint, scaled
-down only when the footprint would exceed the size contract's maximum area.
+down only when the footprint would exceed the
+[sprite size](backend/size-contract.md#sprite-size) of about one megapixel.
 Nothing is clipped. The new sprite's content is the un-premultiplied colour,
 its mask the rendered alpha, and its transform the source's transform moved to
 the footprint's origin; name, opacity and visibility carry over, provenance is

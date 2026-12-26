@@ -13,8 +13,8 @@ vision-language model:
 - `POST /caption` — image (data-URL or raw base64) + length variant
   (`short` | `normal` | `detailed`) → `{caption}`.
 
-Both are synchronous request/response calls; a describe on a 1024² image
-takes roughly 0.6–1.1 s. Malformed images answer with a typed 422
+Both are synchronous request/response calls; a short caption
+takes roughly 1.2 s, a description of a one-megapixel image about 2 s. Malformed images answer with a typed 422
 (`invalid_params`); a model that fails to load or generate answers with a
 typed 503 (`vlm_unavailable`).
 
@@ -40,6 +40,19 @@ typed 503 (`vlm_unavailable`).
 - `GET /models` reports the VLM's offline cache presence in its
   support-asset status block, alongside the DMD2 LoRA, TAESD decoder, and
   CLIP tokenizer files.
+
+## Input size
+
+The model accepts almost any image size, but its vision encoder's position
+grid is 48 x 48 patches of 16 pixels, so its natural input is 768 x 768.
+
+- **Captions** scale a larger image down to that area, keeping its aspect
+  ratio; a smaller one stays as it is. They name the same subjects as at one
+  megapixel, in about half the time.
+- **Describe** reads the image as it is sent, about one megapixel from the
+  app. At the smaller size the model judges the medium of some pictures
+  wrongly (a photographic scene as a flat illustration), and Expand puts
+  that answer into its prompt.
 
 ## Prompting
 

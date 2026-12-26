@@ -563,9 +563,9 @@ export interface SetSpriteTextCommand extends Command {
 
 /**
  * A new sprite imported by dropping an image file onto the canvas. The
- * raster is the decoded image at its native resolution; the stored
- * transform is the drop placement — the image center at the cursor's world
- * position, scaled (aspect preserved) so it spans half the viewport at the
+ * raster is the decoded image, scaled down to the sprite size when larger;
+ * the stored transform is the drop placement — the image center at the
+ * cursor's world position, scaled (aspect preserved) so it spans half the viewport at the
  * current zoom. Provenance is null: imported content is hand-authored
  * (@doc docs/requirements.md#domain-model). Stored as a full CanvasSprite so undo/redo are
  * symmetric (remove / re-insert), like CreateEmptySpriteCommand.

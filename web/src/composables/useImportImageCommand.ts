@@ -2,8 +2,8 @@
 //
 // Single construction path for the `importImage` command — the dropped
 // image import (composables/useImageDrop). The caller decodes the file and
-// assembles the sprite (native raster, drop placement transform); exec
-// inserts it on top of the stack, undo removes it.
+// assembles the sprite (raster at the sprite size, drop placement
+// transform); exec inserts it on top of the stack, undo removes it.
 //
 // Selection is applied by the stack from the declared policy: exec selects
 // the imported sprite so the Transformer picks it up immediately (see

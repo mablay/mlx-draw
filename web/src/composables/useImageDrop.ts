@@ -1,11 +1,11 @@
 // composables/useImageDrop.ts
 //
 // Importing an image file dropped onto the canvas. Decodes the dropped file
-// at its native resolution into a sprite's content and mask (the colours
-// opaque, the image's alpha as the mask; canvas/imageLayers), builds a
-// CanvasSprite whose
-// transform centers the image on the drop point (optionally scaled to fit
-// half the viewport, aspect preserved), and commits an
+// into a sprite's content and mask (the colours opaque, the image's alpha as
+// the mask, a large image scaled down to the sprite size;
+// canvas/imageLayers), builds a CanvasSprite whose transform centers the
+// image on the drop point (optionally scaled to fit half the viewport,
+// aspect preserved), and commits an
 // ImportImageCommand (useImportImageCommand) through the application
 // prepared-command entry so the placement is a single undoable unit (undo
 // removes the sprite, redo re-inserts it; the command's exec-time
@@ -88,9 +88,8 @@ function rasterFromImage(img: HTMLImageElement): RasterSurface | null {
  * world-space point). `fitWithin` is an optional world-space box the sprite
  * is scaled to fit inside (aspect preserved) — the caller passes half the
  * viewport, already divided by zoom, so the dropped image spans half the
- * visible canvas at any zoom level. The raster always stays at native
- * resolution; only the transform scales. Returns the new sprite's id, or
- * null when the file could not be decoded (a toast explains the failure).
+ * visible canvas at any zoom level, whatever the raster's size. Returns the
+ * new sprite's id, or null when the file could not be decoded (a toast explains the failure).
  *
  * Project files (CDPJ webp) short-circuit: the document is swapped in
  * wholesale instead of importing a sprite, and the return value is null
@@ -130,8 +129,8 @@ export async function decodeImageFile(file: File): Promise<RasterSurface> {
 }
 
 /**
- * Decode an image file into the content and mask of an imported sprite:
- * straight where the browser allows it, else from the 2D-canvas picture
+ * Decode an image file into the content and mask of an imported sprite,
+ * scaled down to the sprite size when it is larger: straight where the browser allows it, else from the 2D-canvas picture
  * (`picture` when the caller already decoded it). Throws like
  * `decodeImageFile`.
  */
@@ -153,7 +152,7 @@ export function importImageLayers(
   const size = layers.content
   // Uniform scale from min-ratio fitting — the same ratio for both axes
   // preserves the aspect ratio. Degenerate boxes (unmeasured viewport)
-  // fall back to native scale.
+  // fall back to one world unit per raster pixel.
   let scale = 1
   if (fitWithin && fitWithin.x > 0 && fitWithin.y > 0) {
     scale = Math.min(fitWithin.x / size.width, fitWithin.y / size.height)
@@ -165,8 +164,7 @@ export function importImageLayers(
     id: randomUuid() as SpriteId,
     name: null,
     // Transform x/y is the top-left (spread straight onto Konva config), so
-    // center placement subtracts half the scaled size. Scale X/Y keep the
-    // raster's native pixels intact — sizing happens via transform only.
+    // center placement subtracts half the scaled size.
     transform: {
       x: center.x - (size.width * scale) / 2,
       y: center.y - (size.height * scale) / 2,

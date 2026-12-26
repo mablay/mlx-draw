@@ -80,12 +80,15 @@ The paste looks at what the clipboard item carries, in this order:
    undoable step; undo restores the selection from before.
 2. **Any other image.** Something newer was copied, here or in another
    application. The image is imported exactly like a dropped image file:
-   at its own resolution, centered in the view, scaled to fit half of it.
+   scaled down to the [sprite size](../backend/size-contract.md#sprite-size)
+   when it is larger, centered in the view, fitted to half of it.
 3. **Text without an image.** The text becomes a new text box in the last
-   Text panel style at a font size of 64 raster pixels, its box as
+   Text panel style at a font size of 64 screen pixels, its box as
    wide as its longest line (wrapping past 1024 raster pixels) and as tall
-   as its lines. It appears centered in the view, one raster pixel per
-   screen pixel, shrunk to at most half the view's width.
+   as its lines, up to 1024 raster pixels. A longer text gets a smaller
+   raster font, down to 12 pixels, so that it fits; only what is still too
+   long is cut off. It appears centered in the view, shrunk to at most half
+   the view's width.
 4. **Nothing usable.** Nothing happens.
 
 Because the clipboard always holds the newest copy, a mismatch always means

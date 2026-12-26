@@ -20,6 +20,11 @@ export const MAX_AREA_MP = 5.0
 
 const MP = 1024 * 1024
 
+/** The area every sprite aims at (@doc docs/backend/size-contract.md#sprite-size). */
+const SPRITE_AREA_MP = 1
+/** How far above its target an area may land before it is corrected. */
+const AREA_TOLERANCE = 1.1
+
 /** Shared fixture dims — must stay identical to the backend's FIXTURE_DIMS. */
 export const FIXTURE_DIMS: readonly (readonly [number, number])[] = [
   [1024, 1024], // 1.0 MP square (UI target)
@@ -88,6 +93,26 @@ export function isValidDims(width: number, height: number): boolean {
 }
 
 /**
+ * The factor (at most 1) that brings a raster of outside origin or free
+ * shape down to the sprite area. A raster within the tolerance keeps its
+ * pixels: the app's own pictures land slightly above one megapixel, and
+ * resampling them by a few percent would only blur them.
+ */
+export function spriteScale(width: number, height: number): number {
+  const areaMp = (width * height) / MP
+  return areaMp <= SPRITE_AREA_MP * AREA_TOLERANCE ? 1 : Math.sqrt(SPRITE_AREA_MP / areaMp)
+}
+
+/** The raster size `spriteScale` gives, in whole pixels. */
+export function fitSpriteDims(width: number, height: number): Dimensions {
+  const scale = spriteScale(width, height)
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
+/**
  * Source content's aspect ratio yields best quality between `[0.5, 2]`.
  */
 export function withinAspectBound(width: number, height: number): boolean {
@@ -97,7 +122,9 @@ export function withinAspectBound(width: number, height: number): boolean {
 
 /**
  * Aspect-preserving dims at ~`targetMp` MP, rounded to /64 and clamped into
- * the area window. Working in /64 units keeps every candidate aligned; the
+ * the area window, and to at most the tolerance above the target (a very
+ * thin shape, whose short side rounds up to one unit, gets shorter instead
+ * of larger). Working in /64 units keeps every candidate aligned; the
  * proportional floor/ceil steps can only move the pair towards the window
  * edge it violates, so the result always satisfies the contract.
  */
@@ -113,7 +140,8 @@ export function computeDims(aspectWidth: number, aspectHeight: number, targetMp 
   const targetUnits = (targetMp * MP) / (ALIGNMENT * ALIGNMENT)
   let wUnits = Math.max(1, Math.round(Math.sqrt(targetUnits * ratio)))
   let hUnits = Math.max(1, Math.round(Math.sqrt(targetUnits / ratio)))
-  const maxUnits = Math.floor((MAX_AREA_MP * MP) / (ALIGNMENT * ALIGNMENT)) // 1280
+  const maxAreaMp = Math.min(MAX_AREA_MP, targetMp * AREA_TOLERANCE)
+  const maxUnits = Math.floor((maxAreaMp * MP) / (ALIGNMENT * ALIGNMENT)) // 281 at 1 MP
   const minUnits = Math.ceil((MIN_AREA_MP * MP) / (ALIGNMENT * ALIGNMENT)) // 52
   let product = wUnits * hUnits
   let guard = 0

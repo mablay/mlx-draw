@@ -250,6 +250,19 @@ export async function runClipboardSelfCheck(): Promise<CheckResult[]> {
       expectEq([...session.selectedSpriteIds.value], box ? [box.id] : [], 'text box selected')
     })
 
+    await assert('a long text fits in a box of about 1 MP, none of it cut off', async () => {
+      const text = Array.from({ length: 40 }, (_, i) => `line ${i} of a long pasted text`).join(
+        '\n',
+      )
+      expectEq(await pasteFromDataTransfer(pasteData({ text })), 'text', 'paste outcome')
+      const box = doc.sprites.value.at(-1)
+      if (!box?.text) throw new Error('no text box')
+      const { width, height } = box.content
+      expectEq(width <= 1024 && height <= 1024, true, `box size ${width}×${height}`)
+      expectEq(box.text.fontSize < 64, true, 'smaller raster font')
+      expectEq(height >= 40 * box.text.fontSize * 1.2, true, 'every line fits')
+    })
+
     await assert('blank text pastes nothing', async () => {
       const before = doc.sprites.value.length
       expectEq(await pasteFromDataTransfer(pasteData({ text: '  \n ' })), 'nothing', 'outcome')

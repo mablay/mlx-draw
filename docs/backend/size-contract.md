@@ -20,6 +20,24 @@ final image maps 1:1 onto the pending sprite's content surface at exactly
 the dimensions the frontend declared — no scale-back and no paste-seam
 offset.
 
+## Sprite size
+
+The app is built on sprites of about one megapixel, so no path in it creates
+a larger one:
+
+- Renders, merged sprites and empty sprites are sized at about 1 MP for
+  their aspect ratio. An extremely thin shape becomes shorter rather than
+  larger.
+- An imported image, dropped or pasted, is scaled down to 1 MP, keeping its
+  aspect ratio. A smaller image keeps its pixels.
+- A 3D Turn renders its result at 1 MP when the turned shape would be
+  larger.
+- Pasted text gets a smaller raster font instead of a larger box.
+- Up to 1.1 MP counts as about one megapixel and is left alone: the app's
+  own pictures can land there, and a resize by a few percent only blurs.
+
+A saved project may hold larger sprites; opening it does not change them.
+
 The frontend keeps its ~1 MP extract/size target (per requirements
 [§3](../requirements.md#generation-behavior)) — **the window is the contract, not the UI target**: anything inside
 the window is valid regardless of what today's UI produces, and the 5 MP

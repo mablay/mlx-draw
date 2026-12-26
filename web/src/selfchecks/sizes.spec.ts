@@ -14,6 +14,7 @@ import {
   MAX_AREA_MP,
   MIN_AREA_MP,
   computeDims,
+  fitSpriteDims,
   isValidDims,
   validateDims,
   InvalidDimensionsError,
@@ -162,6 +163,50 @@ function fixtures(): CheckResult[] {
       }
     }
   }
+  // No shape, however thin, renders above the ~1 MP sprite size.
+  let largest = 0
+  for (let step = 0; step <= 400; step++) {
+    const ratio = 10 ** (step / 100)
+    for (const [w, h] of [
+      [ratio, 1],
+      [1, ratio],
+    ] as const) {
+      const dims = computeDims(w, h)
+      largest = Math.max(largest, (dims.width * dims.height) / MP)
+    }
+  }
+  check(
+    'computeDims stays at or under 1.1 MP for every shape',
+    largest <= 1.1,
+    `${largest}`,
+    '≤ 1.1',
+  )
+
+  // fitSpriteDims: large rasters come down to 1 MP with their aspect, the
+  // rest keeps its pixels.
+  {
+    const photo = fitSpriteDims(4032, 3024)
+    check(
+      'a 12 MP photo fits to about 1 MP at its aspect',
+      photo.width === 1182 && photo.height === 887,
+      `${photo.width}×${photo.height}`,
+      '1182×887',
+    )
+    for (const [w, h] of [
+      [300, 200],
+      [1024, 1024],
+      [1088, 1024],
+    ] as const) {
+      const kept = fitSpriteDims(w, h)
+      check(
+        `${w}×${h} keeps its size`,
+        kept.width === w && kept.height === h,
+        `${kept.width}×${kept.height}`,
+        `${w}×${h}`,
+      )
+    }
+  }
+
   check('every computeDims output satisfies the contract', allValid, String(allValid), 'true')
   check(
     'computeDims lands near the requested area (rounding slack)',
