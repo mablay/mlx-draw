@@ -27,10 +27,8 @@ and captioning.
 ## Process topology
 
 One `uvicorn` process. `pnpm serve` binds `127.0.0.1:8788` — the address
-the frontend and the graphics preflight expect; other host/port values are
-set by appending uvicorn flags to that script (last flag wins). It is a
-single-user local app: no queue, no auth. CORS allows the Vite
-dev origin (configurable list). The frontend dev server does not proxy the
+the frontend and the graphics preflight expect; `--host` and `--port` change
+it. It is a single-user local app: no queue, no auth. The frontend dev server does not proxy the
 backend: in dev the app reaches this process directly at the page host on
 the configured backend port (default 8788, per the frontend's
 `VITE_BACKEND_PORT`).
@@ -42,6 +40,15 @@ App-wide singletons — settings and the model manager — are created once at
 app creation and owned by the app. The job manager is the only component
 that touches both the HTTP/WebSocket surface and the generation pipeline;
 pipeline and model code never import the API layer.
+
+## Who may connect
+
+By default only this computer. `pnpm serve --host` together with
+`pnpm dev --host` opens the app to the network: every device there can then
+use it, without a login.
+
+CORS allows the ports 5170 to 5179 on any host name. That covers both cases,
+and several frontends at once: Vite takes the next port when 5173 is in use. It is configurable, see [configuration](#configuration).
 
 ## Features served
 
@@ -106,13 +113,10 @@ so the frontend can surface prompt overflow.
 ## Configuration
 
 Every knob is an environment-variable override over a sane local default, so
-starting the server through `pnpm serve` needs no env vars. The bind
-address is the exception: it comes from the uvicorn flags that script
-passes (`--host 127.0.0.1 --port 8788`), not from these variables.
+starting the server through `pnpm serve` needs no env vars.
 
-- `MLXDRAW_PORT` (default 8788) and `MLXDRAW_HOST` (default 127.0.0.1) —
-  recorded process settings on the app; they do not drive uvicorn's
-  binding (use the serve script's flags for that).
+- `MLXDRAW_HOST` (default 127.0.0.1) and `MLXDRAW_PORT` (default 8788) —
+  the address to listen on; the `--host` and `--port` flags win.
 - `MLXDRAW_MODELS_ROOT` — the checkpoint/LoRA root; may point at an existing
   model directory.
 - `MLXDRAW_CHECKPOINT_LRU_CAP` — how many SDXL checkpoints stay heap-resident
@@ -124,7 +128,8 @@ passes (`--host 127.0.0.1 --port 8788`), not from these variables.
 - `MLXDRAW_TAESD_NPZ` — path of the TAESD preview decoder weights (a
   gitignored runtime cache; the HF-published safetensors is the production
   source).
-- `MLXDRAW_CORS_ORIGINS` — comma-separated list of allowed dev origins.
+- `MLXDRAW_CORS_ORIGINS` — comma-separated list of allowed web origins;
+  `MLXDRAW_CORS_ORIGIN_REGEX` — a pattern for further ones.
 
 Model residency and acquisition are described in
 [model-management](model-management.md); the size contract in

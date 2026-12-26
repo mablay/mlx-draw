@@ -9,19 +9,23 @@ All commands run through `uv run --directory backend ...`.
 ## Serve
 
 `pnpm serve` (root) binds `127.0.0.1:8788` — the address the frontend and the
-graphics preflight expect. Uvicorn flags appended after the script override
-the defaults (last flag wins; pnpm forwards them directly, no `--`
-separator), e.g. to accept connections from other machines on the LAN:
+graphics preflight expect. To use the app from other devices on the network,
+start both servers with `--host`:
 
 ```sh
-pnpm serve --host 0.0.0.0
+pnpm serve --host
+pnpm dev --host
 ```
+
+`--host <address>` listens on that address only; `--port` and `--log-level`
+(`debug` shows the app's own debug output) exist too. Who may connect is
+described in the [backend overview](../docs/backend/overview.md#who-may-connect).
 
 The full serve surface (vlm + stt + segmentation) runs under Python 3.14,
 because the `segmentation` extra (mlx-sam) is a Python-3.14-only package:
 
 ```sh
-uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt uvicorn mlxdraw_backend.api.app:create_app --factory --host 127.0.0.1 --port 8788
+uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt python -m mlxdraw_backend
 ```
 
 Other knobs (asset bootstrap, CORS origins, …) via `MLXDRAW_*` env vars.

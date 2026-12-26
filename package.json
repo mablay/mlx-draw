@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "serve": "uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt uvicorn mlxdraw_backend.api.app:create_app --factory --host 127.0.0.1 --port 8788",
+    "serve": "uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt python -m mlxdraw_backend",
     "pycheck": "uvx ruff check . && uvx pyright && pnpm docs:check",
     "docs:check": "python3 backend/scripts/doc_check.py",
     "dev": "pnpm -C web dev",

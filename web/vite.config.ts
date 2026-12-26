@@ -7,6 +7,10 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   base: '/',
+  server: {
+    // With `--host`, the Mac's own `.local` name works like its address.
+    allowedHosts: ['.local'],
+  },
   build: {
     outDir: 'dist',
   },

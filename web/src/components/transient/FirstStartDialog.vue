@@ -7,8 +7,12 @@
 <template>
   <div v-if="step === 'offline'" class="offline-notice" role="status">
     <p>
-      The backend is not running. Start it with <code>pnpm serve</code> in the project folder. The
-      app connects by itself.
+      The backend does not answer. Start it with <code>{{ serveCommand }}</code> in the project
+      folder. The app connects by itself.
+      <template v-if="overNetwork"
+        >If it is running, allow incoming connections for Python in the firewall settings of the
+        Mac.</template
+      >
     </p>
     <button @click="close">Close</button>
   </div>
@@ -78,6 +82,10 @@ import { gbLabel, useModelsDialog } from '@/composables/useModelsDialog'
 
 const { step, blocking, install, close, browseAll } = useFirstStart()
 const { installingId, startInstall } = useModelsDialog()
+
+// A page opened over the network needs a backend that is open to it too.
+const overNetwork = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+const serveCommand = overNetwork ? 'pnpm serve --host' : 'pnpm serve'
 
 const chosen = ref<string>(RECOMMENDED_MODELS[0]!.id)
 const primary = ref<HTMLButtonElement | null>(null)

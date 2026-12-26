@@ -70,14 +70,15 @@ class Settings:
         "False",
     )
     # Vite dev origins allowed by CORS; the regex additionally allows the dev
-    # server on any host (e.g. a LAN IP opened from another machine).
+    # server on any host (e.g. a LAN IP opened from another machine) and on the
+    # ports Vite moves on to when several frontends run at once.
     cors_origins: list[str] = field(
         default_factory=lambda: os.environ.get(
             "MLXDRAW_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
         ).split(",")
     )
     cors_origin_regex: str = os.environ.get(
-        "MLXDRAW_CORS_ORIGIN_REGEX", r"http://.*:5173"
+        "MLXDRAW_CORS_ORIGIN_REGEX", r"http://.*:517\d"
     )
 
     @classmethod

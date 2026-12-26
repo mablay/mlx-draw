@@ -13,6 +13,8 @@ import { useSetupCheck } from './useSetupCheck'
 import { useUiPrefs } from './useUiPrefs'
 
 const RETRY_MS = 5000
+/** A firewall lets requests hang instead of failing them. */
+const ANSWER_MS = 5000
 
 interface RecommendedModel {
   id: string
@@ -93,7 +95,7 @@ function browseAll(): void {
 /** Look for an image model. Runs once per page load, wired in App.vue. */
 export async function startFirstStart(): Promise<void> {
   const setupCheck = useSetupCheck()
-  await ready
+  await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, ANSWER_MS))])
   if (modelsInfo.value === null) offline.value = true
   while (modelsInfo.value === null) {
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS))

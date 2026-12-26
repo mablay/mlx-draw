@@ -18,8 +18,9 @@ On every page load the app looks for an image model, once:
   load asks again. The page it is downloaded from is always linked, the
   creator's page where that one says little. While the model downloads the dialog
   shows the progress and can be closed.
-- **The backend does not answer**: a notice, which blocks nothing, says how
-  to start it. The app keeps trying and then goes on with the check.
+- **The backend does not answer** within a few seconds: a notice, which
+  blocks nothing, says how to start it, and on a page opened over the network
+  also names the firewall. The app keeps trying and then goes on with the check.
 - **Models installed but none ever selected**: the first one is selected.
 
 ## Layout

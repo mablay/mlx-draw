@@ -88,8 +88,12 @@ To use your own SDXL checkpoints, put the `.safetensors` files into
 
 ## Good to know
 
-- The backend has no login. It listens on your own machine only; think twice
-  before exposing it to a network.
+- Only your own Mac can open the app. To use it from other devices on your
+  network, start both parts with `--host`: `pnpm serve --host` and
+  `pnpm dev --host`, which prints the address to open. If macOS asks whether
+  Python may accept incoming connections, allow it. There is no login, so do
+  this only in a network you trust. On such an address browsers switch off
+  the microphone, the projects folder and copying pictures.
 - A content filter for generated images (SFW mode) is on by default.
 
 ## Development
