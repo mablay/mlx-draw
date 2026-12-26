@@ -1,7 +1,6 @@
 """Job memory budget tests (CPU-only): which action is taken when, the report,
 and the full-precision VAE copy that is dropped and read again."""
 
-from types import SimpleNamespace
 from typing import Any
 
 import mlx.core as mx
@@ -10,9 +9,14 @@ import pytest
 
 from mlxdraw_backend.__main__ import parse_settings
 from mlxdraw_backend.core import job_memory
-from mlxdraw_backend.core.job_memory import JobMemory, MemoryBudget
-from mlxdraw_backend.core.residency import GB, UseGroup
+from mlxdraw_backend.core.job_memory import JobMemory
+from mlxdraw_backend.core.memory_budget import GB, MemoryBudget, Work
+from mlxdraw_backend.core.prompt_cache import PromptCache
+from mlxdraw_backend.core.residency import Holding, MemoryKeeper, UseGroup
+from mlxdraw_backend.core.system_memory import Pressure
 from mlxdraw_backend.pipeline import fp16_vae, metal_budget
+
+from .stubs import stub_bundle, stub_part
 
 
 class Heap:
@@ -37,66 +41,142 @@ class Heap:
         self.pool = 0.0
 
 
-def _bundle(**over: Any) -> SimpleNamespace:
-    fields: dict[str, Any] = {"vae_fp16_ok": True, "vae_fp32_params": {}, "load_vae_fp32": dict}
-    return SimpleNamespace(**{**fields, **over})
+class World:
+    """A checkpoint, a ControlNet and a caption model under one budget. What
+    is loaded makes up the active memory."""
 
+    def __init__(
+        self, monkeypatch: pytest.MonkeyPatch, limit: float = 10.7, replace: bool = False
+    ):
+        self.heap = Heap(0.0)
+        monkeypatch.setattr(job_memory, "mx", self.heap)
+        self.keeper = MemoryKeeper(lambda: Pressure.NORMAL, lambda: None, MemoryBudget(limit))
+        self.group = UseGroup()
+        self.models = {"the ControlNet": replace, "captions": False}
+        self.controlnet = self._holding("the ControlNet", 2.34, self.group)
+        self.captions = self._holding("captions", 1.6, None)
+        self.bundle = stub_bundle()
+        self.bundle.unet_part.read()
+        self.bundle.text_part.read()
+        self.replace = replace
 
-def _memory(
-    monkeypatch: pytest.MonkeyPatch, heap: Heap, limit: float = 10.7, megapixels: float = 1.0
-) -> JobMemory:
-    monkeypatch.setattr(job_memory, "mx", heap)
-    return JobMemory(MemoryBudget(limit), UseGroup(), megapixels)
+    def _holding(self, name: str, gb: float, group: UseGroup | None) -> Holding:
+        holding = Holding(
+            name,
+            weights_gb=gb,
+            work_gb=1.2,
+            loaded=lambda: self.models[name],
+            drop=lambda: self.models.update({name: False}),
+            group=group,
+        )
+        self.keeper.add(holding)
+        return holding
+
+    def job(self, megapixels: float = 1.0) -> JobMemory:
+        net = self.controlnet if self.replace else None
+        return JobMemory(self.keeper, self.group, megapixels, net)
+
+    def run(self, phase: str, memory: JobMemory | None = None) -> JobMemory:
+        """One phase of a job, over live figures."""
+        memory = memory or self.job()
+        world = self
+
+        class Live(Heap):
+            def get_active_memory(self) -> int:
+                gb = world.bundle.held_gb + world.controlnet.held_gb + world.captions.held_gb
+                return int(gb * GB)
+
+        self.heap.get_active_memory = Live(0.0).get_active_memory  # type: ignore[method-assign]
+        with self.group.session():
+            if self.replace:
+                self.group.mark(self.controlnet)
+            getattr(memory, f"before_{phase}")(self.bundle)
+        return memory
+
+    @property
+    def freed(self) -> list[str]:
+        gone = [] if self.bundle.vae_fp32_params is not None else ["copy"]
+        gone += [] if self.bundle.text_part.loaded else ["text"]
+        return gone + ([] if self.bundle.unet_part.loaded else ["unet"])
 
 
 def test_nothing_is_done_on_a_large_machine(monkeypatch: pytest.MonkeyPatch):
-    heap, bundle = Heap(9.1, pool=9.6), _bundle()
-    memory = _memory(monkeypatch, heap, limit=37.4)
-    memory.before_encode(bundle)
-    memory.before_sampling(bundle)
-    memory.before_decode(bundle)
+    world = World(monkeypatch, limit=37.4, replace=True)
+    world.models["captions"] = True
+    world.heap.pool = 9.6
+    memory = world.job()
+    for phase in ("load", "prompt", "encode", "sampling", "decode"):
+        world.run(phase, memory)
     assert memory.report()["actions"] == []
-    assert heap.pool == 9.6 and bundle.vae_fp32_params is not None
+    assert world.freed == [] and all(world.models.values()) and world.heap.pool == 9.6
 
 
-def test_the_cheapest_action_that_fits_comes_first(monkeypatch: pytest.MonkeyPatch):
-    # 6.77 + 3.3 fits into 10.2 once the pool is empty; the copy stays.
-    heap, bundle = Heap(6.77, pool=2.0), _bundle()
-    memory = _memory(monkeypatch, heap)
-    memory.before_decode(bundle)
-    assert heap.pool == 0
-    assert memory.report()["actions"] == ["cleared the buffer pool"]
-    assert bundle.vae_fp32_params is not None
-    # With the ControlNet that is not enough.
-    memory = _memory(monkeypatch, Heap(9.1))
-    memory.before_decode(bundle)
+def test_what_costs_least_goes_first(monkeypatch: pytest.MonkeyPatch):
+    # 6.77 + 3.3 fits into 10.2 once the pool is empty.
+    world = World(monkeypatch)
+    world.heap.pool = 2.0
+    world.run("decode")
+    assert world.heap.pool == 0 and world.freed == []
+    # A model nobody uses goes before a part of the job's own checkpoint.
+    world.models["captions"] = True
+    memory = world.run("decode")
+    assert world.freed == ["copy"] and not world.models["captions"]
     assert memory.report()["actions"] == ["dropped the full-precision VAE copy"]
-    assert bundle.vae_fp32_params is None
+
+
+def test_a_job_frees_only_what_it_has_finished_with(monkeypatch: pytest.MonkeyPatch):
+    world = World(monkeypatch, replace=True)
+    memory = world.run("sampling")
+    assert world.freed == ["copy", "text"]
+    assert memory.report()["released"] == ["the text encoders"]
+    assert world.models["the ControlNet"]  # sampling needs it
+    world.run("decode", memory)
+    assert not world.models["the ControlNet"]
+    assert world.bundle.unet_part.loaded  # what is left fits
+    assert memory.report()["released"] == ["the ControlNet"]
+
+
+def test_the_unet_goes_for_a_full_precision_decode(monkeypatch: pytest.MonkeyPatch):
+    world = World(monkeypatch)
+    world.bundle.vae_fp16_ok = False
+    world.run("decode")
+    assert world.freed == ["text", "unet"]
 
 
 def test_a_larger_picture_needs_more(monkeypatch: pytest.MonkeyPatch):
-    for megapixels, kept in ((1.0, True), (2.0, False)):
-        bundle = _bundle()
-        _memory(monkeypatch, Heap(5.0), megapixels=megapixels).before_decode(bundle)
-        assert (bundle.vae_fp32_params is not None) == kept
+    world = World(monkeypatch)
+    world.run("decode", world.job(megapixels=1.5))
+    assert world.freed == ["copy", "text"]
 
 
-def test_the_vae_in_use_or_without_a_source_is_kept(monkeypatch: pytest.MonkeyPatch):
-    for bundle in (_bundle(vae_fp16_ok=False), _bundle(load_vae_fp32=None)):
-        _memory(monkeypatch, Heap(9.9)).before_decode(bundle)
-        assert bundle.vae_fp32_params is not None
+def test_a_vae_copy_without_a_source_is_kept(monkeypatch: pytest.MonkeyPatch):
+    world = World(monkeypatch)
+    world.bundle.load_vae_fp32 = None
+    world.run("decode", world.job(megapixels=1.5))
+    assert "copy" not in world.freed
+
+
+def test_a_running_helper_counts_with_all_it_may_need(monkeypatch: pytest.MonkeyPatch):
+    world = World(monkeypatch)
+    memory = world.job()
+    gate = world.keeper.gate
+    with gate.admit(memory.work), gate.admit(Work(1.9)):
+        world.run("decode", memory)
+    assert world.freed == ["copy", "text"]
+    # The job then holds on to no more than the budget leaves beside it.
+    assert memory.work.reserved_gb == pytest.approx(4.78 + 0.16 + 3.3, abs=0.01)
 
 
 def test_the_report_has_every_phase_and_the_overrun(monkeypatch: pytest.MonkeyPatch):
-    heap = Heap(6.0)
-    memory = _memory(monkeypatch, heap)
+    world = World(monkeypatch)
+    heap, memory = world.heap, world.job()
     memory.start("load")
     heap.peak = 7.0
-    memory.before_sampling(_bundle())
+    memory.before_sampling(stub_bundle())
     heap.peak = 8.0
-    memory.before_decode(_bundle())
+    memory.before_decode(stub_bundle())
     heap.peak = 11.0
-    memory.before_decode(_bundle(vae_fp16_ok=False))  # the retry in full precision
+    memory.before_decode(stub_bundle(vae_fp16_ok=False))  # the retry in full precision
     heap.peak = 9.0
     report = memory.report()
     assert report["phases"] == {"load": 7.0, "sampling": 8.0, "decode": 11.0}
@@ -128,7 +208,7 @@ def test_a_dropped_copy_is_read_again_when_half_precision_overflows(
     monkeypatch.setattr(metal_budget.mx, "set_memory_limit", lambda _v: None)
     monkeypatch.setattr(metal_budget.mx, "set_cache_limit", lambda _v: None)
     reads: list[int] = []
-    bundle = _bundle(
+    bundle = stub_bundle(
         autoencoder=_OverflowingVae(),
         load_vae_fp32=lambda: reads.append(1) or {"weights": "full"},
     )
@@ -151,3 +231,40 @@ def test_the_memory_budget_flag():
     assert parse_settings(["--memory-budget", "10.7"])[0].memory_budget_gb == 10.7
     with pytest.raises(SystemExit):
         parse_settings(["--memory-budget", "0"])
+
+
+def test_a_part_reads_its_weights_again():
+    reads: list[str] = []
+    part = stub_part("text", 1.5, reads)
+    assert part.unread_gb == 1.5  # opened, not read
+    part.read()
+    assert part.unread_gb == 0 and reads == []
+    assert part.drop() and not part.loaded and not part.drop()
+    part.read()
+    assert reads == ["text"] and part.unread_gb == 0
+
+
+def test_a_dropped_unet_has_no_lora():
+    bundle = stub_bundle(vae_cast=False, vae_fp32_params=None, merged_lora=("dmd2", 1.0))
+    bundle.unet_part.read()
+    assert bundle.held_gb == pytest.approx(4.78 + 0.31)
+    bundle.drop_unet()
+    assert bundle.merged_lora is None
+    assert bundle.held_gb == pytest.approx(0.31)
+
+
+def test_a_prompt_is_encoded_once_per_checkpoint():
+    cache, calls = PromptCache(capacity=2), []
+
+    def encode() -> tuple[mx.array, mx.array]:
+        calls.append(1)
+        return mx.zeros(1), mx.zeros(1)
+
+    for model, prompt in (("a", "x"), ("a", "x"), ("b", "x"), ("a", "x")):
+        cache.get_or_encode(model, prompt, encode)
+    assert len(calls) == 2
+    cache.get_or_encode("a", "y", encode)  # pushes out the least recently used
+    cache.get_or_encode("a", "x", encode)
+    assert len(calls) == 3
+    cache.get_or_encode("b", "x", encode)
+    assert len(calls) == 4

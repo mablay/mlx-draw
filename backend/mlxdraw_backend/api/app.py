@@ -16,9 +16,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
 from ..asr import AsrService
-from ..core.job_memory import MemoryBudget
 from ..core.jobs import JobManager
-from ..core.residency import GB, MemoryKeeper, UseGroup
+from ..core.memory_budget import GB, MemoryBudget
+from ..core.residency import MemoryKeeper, UseGroup
 from ..core.settings import Settings
 from ..geometry import GeometryService
 from ..inpainting import InpaintingService
@@ -70,18 +70,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.version = __version__
-    keeper = MemoryKeeper()
     budget = None
     if settings.memory_budget_gb is not None:
         budget = MemoryBudget(settings.memory_budget_gb)
         set_default_limit(int(settings.memory_budget_gb * GB))
+    keeper = MemoryKeeper(budget=budget)
     generation = UseGroup()
     app.state.keeper = keeper
     app.state.models = ModelManager(settings, keeper=keeper, group=generation)
     app.state.installer = ModelInstaller(app.state.models)
-    app.state.jobs = JobManager(
-        app.state.models, keeper=keeper, group=generation, budget=budget
-    )
+    app.state.jobs = JobManager(app.state.models, keeper=keeper, group=generation)
     app.state.vlm = VlmService()
     app.state.asr = AsrService()
     app.state.segmentation = SegmentationService()

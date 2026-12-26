@@ -7,6 +7,11 @@ immediately; a second submit while a job is active is rejected with 409. The
 job manager owns the single state machine that the HTTP/WebSocket surface and
 the pipeline both go through, including cancel/submit races.
 
+An accepted job starts at once, unless a helper such as captions is running
+and both do not fit in memory
+([work at the same time](memory-relief.md#work-at-the-same-time)). It then
+waits, without a stream event, and a cancel takes effect immediately.
+
 ## Submit: `POST /jobs`
 
 Multipart form:
@@ -121,6 +126,9 @@ of the extract PNG bytes**:
 Explicitly **not** cached: text-to-image latents (no source raster exists)
 and partial denoising trajectories (caching intermediate steps buys nothing
 and risks staleness).
+
+The encoded prompt is cached the same way, keyed by the checkpoint id and the
+prompt text (the last 16).
 
 ## Cancel and lifecycle guarantees
 

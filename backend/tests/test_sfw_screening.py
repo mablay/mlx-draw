@@ -36,6 +36,8 @@ from mlxdraw_backend.safety import (
     blur_heavily,
 )
 
+from .stubs import stub_bundle
+
 # --- policy -------------------------------------------------------------------
 
 
@@ -140,8 +142,10 @@ def _params(**over: Any) -> GenerationParams:
 
 
 def _manager(monkeypatch: pytest.MonkeyPatch, detector: Any) -> JobManager:
-    bundle = SimpleNamespace(merged_lora=None, vae_cast=True)
-    manager = JobManager(SimpleNamespace(get_bundle=lambda _m: bundle))
+    bundle = stub_bundle()
+    models = SimpleNamespace(get_bundle=lambda _m: bundle, resident_bundle=lambda _m: bundle)
+    manager = JobManager(models)
+    monkeypatch.setattr(jobs_module, "text_conditioning", lambda _b, _p: ())
     manager.detector_loader = lambda: detector
     monkeypatch.setattr(jobs_module, "TaesdPreviewer", lambda _p: _Previewer())
     monkeypatch.setattr(jobs_module, "ensure_asset", lambda _s: Path("unused"))

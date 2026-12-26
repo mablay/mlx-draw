@@ -63,7 +63,7 @@ def cast_vae_fp16(bundle) -> dict:
     return {"cast_seconds": time.time() - t0, "vae_dtype": str(ae_dtype)}
 
 
-def _restore_fp32(bundle) -> bool:
+def restore_fp32(bundle) -> bool:
     """Put the pristine fp32 weights back, from the kept copy or else from the
     checkpoint file; whether there were any."""
     fp32_params = getattr(bundle, "vae_fp32_params", None)
@@ -98,7 +98,7 @@ def decode_checked(
         bundle.autoencoder.decode(latent.astype(mx.float16)) / 2 + 0.5, 0, 1
     )
     mx.eval(image)
-    if bool(mx.isfinite(image).all()) or not _restore_fp32(bundle):
+    if bool(mx.isfinite(image).all()) or not restore_fp32(bundle):
         return image
 
     del image
@@ -126,7 +126,7 @@ def encode_checked(bundle, pixels01: np.ndarray) -> mx.array:
     with encode_budget():
         mean = _encode_mean(bundle.autoencoder.encode(t))
         mx.eval(mean)
-        if not bool(mx.isfinite(mean).all()) and _restore_fp32(bundle):
+        if not bool(mx.isfinite(mean).all()) and restore_fp32(bundle):
             mean = _encode_mean(bundle.autoencoder.encode(t))
             mx.eval(mean)
     return mean.astype(mx.float32)

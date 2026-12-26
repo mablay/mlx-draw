@@ -38,8 +38,9 @@ from ..imaging.pixels import (
     png_to_pixels01,
 )
 from ..models.assets import TAESD_DECODER_SPEC, AssetError, ensure_asset
+from ..pipeline.bundle import text_conditioning
 from ..pipeline.controlnet import download_controlnet_weights, load_controlnet
-from ..pipeline.fp16_vae import cast_vae_fp16
+from ..pipeline.fp16_vae import cast_vae_fp16, restore_fp32
 from ..pipeline.inpaint import encode_composite, feathered_frame
 from ..pipeline.lcm import CancelledGeneration
 from ..pipeline.lora import LoraMergeError, merge_lora_unet
@@ -63,8 +64,10 @@ from ..safety import (
     load_detector,
 )
 from ..size_contract import InvalidDimensions, validate_dims
-from .job_memory import JobMemory, MemoryBudget, log_report
+from .job_memory import JobMemory, log_report
 from .latent_cache import CompositeLatentCache
+from .memory_budget import WaitCancelled
+from .prompt_cache import PromptCache
 from .residency import ACTIVE_IDLE_SECONDS, Holding, MemoryKeeper, UseGroup
 
 if TYPE_CHECKING:
@@ -158,6 +161,7 @@ class Job:
         self.id = job_id
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.cancel_event = threading.Event()
+        self.memory: JobMemory | None = None
         self.state = "running"  # running | done | error | cancelled | blocked
 
     def emit_text(self, payload: dict[str, Any]) -> None:
@@ -170,12 +174,15 @@ class Job:
 Runner = Callable[["Job", "GenerationParams", "bytes | None", "JobManager"], None]
 
 
-def _ensure_fp16_vae(bundle: Any) -> None:
+def _ensure_fp16_vae(bundle: Any, overflows: bool) -> None:
     """Cast the VAE to fp16 once per bundle (the pristine fp32 tree is kept on
     the bundle for the overflow fallback — a second cast from the already-fp16
-    tree would overwrite it lossily)."""
+    tree would overwrite it lossily). A VAE known to overflow goes back to
+    fp32 at once."""
     if not bundle.vae_cast:
         cast_vae_fp16(bundle)
+        if overflows:
+            restore_fp32(bundle)
 
 
 # Server-side redraw start sigma when an exponential-schedule request does
@@ -308,11 +315,26 @@ def _run_generation(
         source_score = detector.score(png_to_pixels01(extract_png))
         if source_score >= BLOCK_THRESHOLD:
             raise NsfwBlockedError("source", source_score)
-    memory = manager.job_memory(params, extract_png)
-    memory.start("load")
-    bundle = models.get_bundle(params.model)
-    _ensure_fp16_vae(bundle)
-    manager._ensure_lora(params, bundle)
+    memory = job.memory or manager.job_memory(params, extract_png)
+    if params.variant == "replace":
+        manager.keep_controlnet()
+    if models.resident_bundle(params.model) is None:
+        memory.before_load(None)
+        bundle = models.get_bundle(params.model)
+    else:
+        bundle = models.get_bundle(params.model)
+        memory.before_load(bundle)
+    _ensure_fp16_vae(bundle, params.model in manager.overflowing_vaes)
+    manager._ensure_lora(params, bundle, memory)
+
+    def encode_prompt() -> Any:
+        memory.before_prompt(bundle)
+        memory.read(bundle.text_part)
+        return text_conditioning(bundle, params.prompt)
+
+    conditioning = manager.prompts.get_or_encode(
+        params.model, params.prompt, encode_prompt
+    )
     previewer = (
         TaesdPreviewer(ensure_asset(TAESD_DECODER_SPEC))
         if params.preview_steps or detector is not None
@@ -329,7 +351,6 @@ def _run_generation(
         ),
         on_preview=emit_preview,
         cancel=job.cancel_event.is_set,
-        before_sampling=lambda: memory.before_sampling(bundle),
         before_decode=lambda: memory.before_decode(bundle),
     )
     if detector is not None:
@@ -337,6 +358,7 @@ def _run_generation(
         # Every step below the final one; the final image is checked whole.
         hooks.screen_steps = frozenset(range(1, params.steps))
     if params.mode == "generate":
+        memory.before_sampling(bundle)
         result = render_txt2img(
             bundle,
             Txt2ImgRequest(
@@ -350,6 +372,7 @@ def _run_generation(
                 timestep_offset=params.timestep_offset,
                 slope=params.slope,
                 preview_steps=frozenset(params.preview_steps),
+                conditioning=conditioning,
             ),
             previewer=previewer,
             hooks=hooks,
@@ -362,7 +385,7 @@ def _run_generation(
     else:
         assert extract_png is not None  # validated at submission
         request = (
-            _replace_request(params, extract_png, manager)
+            None
             if params.variant == "replace"
             else _masked_request(params, extract_png)
         )
@@ -371,12 +394,16 @@ def _run_generation(
         # latent bitwise; any byte change misses by construction.
         def encode() -> Any:
             memory.before_encode(bundle)
-            return encode_composite(bundle, request.pixels)
+            return encode_composite(bundle, png_to_pixels01(extract_png))
 
         latent, encode_hit = manager.latents.get_or_encode(
             params.model, extract_png, None, encode=encode
         )
+        memory.before_sampling(bundle)
+        if request is None:  # loads the ControlNet, which the encode did not need
+            request = _replace_request(params, extract_png, manager)
         request.latent = latent
+        request.conditioning = conditioning
         result = render_img2img(
             bundle,
             request,
@@ -396,6 +423,8 @@ def _run_generation(
                 "masked_mean_abs_diff": result.preservation["masked_mean_abs_diff"],
             },
         }
+    if not bundle.vae_fp16_ok:
+        manager.overflowing_vaes.add(params.model)
     if detector is not None:
         final_score = detector.score(result.image)
         if final_score >= BLOCK_THRESHOLD:
@@ -415,16 +444,18 @@ class JobManager:
         models: Any,
         keeper: MemoryKeeper | None = None,
         group: UseGroup | None = None,
-        budget: MemoryBudget | None = None,
     ):
         self.models = models
-        self.budget = budget or MemoryBudget.of_machine()
+        self.keeper = keeper or MemoryKeeper()
         self.runner: Runner = _run_generation
         self._lock = threading.Lock()
         self._job: Job | None = None
         # Composite latents keyed by submission bytes: the "tweak prompt/seed"
         # resubmit loop skips the ~1 s fp16 VAE encode (core.latent_cache).
         self.latents = CompositeLatentCache()
+        self.prompts = PromptCache()
+        # Checkpoints whose VAE is known to overflow in half precision.
+        self.overflowing_vaes: set[str] = set()
         # SFW detector: loaded on first SFW job, swap-able in tests.
         self.detector_loader: Callable[[], NsfwScorer] = load_detector
         self._detector: NsfwScorer | None = None
@@ -443,7 +474,7 @@ class JobManager:
             group=self.group,
             idle_seconds=ACTIVE_IDLE_SECONDS,
         )
-        (keeper or MemoryKeeper()).add(self._controlnet_holding)
+        self.keeper.add(self._controlnet_holding)
 
     def _drop_controlnet(self) -> None:
         self._controlnet = None
@@ -453,7 +484,19 @@ class JobManager:
         width, height = params.width or 0, params.height or 0
         if extract_png is not None:
             width, height = Image.open(io.BytesIO(extract_png)).size
-        return JobMemory(self.budget, self.group, width * height / 1024**2)
+        replaces = params.mode == "redraw" and params.variant == "replace"
+        return JobMemory(
+            self.keeper,
+            self.group,
+            width * height / 1024**2,
+            controlnet=self._controlnet_holding if replaces else None,
+            full_precision_vae=params.model in self.overflowing_vaes,
+        )
+
+    def keep_controlnet(self) -> None:
+        """Hold on to a ControlNet that is loaded already; the job needs it."""
+        if self._controlnet is not None:
+            self.group.mark(self._controlnet_holding)
 
     def require_detector(self) -> NsfwScorer:
         """The loaded detector; a typed error when its asset is not ready."""
@@ -555,9 +598,11 @@ class JobManager:
         extract_png: bytes | None,
     ) -> None:
         try:
-            with self.group.session():
+            job.memory = self.job_memory(params, extract_png)
+            turn = self.keeper.gate.admit(job.memory.work, job.cancel_event.is_set)
+            with turn, self.group.session():
                 self.runner(job, params, extract_png, self)
-        except CancelledGeneration:
+        except (CancelledGeneration, WaitCancelled):
             job.state = "cancelled"
             job.emit_text({"type": "cancelled"})
         except NsfwBlockedError as exc:
@@ -578,8 +623,11 @@ class JobManager:
         bundle = self.models.resident_bundle(model_id)
         return None if bundle is None else bundle.merged_lora
 
-    def _ensure_lora(self, params: GenerationParams, bundle: Any) -> None:
-        """Merge the requested LoRA once per resident bundle, in place."""
+    def _ensure_lora(
+        self, params: GenerationParams, bundle: Any, memory: JobMemory
+    ) -> None:
+        """Have the UNet in memory, with the requested LoRA merged in place
+        once per loaded UNet."""
         state = bundle.merged_lora
         if params.lora_asset is None or params.lora_strength is None:
             if state is not None:
@@ -589,10 +637,12 @@ class JobManager:
                     f"merged at strength {state[1]}; submit that configuration "
                     f"or restart the backend",
                 )
+            memory.read(bundle.unet_part)
             return
         wanted = (params.lora_asset, params.lora_strength)
         if wanted == state:
             return
         path = self.models.dmd2_lora_path()
+        memory.read(bundle.unet_part)
         merge_lora_unet(bundle.unet, path, strength=params.lora_strength)
         bundle.merged_lora = wanted

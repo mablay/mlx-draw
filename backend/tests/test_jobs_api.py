@@ -16,9 +16,13 @@ from fastapi.testclient import TestClient
 
 from mlxdraw_backend.api.app import create_app
 from mlxdraw_backend.api.schemas import JobParams
+from mlxdraw_backend.core.job_memory import JobMemory
 from mlxdraw_backend.core.jobs import Job, JobError
+from mlxdraw_backend.core.memory_budget import Work
 from mlxdraw_backend.core.settings import Settings
 from mlxdraw_backend.pipeline.lcm import CancelledGeneration
+
+from .stubs import stub_bundle
 
 VALID_PARAMS: dict[str, Any] = {
     "mode": "generate",
@@ -423,16 +427,17 @@ def test_lora_remerged_after_checkpoint_eviction(client: TestClient, monkeypatch
     )
     monkeypatch.setattr(models, "dmd2_lora_path", lambda **_: Path("lora"))
     params = cast(Any, SimpleNamespace(model="a", lora_asset="dmd2", lora_strength=1.0))
+    memory = JobMemory(jobs.keeper, jobs.group, 1.0)
 
     def load(model_id: str) -> Any:
-        bundle = SimpleNamespace(unet=object(), merged_lora=None)
+        bundle = stub_bundle()
         models._bundles[model_id] = bundle
         models._evict_overflow()
         return bundle
 
     first = load("a")
-    jobs._ensure_lora(params, first)
-    jobs._ensure_lora(params, first)
+    jobs._ensure_lora(params, first, memory)
+    jobs._ensure_lora(params, first, memory)
     assert len(merges) == 1
     assert jobs._merged_lora("a") == ("dmd2", 1.0)
 
@@ -441,9 +446,21 @@ def test_lora_remerged_after_checkpoint_eviction(client: TestClient, monkeypatch
     assert jobs._merged_lora("a") is None
 
     reloaded = load("a")
-    jobs._ensure_lora(params, reloaded)
+    jobs._ensure_lora(params, reloaded, memory)
     assert len(merges) == 2
     assert reloaded.merged_lora == ("dmd2", 1.0)
+
+
+def test_a_job_waiting_for_memory_can_be_cancelled(client: TestClient):
+    jobs = cast(Any, client.app).state.jobs
+    ran: list[Job] = []
+    jobs.runner = lambda job, *_: ran.append(job)
+    params = JobParams.model_validate(VALID_PARAMS).to_params()
+    with jobs.keeper.gate.admit(Work(1e6)):
+        job = jobs.submit(params)
+        assert jobs.cancel(job.id)
+        assert job.events.get(timeout=5) == ("text", {"type": "cancelled"})
+    assert job.state == "cancelled" and ran == []
 
 
 def test_masked_request_uses_uploaded_change_mask():
@@ -582,9 +599,10 @@ def test_replace_job_builds_the_fixed_recipe(client: TestClient, monkeypatch: py
             preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
         )
 
-    bundle = SimpleNamespace(vae_cast=True)
+    bundle = stub_bundle()
     monkeypatch.setattr(manager.models, "get_bundle", lambda model: bundle)
-    monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle: None)
+    monkeypatch.setattr(jobs_mod, "text_conditioning", lambda bundle, prompt: ())
+    monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle, memory: None)
     monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
     monkeypatch.setattr(jobs_mod, "encode_composite", lambda bundle, pixels: "latent")
 
@@ -646,8 +664,9 @@ def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: 
             preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
         )
 
-    monkeypatch.setattr(manager.models, "get_bundle", lambda model: SimpleNamespace(vae_cast=True))
-    monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle: None)
+    monkeypatch.setattr(manager.models, "get_bundle", lambda model: stub_bundle())
+    monkeypatch.setattr(jobs_mod, "text_conditioning", lambda bundle, prompt: ())
+    monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle, memory: None)
     monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
     monkeypatch.setattr(jobs_mod, "encode_composite", lambda bundle, pixels: "latent")
     res = _submit_files(client, mode="redraw", width=None, height=None, _extract=_png(1024, 1024))

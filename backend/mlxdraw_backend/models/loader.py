@@ -24,13 +24,14 @@ component tensors directly.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import mlx.core as mx
 from mlx.utils import tree_unflatten
 
-from ..pipeline.bundle import SdxlBundle
+from ..pipeline.bundle import TEXT_ENCODERS_GB, UNET_GB, Part, SdxlBundle
 from ..pipeline.mlx_vendor.clip import CLIPTextModel
 from ..pipeline.mlx_vendor.config import (
     AutoencoderConfig,
@@ -171,19 +172,16 @@ def load_sdxl_from_file(
     if not checkpoint.is_file():
         raise FileNotFoundError(checkpoint)
 
-    state = cast(dict[str, mx.array], mx.load(str(checkpoint)))
-    sections = inflight.remap_checkpoint(state)
-    del state  # release the top-level dict; sections hold the lazy arrays
-
-    _assert_numel(sections)
+    def read() -> inflight.RemappedCheckpoint:
+        sections = inflight.remap_checkpoint(
+            cast(dict[str, mx.array], mx.load(str(checkpoint)))
+        )
+        _assert_numel(sections)
+        return sections
 
     if tokenizer_files is None:
         tokenizer_files = ensure_tokenizer_files(allow_network=True)
-    bundle = _assemble_bundle(sections, tokenizer_files, dtype)
-    bundle.load_vae_fp32 = lambda: _vae_fp32_params(
-        inflight.remap_checkpoint(cast(dict[str, mx.array], mx.load(str(checkpoint)))).vae
-    )
-    return bundle
+    return _assemble_bundle(read, tokenizer_files, dtype)
 
 
 # --- folder-layout (diffusers-style) source --------------------------------
@@ -239,13 +237,15 @@ def load_sdxl_from_directory(
     if not directory.is_dir():
         raise FileNotFoundError(directory)
 
-    sections = inflight.RemappedCheckpoint(
-        unet=_load_component(directory, UNET_COMPONENT),
-        clip_l=_load_component(directory, CLIP_L_COMPONENT),
-        clip_big=_load_component(directory, CLIP_BIG_COMPONENT),
-        vae=_load_component(directory, VAE_COMPONENT),
-    )
-    _assert_numel(sections)
+    def read() -> inflight.RemappedCheckpoint:
+        sections = inflight.RemappedCheckpoint(
+            unet=_load_component(directory, UNET_COMPONENT),
+            clip_l=_load_component(directory, CLIP_L_COMPONENT),
+            clip_big=_load_component(directory, CLIP_BIG_COMPONENT),
+            vae=_load_component(directory, VAE_COMPONENT),
+        )
+        _assert_numel(sections)
+        return sections
 
     tokenizer_files = (
         directory / "tokenizer" / "vocab.json",
@@ -253,11 +253,7 @@ def load_sdxl_from_directory(
         directory / "tokenizer_2" / "vocab.json",
         directory / "tokenizer_2" / "merges.txt",
     )
-    bundle = _assemble_bundle(sections, tokenizer_files, dtype)
-    bundle.load_vae_fp32 = lambda: _vae_fp32_params(
-        _load_component(directory, VAE_COMPONENT)
-    )
-    return bundle
+    return _assemble_bundle(read, tokenizer_files, dtype)
 
 
 def _vae_fp32_params(tensors: dict[str, mx.array]) -> dict[str, Any]:
@@ -268,37 +264,46 @@ def _vae_fp32_params(tensors: dict[str, mx.array]) -> dict[str, Any]:
 
 
 def _assemble_bundle(
-    sections: inflight.RemappedCheckpoint,
+    read: Callable[[], inflight.RemappedCheckpoint],
     tokenizer_files: tuple[Path, Path, Path, Path],
     dtype,
 ) -> SdxlBundle:
+    """The bundle over one reading of the checkpoint. `read` opens the file
+    without reading weights; each part uses it to load again on its own."""
+    sections = read()
     tokenizer_1 = _load_tokenizer(tokenizer_files[0], tokenizer_files[1])
     tokenizer_2 = _load_tokenizer(tokenizer_files[2], tokenizer_files[3])
 
-    unet = UNetModel(UNET_CONFIG)
-    _load_into_model(unet, map_unet_weights, sections.unet, dtype)
+    def unet(sections: inflight.RemappedCheckpoint) -> tuple[UNetModel]:
+        model = UNetModel(UNET_CONFIG)
+        _load_into_model(model, map_unet_weights, sections.unet, dtype)
+        return (model,)
 
-    text_encoder_1 = CLIPTextModel(CLIP_L_CONFIG)
-    _load_into_model(
-        text_encoder_1, map_clip_text_encoder_weights, sections.clip_l, dtype
-    )
-
-    text_encoder_2 = CLIPTextModel(CLIP_BIG_CONFIG)
-    _load_into_model(
-        text_encoder_2, map_clip_text_encoder_weights, sections.clip_big, dtype
-    )
+    def text_encoders(
+        sections: inflight.RemappedCheckpoint,
+    ) -> tuple[CLIPTextModel, CLIPTextModel]:
+        clip_l, clip_big = CLIPTextModel(CLIP_L_CONFIG), CLIPTextModel(CLIP_BIG_CONFIG)
+        mapper = map_clip_text_encoder_weights
+        _load_into_model(clip_l, mapper, sections.clip_l, dtype)
+        _load_into_model(clip_big, mapper, sections.clip_big, dtype)
+        return clip_l, clip_big
 
     autoencoder = Autoencoder(VAE_CONFIG)
     _load_into_model(autoencoder, map_vae_weights, sections.vae, mx.float32)
 
     return SdxlBundle(
-        unet=unet,
-        text_encoder_1=text_encoder_1,
-        text_encoder_2=text_encoder_2,
+        unet_part=Part("the UNet", UNET_GB, unet(sections), lambda: unet(read())),
+        text_part=Part(
+            "the text encoders",
+            TEXT_ENCODERS_GB,
+            text_encoders(sections),
+            lambda: text_encoders(read()),
+        ),
         tokenizer_1=tokenizer_1,
         tokenizer_2=tokenizer_2,
         autoencoder=autoencoder,
         dtype=dtype,
+        load_vae_fp32=lambda: _vae_fp32_params(read().vae),
     )
 
 

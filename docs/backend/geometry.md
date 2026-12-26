@@ -103,7 +103,8 @@ size and modification time instead of being hashed again on every poll.
   ([memory relief](memory-relief.md)).
 - Requests serialise behind one single-flight lock. Geometry is local
   compute, not a generation job: it never touches the one-generation-at-a-time
-  rule.
+  rule, but waits when both do not fit in memory
+  ([work at the same time](memory-relief.md#work-at-the-same-time)).
 - A small result cache (four entries) is keyed by the sha256 of the uploaded
   image and the two parameters, so re-entering the tool on an unchanged
   sprite answers without running the model.

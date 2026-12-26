@@ -79,6 +79,8 @@ class Txt2ImgRequest:
     slope: float = 1.0
     preview_steps: frozenset[int] = frozenset()  # 1-based
     control: ControlSpec | None = None  # optional ControlNet
+    # The encoded prompt, when the caller has it already.
+    conditioning: tuple[mx.array, mx.array] | None = None
 
 
 @dataclass
@@ -106,6 +108,8 @@ class Img2ImgRequest:
     preview_steps: frozenset[int] = frozenset()  # 1-based
     latent: mx.array | None = None  # precomputed composite latent (encode skip)
     control: ControlSpec | None = None  # optional ControlNet
+    # The encoded prompt, when the caller has it already.
+    conditioning: tuple[mx.array, mx.array] | None = None
     # Restore the source's smooth light and colour after the decode.
     auto_color: bool = False
     # (H, W) float [0, 1]: when set, the decode is blended over the source by
@@ -142,9 +146,8 @@ class RenderHooks:
     # to end the job. Needs the previewer, whether or not the step is also previewed.
     screen: Callable[[int, np.ndarray], tuple[np.ndarray, bool]] | None = None
     screen_steps: frozenset[int] = frozenset()
-    # Memory budget: called when the prompt and sampling start, and before
-    # each decode attempt.
-    before_sampling: Callable[[], None] | None = None
+    # Memory budget: called before each decode attempt, when the prompt's
+    # encoders, the UNet and the ControlNet are no longer needed.
     before_decode: Callable[[], None] | None = None
 
 
@@ -195,8 +198,6 @@ def render_txt2img(
     # (pipeline.metal_budget).
     apply_sampling_budget()
     hooks = hooks or RenderHooks()
-    if hooks.before_sampling is not None:
-        hooks.before_sampling()
     sampler = LcmSampler(bundle, control=request.control)
     sigmas = sampler.schedule(
         request.schedule_kind, request.steps, request.timestep_offset, request.slope
@@ -206,7 +207,9 @@ def render_txt2img(
     mx.eval(x)
 
     # cfg 1: pos-only conditioning — the negative is counted, never sampled.
-    conditioning, pooled = text_conditioning(bundle, request.prompt)
+    conditioning, pooled = request.conditioning or text_conditioning(
+        bundle, request.prompt
+    )
     text_time = (pooled, mx.array([sdxl_time_ids(request.height, request.width)]))
     mx.eval(conditioning, pooled, text_time[1])
 
@@ -223,6 +226,7 @@ def render_txt2img(
         on_step=on_step if (hooks.on_progress or previewer) else None,
         cancel=hooks.cancel,
     )
+    sampler.control = request.control = None  # the decode may release it
     image = decode_checked(bundle, frames[-1], hooks.before_decode)
     t1, t2 = count_prompt_tokens(bundle, request.prompt)
     n1, n2 = count_prompt_tokens(bundle, request.negative) if request.negative else (0, 0)
@@ -277,14 +281,14 @@ def render_img2img(
         request.latent if request.latent is not None else encode_composite(bundle, pixels)
     )
     mx.eval(latent_orig)
-    if hooks.before_sampling is not None:
-        hooks.before_sampling()
 
     mx.random.seed(request.seed)
     noise = mx.random.normal((1, latent_h, latent_w, 4))
 
     # cfg 1: pos-only conditioning — the negative is counted, never sampled.
-    conditioning, pooled = text_conditioning(bundle, request.prompt)
+    conditioning, pooled = request.conditioning or text_conditioning(
+        bundle, request.prompt
+    )
     text_time = (pooled, mx.array([sdxl_time_ids(height, width)]))
     mx.eval(conditioning, pooled, text_time[1])
 
@@ -308,6 +312,7 @@ def render_img2img(
         on_step=on_step if (hooks.on_progress or previewer) else None,
         cancel=hooks.cancel,
     )
+    sampler.control = request.control = None  # the decode may release it
     image = np.asarray(
         decode_checked(bundle, frames[-1], hooks.before_decode), dtype=np.float32
     )

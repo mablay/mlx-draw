@@ -63,7 +63,8 @@ or 2.5× the object's size made no visible difference.
 ## The route
 
 `POST /inpaint`: one fill, answered synchronously. It is local compute,
-not a generation job, so it never waits for or blocks a generation.
+not a generation job. It runs beside a generation when both fit in memory
+([work at the same time](memory-relief.md#work-at-the-same-time)).
 
 The request is multipart:
 

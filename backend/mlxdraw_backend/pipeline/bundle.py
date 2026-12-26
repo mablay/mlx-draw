@@ -25,11 +25,13 @@ cfg 1, where the single positive pass is exact.
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol, cast
+from typing import Any, Generic, Protocol, TypeVar, cast
 
 import mlx.core as mx
+from mlx import nn
 
 from .mlx_vendor.clip import CLIPTextModel
 from .mlx_vendor.tokenizer import Tokenizer
@@ -51,6 +53,58 @@ class PromptTokenizer(Protocol):
     def tokenize(self, text: str) -> list[int]: ...
 
 
+# Sizes in memory (@doc docs/backend/memory.md#resident-weights).
+UNET_GB = 4.78
+TEXT_ENCODERS_GB = 1.52
+VAE_HALF_GB = 0.16
+VAE_FULL_GB = 0.31
+
+
+T = TypeVar("T", bound=tuple[nn.Module, ...])
+
+
+class Part(Generic[T]):
+    """Modules of a checkpoint that can be dropped and read again from its
+    file. Their weights are lazy until `read`."""
+
+    def __init__(self, name: str, gb: float, modules: T, reload: Callable[[], T]):
+        self.name = name
+        self.gb = gb
+        self._modules: T | None = modules
+        self._reload = reload
+        self._in_memory = False
+
+    @property
+    def modules(self) -> T:
+        if self._modules is None:
+            self._modules = self._reload()
+        return self._modules
+
+    @property
+    def loaded(self) -> bool:
+        return self._modules is not None
+
+    @property
+    def unread_gb(self) -> float:
+        """What reading the weights will still take."""
+        return 0.0 if self._in_memory else self.gb
+
+    def read(self) -> None:
+        mx.eval([module.parameters() for module in self.modules])
+        self._in_memory = True
+
+    def drop(self) -> bool:
+        """Free the weights; whether there were any."""
+        if self._modules is None:
+            return False
+        self._modules = None
+        self._in_memory = False
+        # The modules refer to each other, so only a collection frees them.
+        gc.collect()
+        mx.clear_cache()
+        return True
+
+
 @dataclass
 class SdxlBundle:
     """Heap-resident SDXL model set (all weights as MLX modules).
@@ -59,9 +113,8 @@ class SdxlBundle:
     fp16-VAE speed variant re-casts it in place — see pipeline.fp16_vae).
     """
 
-    unet: UNetModel
-    text_encoder_1: CLIPTextModel
-    text_encoder_2: CLIPTextModel
+    unet_part: Part[tuple[UNetModel]]
+    text_part: Part[tuple[CLIPTextModel, CLIPTextModel]]
     tokenizer_1: Tokenizer
     tokenizer_2: Tokenizer
     autoencoder: Autoencoder
@@ -79,10 +132,27 @@ class SdxlBundle:
 
     def ensure_loaded(self) -> None:
         """Materialize every lazy weight (MLX "model load" cost)."""
-        mx.eval(self.unet.parameters())
-        mx.eval(self.text_encoder_1.parameters())
-        mx.eval(self.text_encoder_2.parameters())
+        self.unet_part.read()
+        self.text_part.read()
         mx.eval(self.autoencoder.parameters())
+
+    @property
+    def unet(self) -> UNetModel:
+        return self.unet_part.modules[0]
+
+    def drop_unet(self) -> bool:
+        """Free the UNet; read again, it has no LoRA."""
+        self.merged_lora = None
+        return self.unet_part.drop()
+
+    @property
+    def held_gb(self) -> float:
+        """What the checkpoint takes in memory at the moment."""
+        parts = (self.unet_part, self.text_part)
+        vae = VAE_HALF_GB if self.vae_cast and self.vae_fp16_ok else 0.0
+        if not vae or self.vae_fp32_params is not None:
+            vae += VAE_FULL_GB
+        return vae + sum(part.gb - part.unread_gb for part in parts)
 
 
 def _chunk_tokens(
@@ -151,8 +221,9 @@ def text_conditioning(
         pad_token=0,
     )
 
-    conditioning_1 = bundle.text_encoder_1(mx.array(chunks_1))
-    conditioning_2 = bundle.text_encoder_2(mx.array(chunks_2))
+    text_encoder_1, text_encoder_2 = bundle.text_part.modules
+    conditioning_1 = text_encoder_1(mx.array(chunks_1))
+    conditioning_2 = text_encoder_2(mx.array(chunks_2))
     assert conditioning_1.hidden_states is not None
     assert conditioning_1.pooled_output is not None
     assert conditioning_2.hidden_states is not None

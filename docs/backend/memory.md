@@ -11,13 +11,14 @@ start from an empty MLX heap.
 MLX reports a recommended GPU working set per machine: 37.4 GB on the 48 GB
 machine, about 10.7 GB on a 16 GB Mac. Everything the backend can hold at
 once comes to about 24 GB of weights plus a peak of about 4 GB, which fits
-the 48 GB machine. A 16 GB Mac cannot hold one checkpoint, the encode peak,
-and the on-demand models of other features at the same time.
+the 48 GB machine. A 16 GB Mac cannot hold a checkpoint, a decode and the
+models of other features at the same time, so the backend releases what the
+current work does not need ([the budget](memory-relief.md#the-budget)).
 
 ## Residency today
 
 - Every model loads on first use and stays resident until it is released:
-  under memory pressure, to make room for another model, or after a long
+  under memory pressure, to make room for other work, or after a long
   idle time ([memory relief](memory-relief.md)).
 - At most two SDXL checkpoints stay resident; loading a third evicts the
   least recently used one
@@ -60,8 +61,8 @@ Notes:
   at 5.9 GB, where merging all at once would hold the UNet twice (10.5 GB).
 - The full-precision VAE copy exists for VAEs that overflow in half
   precision ([VAE precision handling](generation.md#vae-precision-handling)).
-- The text encoders load as part of the checkpoint; there is no separate
-  load path for them.
+- The text encoders and the UNet load with the checkpoint, and each can be
+  released and read again on its own.
 
 ## Encode and decode peaks
 
@@ -91,7 +92,8 @@ The decodes were measured with only the VAE loaded.
   restored to MLX defaults before sampling.
 - MLX reuses the freed buffers in its pool for later allocations, but other
   processes cannot use that memory until the pool is cleared.
-- The sampling loop adds about 1.4 GB at one megapixel.
+- The sampling loop adds about 1.4 GB at one megapixel, 1.6 GB with the
+  ControlNet; encoding the prompt adds less than 0.2 GB.
 
 ## Measuring
 

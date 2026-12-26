@@ -3,12 +3,14 @@
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from mlxdraw_backend.core import residency
-from mlxdraw_backend.core.residency import GB, Holding, MemoryKeeper, UseGroup
+from mlxdraw_backend.core.memory_budget import GB, MemoryBudget
+from mlxdraw_backend.core.residency import Holding, MemoryKeeper, UseGroup
 from mlxdraw_backend.core.settings import Settings
 from mlxdraw_backend.core.system_memory import Pressure, available_bytes, pressure_level
 from mlxdraw_backend.models import manager as manager_module
@@ -29,7 +31,7 @@ class Mac:
     def __init__(self) -> None:
         self.pressure = Pressure.NORMAL
         self.available: int | None = 100 * GB
-        self.keeper = MemoryKeeper(lambda: self.pressure, lambda: self.available)
+        self.keeper = MemoryKeeper(lambda: self.pressure, lambda: self.available, MemoryBudget(100.5))
 
 
 @pytest.fixture()
@@ -162,7 +164,7 @@ def test_the_watch_survives_a_failed_look(monkeypatch: pytest.MonkeyPatch):
 def test_the_active_checkpoint_stays_longer_than_the_second(
     mac: Mac, clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    monkeypatch.setattr(manager_module, "load_sdxl_from_file", lambda _path: cast(Any, object()))
+    monkeypatch.setattr(manager_module, "load_sdxl_from_file", lambda _path: cast(Any, SimpleNamespace(held_gb=6.8)))
     settings = Settings(
         models_root=tmp_path, catalog_cache_path=tmp_path / "c.json", catalog_live=False
     )

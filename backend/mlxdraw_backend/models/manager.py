@@ -374,6 +374,7 @@ class ModelManager:
             loaded=lambda: model_id in self._bundles,
             drop=lambda: self._drop_bundle(model_id),
             group=self.group,
+            held_gb=lambda: self._held_gb(model_id),
         )
         self._keeper.add(holding)
         try:
@@ -390,6 +391,10 @@ class ModelManager:
         self._mark_active(model_id)
         self._evict_overflow()
         return bundle
+
+    def _held_gb(self, model_id: str) -> float:
+        bundle = self._bundles.get(model_id)
+        return 0.0 if bundle is None else bundle.held_gb
 
     def _mark_active(self, model_id: str) -> None:
         """This checkpoint is the active one and stays longest when idle."""

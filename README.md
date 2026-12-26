@@ -13,8 +13,8 @@ models.
 - **Mac with Apple Silicon** (M1 or later) and macOS 14 or later. Intel Macs,
   Windows and Linux are not supported.
 - **Memory:** developed and measured on an M4 Pro with 48 GB. A 16 GB Mac
-  cannot hold the image model and the helper models at the same time. Sizes
-  in between are untested.
+  should work too, but is untested: models are then loaded and released in
+  turn, which takes a few extra seconds.
 - **Disk:** about 10 GB free for one image model, 20 GB with every optional
   feature, plus 7 GB for each further image model.
 - **Browser:** Chrome, Edge or another Chromium-based browser.

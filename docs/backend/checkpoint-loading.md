@@ -47,6 +47,9 @@ loaded as fp16, the VAE as fp32.
   `MLXDRAW_CHECKPOINT_LRU_CAP`); eviction drops the least-recently-used
   checkpoint. An unused checkpoint is also released under memory pressure or
   after a long idle time ([memory relief](memory-relief.md)).
+- The UNet and the text encoders can be released on their own and are then
+  read from the checkpoint file again, through the same chain. A UNet read
+  again has no LoRA until the next job merges it.
 
 ## Architecture classification
 
