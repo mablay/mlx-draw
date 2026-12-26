@@ -564,7 +564,11 @@ def remap_clip_l(state: dict[str, mx.array]) -> dict[str, mx.array]:
 
 
 def remap_clip_big(state: dict[str, mx.array]) -> dict[str, mx.array]:
-    """Port of convert_open_clip_checkpoint (open_clip bigG -> HF layout)."""
+    """Port of convert_open_clip_checkpoint (open_clip bigG -> HF layout).
+
+    `position_ids`, which some merge tools write for this encoder too, is
+    dropped as in `remap_clip_l`.
+    """
     out: dict[str, mx.array] = {}
     # d_model for the fused in_proj splits: the projection output width
     # (1280 for SDXL bigG), matching the converter's upfront computation.
@@ -573,6 +577,9 @@ def remap_clip_big(state: dict[str, mx.array]) -> dict[str, mx.array]:
     )
 
     for key, value in state.items():
+        if key == "transformer.text_model.embeddings.position_ids":
+            continue
+
         if key in _TEXTENC_CONVERSION_MAP:
             if key.endswith("text_projection"):
                 value = value.T  # contiguous handled by the eventual eval
