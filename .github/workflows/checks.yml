@@ -1,0 +1,66 @@
+name: Checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+# Both jobs are skipped while the repository is private, where minutes are
+# limited or billed. Standard runners are free for public repositories; larger
+# runners are not, so do not switch to one.
+#
+# Actions are pinned to a commit, because a version tag can be moved later.
+jobs:
+  web:
+    name: Documentation and web
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm -C web exec playwright install --with-deps --only-shell chromium
+      - name: Documentation, lint, types, format and browser tests
+        run: pnpm qa
+
+  backend:
+    name: Backend
+    # MLX needs Apple Silicon. Tests that need a GPU model skip themselves.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install packages
+        run: uv sync --locked --python 3.14 --all-packages --all-extras
+      - name: Lint
+        run: uvx ruff check .
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: uvx pyright
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: uv run --locked --directory backend --python 3.14 --all-extras pytest
