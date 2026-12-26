@@ -146,7 +146,6 @@ type CommandKind =
   | 'importImage'
   | 'submitTextToImage'
   | 'submitRedraw'
-  | 'submitUpscale'
   | 'createGroup'
   | 'deleteGroup'
   | 'moveSpritesBetweenGroups'
@@ -663,12 +662,6 @@ export interface SubmitRedrawCommand extends Command {
   sourceIds: SpriteId[]
 }
 
-interface SubmitUpscaleCommand extends Command {
-  kind: 'submitUpscale'
-  sprite: CanvasSprite
-  params: GenerationParams
-}
-
 /**
  * Groups the given sprites into one new contiguous z-block. exec splices
  * the members into one block at the topmost member's position and appends
@@ -772,7 +765,6 @@ export type AnyCommand =
   | ImportImageCommand
   | SubmitTextToImageCommand
   | SubmitRedrawCommand
-  | SubmitUpscaleCommand
   | CreateGroupCommand
   | DeleteGroupCommand
   | MoveSpritesBetweenGroupsCommand

@@ -270,7 +270,7 @@ class TestLineLimit:
 class TestBannedReferences:
     def test_planned_artifact_reference(self, tmp_path):
         write(tmp_path, "docs/a.md", "see the plan file\n")
-        write(tmp_path, "docs/a.md", "details in plans/upscale.md\n")
+        write(tmp_path, "docs/a.md", "details in plans/example.md\n")
         assert "PLANNED_ARTIFACT" in codes(run_check(tmp_path))
 
     def test_source_file_reference(self, tmp_path):

@@ -66,7 +66,7 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
   for (const mode of ['generate', 'refine', 'replace', 'blend', 'expand'] as const) {
     check(`stored ${mode} reads as itself`, readGenerationPanelMode(mode), mode)
   }
-  check('unknown stored mode reads as generate', readGenerationPanelMode('upscale'), 'generate')
+  check('unknown stored mode reads as generate', readGenerationPanelMode('sketch'), 'generate')
   check('missing stored mode reads as generate', readGenerationPanelMode(null), 'generate')
 
   // The migration runs when the preference is read.

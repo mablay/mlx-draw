@@ -70,7 +70,7 @@ export interface RasterSurface {
 // Generation / provenance
 // ---------------------------------------------------------------------------
 
-type GenerationMode = 'text-to-image' | 'redraw' | 'upscale'
+type GenerationMode = 'text-to-image' | 'redraw'
 type SeedMode = 'fixed' | 'increment' | 'random'
 
 /**
@@ -113,7 +113,7 @@ export interface GenerationProvenance {
   model: ModelId
   seed: number
   seedMode: SeedMode
-  /** Sprite-scoped source for redraw/upscale. Null for text-to-image. */
+  /** Sprite-scoped source for redraw. Null for text-to-image. */
   parentSpriteId: SpriteId | null
   /** Redraw, relative %. Absent for the other modes. */
   padding?: number
@@ -205,9 +205,8 @@ export interface CanvasSpriteTriplet {
 /**
  * Full pending lifecycle, all under one CanvasSprite.id from start to finish:
  *  1. Job is submitted. A CanvasSprite is created immediately, status
- *     'pending', appended on top of the stack (upscale is the one exception:
- *     directly above its source, so the result inherits the source's
- *     occlusion).
+ *     'pending', on top of the stack for text-to-image, directly above its
+ *     source for a redraw.
  *  2. `content` is filled right away with a placeholder derived from the
  *     generation input via the blur+desaturate filter path
  *     (@doc docs/requirements.md#generation-behavior) — the source content for generate, the flattened extract for
@@ -482,12 +481,10 @@ export interface GenerationJob {
   id: JobId
   mode: GenerationMode
   /**
-   * Every mode creates a new pending sprite and leaves its source untouched
-   * (including upscale — despite changing native resolution, it produces a
-   * new sprite rather than mutating the source in place). This id is always
-   * that new sprite: top of stack for text-to-image; directly above the
-   * source for redraw (inside its group block when it has one) and upscale
-   * (which inherits the source's occlusion).
+   * Every mode creates a new pending sprite and leaves its source untouched.
+   * This id is always that new sprite: top of stack for text-to-image;
+   * directly above the source for redraw (inside its group block when it has
+   * one).
    */
   targetSpriteId: SpriteId
   params: GenerationParams
