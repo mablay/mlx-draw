@@ -1,3 +1,5 @@
+![A painter in a dark studio reaches up to a gigantic whale that floats out of a colourful wall of wet paint](docs/images/readme-hero.webp)
+
 # MLX Draw
 
 An AI-assisted drawing app for Apple Silicon Macs. Paint, generate, redraw,
