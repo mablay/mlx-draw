@@ -47,8 +47,16 @@
           <input v-model="chosen" type="radio" name="first-start-model" :value="model.id" />
           <span class="text"
             ><strong>{{ model.title }}</strong
-            ><small>{{ model.summary }}</small></span
-          >
+            ><small>{{ model.summary }}</small
+            ><small class="links"
+              ><a
+                v-for="link in model.links"
+                :key="link.url"
+                :href="link.url"
+                target="_blank"
+                rel="noopener"
+                >{{ link.label }} <AppIcon name="action.external-link" :size="11" /></a></small
+          ></span>
           <span class="size">{{ gbLabel(model.sizeBytes) }}</span>
         </label>
         <div class="actions">
@@ -63,6 +71,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import AppIcon from '@/components/icons/AppIcon.vue'
 import DownloadProgress from '@/components/chrome/DownloadProgress.vue'
 import { RECOMMENDED_MODELS, useFirstStart } from '@/composables/useFirstStart'
 import { gbLabel, useModelsDialog } from '@/composables/useModelsDialog'
@@ -70,7 +79,7 @@ import { gbLabel, useModelsDialog } from '@/composables/useModelsDialog'
 const { step, blocking, install, close, browseAll } = useFirstStart()
 const { installingId, startInstall } = useModelsDialog()
 
-const chosen = ref<string>(RECOMMENDED_MODELS[0].id)
+const chosen = ref<string>(RECOMMENDED_MODELS[0]!.id)
 const primary = ref<HTMLButtonElement | null>(null)
 
 function download(): void {
@@ -174,6 +183,20 @@ h3 {
   color: #999;
   font-size: 12px;
   line-height: 1.4;
+}
+.text .links {
+  display: flex;
+  gap: 12px;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #7ab8ff;
+  text-decoration: none;
+}
+.links a:hover {
+  text-decoration: underline;
 }
 .size {
   color: #999;

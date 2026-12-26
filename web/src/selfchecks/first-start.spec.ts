@@ -21,7 +21,7 @@ interface CheckResult {
   expected: string
 }
 
-const REALVIS = 'realvisxl-v5.0'
+const NOVA = 'nova-anime-xl-il-v18'
 
 function models(installed: string[], install: Partial<ModelInstallInfo> | null = null): ModelsInfo {
   return {
@@ -36,8 +36,8 @@ function models(installed: string[], install: Partial<ModelInstallInfo> | null =
     })),
     installed_catalog_ids: installed,
     install: install && {
-      id: REALVIS,
-      title: 'RealVisXL V5.0',
+      id: NOVA,
+      title: 'Nova Anime XL',
       status: 'downloading',
       download_bytes: 1000,
       downloaded_bytes: 0,
@@ -76,7 +76,7 @@ export async function runFirstStartSelfCheck(): Promise<CheckResult[]> {
     if (init?.method === 'POST') {
       posts.push(new URL(url, location.href).pathname)
       served = models([], { downloaded_bytes: 420 })
-      body = { id: REALVIS, installed: false }
+      body = { id: NOVA, installed: false }
     }
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -115,7 +115,13 @@ export async function runFirstStartSelfCheck(): Promise<CheckResult[]> {
     // -- choosing -------------------------------------------------------------
     check('a missing model is asked for', first.step.value, 'choose')
     check('and blocks the hotkeys', first.blocking.value, true)
-    check('two are offered', card()?.querySelectorAll('input[type=radio]').length, 2)
+    check('three are offered', card()?.querySelectorAll('input[type=radio]').length, 3)
+    const links = [...(card()?.querySelectorAll<HTMLAnchorElement>('.model a') ?? [])]
+    check(
+      'each links to its download page in a new tab',
+      links.filter((a) => a.host === 'huggingface.co' && a.target === '_blank').length,
+      3,
+    )
     await press('Not now')
     check('it can be dismissed', [card(), posts.length], [null, 0])
 
@@ -134,26 +140,26 @@ export async function runFirstStartSelfCheck(): Promise<CheckResult[]> {
     // -- installing -----------------------------------------------------------
     await startFirstStart()
     await nextTick()
-    card()?.querySelector<HTMLInputElement>(`input[value="${REALVIS}"]`)?.click()
+    card()?.querySelector<HTMLInputElement>(`input[value="${NOVA}"]`)?.click()
     await nextTick()
     await press('Download')
-    check('the chosen model is installed', posts, [`/models/catalog/${REALVIS}/install`])
+    check('the chosen model is installed', posts, [`/models/catalog/${NOVA}/install`])
     check('the progress shows', card()?.textContent?.includes('42 %'), true)
-    check('no other install can start', dialog.installingId.value, REALVIS)
+    check('no other install can start', dialog.installingId.value, NOVA)
     await poll(models([], { downloaded_bytes: 1000 }))
     check('a full download is checked', card()?.textContent?.includes('Checking the file'), true)
 
     await poll(models([], { status: 'failed', error: 'disk full' }))
     check('a failure is explained', card()?.textContent?.includes('disk full'), true)
-    check('and announced', announced('RealVisXL V5.0 was not installed: disk full'), true)
+    check('and announced', announced('Nova Anime XL was not installed: disk full'), true)
     check('and can be retried', dialog.installingId.value, null)
 
     await press('Download')
     check('the retry runs', first.step.value, 'installing')
-    await poll(models([REALVIS]))
+    await poll(models([NOVA]))
     check('the end closes the dialog', card(), null)
-    check('and is announced', announced('RealVisXL V5.0 is ready to use'), true)
-    check('the new model is selected', params.value.model, REALVIS)
+    check('and is announced', announced('Nova Anime XL is ready to use'), true)
+    check('the new model is selected', params.value.model, NOVA)
 
     // -- after a page reload during an install, with a model in use -----------
     await poll(models(['other'], { id: 'new', title: 'New' }))

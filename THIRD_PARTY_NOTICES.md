@@ -48,9 +48,10 @@ Hugging Face and stay under their own terms, as stated by their publishers.
 
 Image checkpoints are chosen by the user, and each has its own licence.
 SDXL Base 1.0 and many checkpoints derived from it use the CreativeML Open
-RAIL++-M licence, which restricts certain uses. The recommended
-[Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok)
-names the similar CreativeML Open RAIL-M licence. Read the model page before
+RAIL++-M licence, which restricts certain uses. The app recommends
+[Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok),
+[Nova Anime XL](https://civitai.com/models/376130) and
+[DynaVision XL](https://civitai.com/models/122606). Read the model page before
 installing one.
 
 ## Libraries and fonts

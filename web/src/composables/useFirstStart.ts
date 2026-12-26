@@ -14,22 +14,47 @@ import { useUiPrefs } from './useUiPrefs'
 
 const RETRY_MS = 5000
 
-/** Models offered on a first start; ids and sizes are those of the backend's
- *  bundled catalog, so the choice shows without waiting for the network. */
-export const RECOMMENDED_MODELS = [
+interface RecommendedModel {
+  id: string
+  title: string
+  summary: string
+  sizeBytes: number
+  /** Pages about the model: where it is downloaded from, then its creator's. */
+  links: { label: string; url: string }[]
+}
+
+/** Models offered on a first start; ids, sizes and download pages are those of
+ *  the backend's bundled catalog, so the choice shows without waiting for the
+ *  network. The first one is preselected. */
+export const RECOMMENDED_MODELS: readonly RecommendedModel[] = [
   {
     id: 'juggernaut-xl-ragnarok',
     title: 'Juggernaut XL Ragnarok',
-    summary: 'A versatile model, strongest in realistic pictures. A good first choice.',
+    summary: 'Realistic pictures, and most other styles if you name them. A good first choice.',
     sizeBytes: 7_105_350_162,
+    links: [{ label: 'Hugging Face', url: 'https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok' }],
   },
   {
-    id: 'realvisxl-v5.0',
-    title: 'RealVisXL V5.0',
-    summary: 'Tuned for photographs: people, places and light look more realistic.',
-    sizeBytes: 6_938_065_488,
+    id: 'nova-anime-xl-il-v18',
+    title: 'Nova Anime XL',
+    summary: 'Colourful anime and illustration.',
+    sizeBytes: 6_939_094_236,
+    links: [
+      { label: 'Hugging Face', url: 'https://huggingface.co/frankjoshua/novaAnimeXL_ilV180' },
+      { label: 'Civitai', url: 'https://civitai.com/models/376130' },
+    ],
   },
-] as const
+  {
+    id: 'dynavision-xl-v0.6.1',
+    title: 'DynaVision XL',
+    summary: 'People and characters in the look of 3D animated films.',
+    sizeBytes: 6_938_041_130,
+    links: [
+      { label: 'Hugging Face', url: 'https://huggingface.co/Simplicity-Ai/DynaVisionXL' },
+      { label: 'Civitai', url: 'https://civitai.com/models/122606' },
+    ],
+  },
+]
 
 type FirstStartStep = 'offline' | 'choose' | 'installing'
 

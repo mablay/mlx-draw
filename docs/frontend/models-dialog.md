@@ -12,9 +12,11 @@ when something is missing.
 On every page load the app looks for an image model, once:
 
 - **None installed**: a small dialog asks the user to choose one. It offers
-  two recommended models with what they are good at and their size, the way
-  to the full Models dialog, and **Not now**, which leaves the app usable
-  until the next page load asks again. While the model downloads the dialog
+  three recommended models of different styles, each with what it is good at,
+  its size and links to its pages on the web, the way to the full Models
+  dialog, and **Not now**, which leaves the app usable until the next page
+  load asks again. The page it is downloaded from is always linked, the
+  creator's page where that one says little. While the model downloads the dialog
   shows the progress and can be closed.
 - **The backend does not answer**: a notice, which blocks nothing, says how
   to start it. The app keeps trying and then goes on with the check.
