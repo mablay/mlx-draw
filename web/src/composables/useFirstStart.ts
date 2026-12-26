@@ -18,10 +18,10 @@ const RETRY_MS = 5000
  *  bundled catalog, so the choice shows without waiting for the network. */
 export const RECOMMENDED_MODELS = [
   {
-    id: 'sdxl-base-1.0',
-    title: 'SDXL Base 1.0',
-    summary: 'The original all-round model: photos, paintings, drawings. A safe first choice.',
-    sizeBytes: 6_938_078_334,
+    id: 'juggernaut-xl-ragnarok',
+    title: 'Juggernaut XL Ragnarok',
+    summary: 'A versatile model, strongest in realistic pictures. A good first choice.',
+    sizeBytes: 7_105_350_162,
   },
   {
     id: 'realvisxl-v5.0',

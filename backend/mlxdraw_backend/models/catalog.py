@@ -80,6 +80,15 @@ def _bundled(
 
 BUNDLED_CATALOG: tuple[CatalogEntry, ...] = (
     _bundled(
+        "juggernaut-xl-ragnarok",
+        "Juggernaut XL Ragnarok",
+        "Kandoo/Juggernaut-XL-Ragnarok",
+        "juggernautXL_ragnarok.safetensors",
+        7105350162,
+        "dd08fa32f98d05a2443ca1419e46df1575a0811f6e3b246d9dd47ff20f5eb66a",
+        notes="Recommended on the first start.",
+    ),
+    _bundled(
         "sdxl-base-1.0",
         "SDXL Base 1.0",
         "stabilityai/stable-diffusion-xl-base-1.0",
