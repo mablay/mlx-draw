@@ -86,7 +86,7 @@ export async function runAppMenuSelfCheck(): Promise<CheckResult[]> {
   const savedSfw = prefs.sfwMode.value
   prefs.sfwMode.value = true
   prefs.lastGenerationParams.value = { ...savedParams, model: MODEL }
-  prefs.setupCheckSeen.value = true
+  prefs.setupCheckSeen.value = false
 
   let scenario: { health: boolean; models: ModelsInfo | null } = { health: true, models: null }
   const restore = stubFetch((url) => {
@@ -104,6 +104,18 @@ export async function runAppMenuSelfCheck(): Promise<CheckResult[]> {
     document.querySelector('.command-palette-root .marker')?.className ?? 'none'
 
   try {
+    // The autosave notice shows until the menu was closed once.
+    const notice = (): string => String(document.querySelector('.menu .first-run') !== null)
+    check('the menu stays closed on page load', !menu.open.value, String(menu.open.value), 'false')
+    menu.openMenu()
+    await nextTick()
+    check('the first opening shows the autosave notice', notice() === 'true', notice(), 'true')
+    menu.closeMenu()
+    menu.openMenu()
+    await nextTick()
+    check('later ones do not', notice() === 'false', notice(), 'false')
+    menu.closeMenu()
+
     const severityFor = async (s: typeof scenario): Promise<string> => {
       scenario = s
       await setup.recheck()

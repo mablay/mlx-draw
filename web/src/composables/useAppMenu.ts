@@ -3,8 +3,8 @@
 // Open state of the burger menu (top left). Module singleton, same pattern
 // as useSetupCheck: the menu component, the Esc hotkey, and callers that
 // reveal the backend section all share these refs. The backend section is
-// an inline accordion inside the menu; closing the menu while the first-run
-// notice was shown marks that notice as seen.
+// an inline accordion inside the menu; closing it marks the autosave notice,
+// which the menu shows until then, as seen.
 
 import { ref } from 'vue'
 import { useUiPrefs } from './useUiPrefs'

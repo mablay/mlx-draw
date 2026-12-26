@@ -123,8 +123,7 @@ export function useUiPrefs() {
   const sfwMode = useLocalStorage<boolean>('mlxdraw-sfw-mode', true)
   // 3D Turn: stretch (rubber sheet) or holes across depth jumps.
   const turnCutMode = useLocalStorage<TurnCutMode>('mlxdraw-turn-cut-mode', 'stretch')
-  // Setup Check: whether the user has already seen the panel / first-run
-  // notice on this origin; gates the auto-show-on-first-run.
+  // Whether the burger menu's autosave notice was seen on this origin.
   const setupCheckSeen = useLocalStorage<boolean>('mlxdraw-setup-check-seen', false)
   // Whether the one-time offer to enable captions was shown
   // (@doc docs/frontend/models-dialog.md#features).

@@ -173,8 +173,9 @@ background.
 - **Marker**: red dot on the button while a blocking requirement is unmet
   (backend unreachable, checkpoint or DMD2 LoRA missing or downloading);
   amber for non-blocking warnings; none otherwise.
-- **Auto-open**: first run opens it expanded (the section carries the
-  per-address autosave notice). A failed job only shows its toast and
+- **Autosave notice**: until the menu was closed once, it explains that
+  projects autosave in this browser for this address only.
+- **Opening**: the menu never opens on page load. A failed job only shows its toast and
   re-checks. The Generation Panel's blocker line and a blocked submit open
   the section.
 - **Dismiss**: outside click or Esc. Clicks inside the Models dialog do not

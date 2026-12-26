@@ -22,7 +22,8 @@
   the menu and opens the shortcuts dialog
   (@doc docs/frontend/hotkeys.md#the-shortcuts-dialog). The Backend row expands the
   setup check in place; a marker dot on the button signals a blocking
-  (red) or non-blocking (amber) problem. The menu closes on outside click
+  (red) or non-blocking (amber) problem. The first time the menu is open it
+  explains where projects autosave. The menu closes on outside click
   (the Models dialog counts as inside) and on Esc (hotkey registry).
 -->
 <template>
@@ -63,6 +64,11 @@
           aria-label="Unsaved changes"
         />
       </button>
+      <div v-if="!prefs.setupCheckSeen.value" class="first-run">
+        Projects autosave in this browser for this exact address (host + port). If you later open
+        the app at a different address, the saved project will not follow — use
+        <strong>Save project</strong> to keep a copy.
+      </div>
       <div class="separator" />
       <div class="safe-row">
         <button
@@ -262,13 +268,9 @@ watch(open, (isOpen) => {
   }
 })
 
-// First run: show the menu with the backend section (it carries the
-// autosave notice). The initial check always runs — backendState is only
-// set by a probe, so without it the Backend row would sit at "Checking…".
-onMounted(() => {
-  if (!prefs.setupCheckSeen.value) menu.openMenu({ expandBackend: true })
-  else void check.recheck()
-})
+// backendState is only set by a probe, so without this one the Backend row
+// would sit at "Checking…".
+onMounted(() => void check.recheck())
 onBeforeUnmount(() => window.removeEventListener('pointerdown', onPointerDown, true))
 
 async function run(action: PaletteAction): Promise<void> {
@@ -337,6 +339,18 @@ async function downloadPng(): Promise<void> {
 </script>
 
 <style scoped>
+.first-run {
+  /* Wraps at the width the menu's entries need instead of widening it. */
+  contain: inline-size;
+  margin: 6px 8px;
+  background: #2a2416;
+  border: 1px solid #6b5a24;
+  border-radius: 6px;
+  padding: 8px;
+  color: #e8d9a8;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .command-palette-root {
   position: fixed;
   top: 24px;

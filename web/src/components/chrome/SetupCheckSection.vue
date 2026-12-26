@@ -4,16 +4,10 @@
   selected checkpoint installed, support-asset cache with per-asset
   bootstrapper statuses, size-contract drift) as ok / missing / warn /
   checking with an action: open the Models dialog (the single install
-  surface) or retry. Carries the first-run per-origin IndexedDB notice.
+  surface) or retry.
 -->
 <template>
   <div class="setup-section">
-    <div v-if="!prefs.setupCheckSeen.value" class="first-run">
-      Projects autosave in this browser for this exact address (host + port). If you later open the
-      app at a different address, the saved project will not follow — use
-      <strong>Save project</strong> in this menu to keep a copy.
-    </div>
-
     <div v-for="row in check.rows.value" :key="row.id" class="row" :class="`status-${row.status}`">
       <div class="row-head">
         <span class="glyph"
@@ -50,11 +44,9 @@ import AppIcon from '@/components/icons/AppIcon.vue'
 import type { IconName } from '@/components/icons/iconRegistry'
 import { useSetupCheck, type CheckStatus } from '@/composables/useSetupCheck'
 import { useModelsDialog } from '@/composables/useModelsDialog'
-import { useUiPrefs } from '@/composables/useUiPrefs'
 
 const check = useSetupCheck()
 const modelsDialog = useModelsDialog()
-const prefs = useUiPrefs()
 
 function iconFor(status: CheckStatus): IconName {
   switch (status) {
@@ -80,14 +72,6 @@ function iconFor(status: CheckStatus): IconName {
   padding: 4px 6px 6px;
   color: #ddd;
   font-size: 12px;
-}
-.first-run {
-  background: #2a2416;
-  border: 1px solid #6b5a24;
-  border-radius: 6px;
-  padding: 8px;
-  color: #e8d9a8;
-  line-height: 1.5;
 }
 .row {
   border: 1px solid #2c2c2c;
