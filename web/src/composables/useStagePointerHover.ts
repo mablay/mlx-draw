@@ -2,7 +2,7 @@
 //
 // Container-relative pointer hover state for the stage overlay layers
 // that need the "over the canvas, not over chrome" signal plus the
-// current screen point (brush cursor ring, mask view tint). Listeners
+// current screen point (brush cursor ring, eyedropper magnifier). Listeners
 // live on the stage's DOM container: its pointerenter/pointerleave pair
 // is the exact over/not-over signal, since panels are DOM siblings
 // above the stage and entering one fires pointerleave. The screen point

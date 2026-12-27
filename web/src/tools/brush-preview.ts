@@ -17,15 +17,20 @@
 // Inside a dirty rectangle the recompositing is the commit's own sequence
 // limited to that rectangle: the effect (stroke scratch, then the tip dab
 // over it — the order the release stamps them) is applied to the content
-// or to a copy of the mask through the shared stroke-composite primitive
+// or to the preview's mask picture through the shared stroke-composite primitive
 // (tools/brush-composite.ts), then content is kept through mask
 // (canvas/raster.ts `compositeThroughMask`'s destination-in). Plain copies
 // of a rectangle are exact, and every blending draw is the same whole-image
 // draw the commit makes, limited by a clip — so the preview is
-// byte-identical to the composite a release produces. Pure browser-canvas
+// byte-identical to the composite a release produces.
+//
+// The mask picture (`maskView`) is the sprite's mask with the effect
+// applied, kept current in the same dirty rectangles: the mask view tint
+// draws it, so tint and picture always agree. It exists once a mask mode
+// has been previewed; paint and erase never need it. Pure browser-canvas
 // module: no Konva, no store, no pointer events.
 
-import { compositeThroughMask, createRasterSurface } from '@/canvas/raster'
+import { cloneRasterSurface, compositeThroughMask, createRasterSurface } from '@/canvas/raster'
 import type { BrushTarget } from '@/types/brush'
 import type { RasterSurface } from '@/types/canvas'
 import { applyStrokeComposite } from '@/tools/brush-composite'
@@ -49,6 +54,8 @@ export interface BrushPreviewEffect {
 export interface BrushPreview {
   /** The preview picture, sized like the sprite's rasters. */
   readonly view: RasterSurface
+  /** The mask with the effect applied, sized like the view; null until a mask effect was rendered. */
+  readonly maskView: RasterSurface | null
   /** The content and mask the preview is computed from. */
   readonly content: RasterSurface
   readonly mask: RasterSurface
@@ -74,14 +81,26 @@ function workSurface(current: RasterSurface | null, width: number, height: numbe
 export function createBrushPreview(content: RasterSurface, mask: RasterSurface): BrushPreview {
   const view = compositeThroughMask(content, mask)
   let base = { content, mask }
-  // The effect pixels of the rectangle being recomputed, and the
-  // effect-applied mask copy for mask targets, both in rectangle space.
+  let maskView: RasterSurface | null = null
+  // The effect pixels of the rectangle being recomputed, in rectangle space.
   let effectWork: RasterSurface | null = null
-  let maskWork: RasterSurface | null = null
   // What `view` currently shows beyond the base: the last rendered
   // effect's identity and the area it covered.
   let shown: { effect: BrushPreviewEffect; area: PixelRect | null; tip: PixelRect | null } | null =
     null
+
+  /** Run `draw` limited to `rect` of `surface`, which is cleared first. */
+  function redrawRect(surface: RasterSurface, rect: PixelRect, draw: () => void): void {
+    const { ctx } = surface
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(rect.x, rect.y, rect.width, rect.height)
+    ctx.clip()
+    ctx.clearRect(rect.x, rect.y, rect.width, rect.height)
+    draw()
+    ctx.restore()
+    surface.markDirty()
+  }
 
   function recompose(rect: PixelRect, effect: BrushPreviewEffect | null): void {
     const { x, y, width, height } = rect
@@ -101,42 +120,39 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
       effectCanvas = effectWork.canvas
     }
 
+    const maskTarget = effect?.target.kind === 'sprite-alpha'
+    const mask = maskView
     // Blending draws are whole-image draws at an integer offset, like the
     // commit's and compositeThroughMask's; the clip limits them (and
     // destination-in, which would otherwise clear everything outside its
     // source) to the rectangle. Work surfaces may be larger than the
     // rectangle; their leftovers land outside the clip.
-    const ctx = view.ctx
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(x, y, width, height)
-    ctx.clip()
-    ctx.clearRect(x, y, width, height)
-    ctx.drawImage(base.content.canvas, x, y, width, height, x, y, width, height)
-
-    let maskImage: HTMLCanvasElement = base.mask.canvas
-    let maskAt = { x: 0, y: 0 }
-    if (effect && effectCanvas) {
-      if (effect.target.kind === 'sprite-content') {
-        applyStrokeComposite(view, effect.target, effectCanvas, effect.opacity, at)
-      } else {
-        maskWork = workSurface(maskWork, width, height)
-        maskWork.ctx.clearRect(0, 0, width, height)
-        maskWork.ctx.drawImage(base.mask.canvas, x, y, width, height, 0, 0, width, height)
-        applyStrokeComposite(maskWork, effect.target, effectCanvas, effect.opacity)
-        maskImage = maskWork.canvas
-        maskAt = at
-      }
+    if (mask) {
+      // Without a mask effect the plain copy alone restores the rectangle.
+      redrawRect(mask, rect, () => {
+        mask.ctx.drawImage(base.mask.canvas, x, y, width, height, x, y, width, height)
+        if (maskTarget && effectCanvas) {
+          applyStrokeComposite(mask, effect.target, effectCanvas, effect.opacity, at)
+        }
+      })
     }
 
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.drawImage(maskImage, maskAt.x, maskAt.y)
-    ctx.restore()
-    view.markDirty()
+    redrawRect(view, rect, () => {
+      const { ctx } = view
+      ctx.drawImage(base.content.canvas, x, y, width, height, x, y, width, height)
+      if (effect && effectCanvas && !maskTarget) {
+        applyStrokeComposite(view, effect.target, effectCanvas, effect.opacity, at)
+      }
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.drawImage((mask ?? base.mask).canvas, 0, 0)
+    })
   }
 
   return {
     view,
+    get maskView() {
+      return maskView
+    },
     get content() {
       return base.content
     },
@@ -146,9 +162,17 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
     rebase(nextContent: RasterSurface, nextMask: RasterSurface): void {
       base = { content: nextContent, mask: nextMask }
       compositeThroughMask(nextContent, nextMask, view)
+      if (maskView) {
+        maskView.ctx.clearRect(0, 0, maskView.width, maskView.height)
+        maskView.ctx.drawImage(nextMask.canvas, 0, 0)
+        maskView.markDirty()
+      }
       shown = null
     },
     render(effect: BrushPreviewEffect | null): void {
+      // Made here, not per rectangle: a brush beside the sprite changes no
+      // pixel, but the mask picture must exist for the tint.
+      if (effect?.target.kind === 'sprite-alpha') maskView ??= cloneRasterSurface(base.mask)
       const tip = effect?.tip ? tipBounds(effect.tip) : null
       const continues =
         shown !== null &&

@@ -66,8 +66,8 @@ the pointer's path one twentieth of the brush diameter apart.
 The preview picture starts as the sprite's composite and is only
 recomputed inside the rectangle that changed: the dab's old and new
 footprint, plus the area a stroke stamped since the last frame. Inside that
-rectangle, the content (and for mask modes a copy of the mask) is copied,
-the effect applied, and content kept through mask — three to four
+rectangle, the content (and for mask modes the mask, into the mask picture)
+is copied, the effect applied, and content kept through mask — three to four
 brush-sized draws, independent of the sprite's size. Renders are coalesced
 to one per animation frame. On a 1000 × 1000 sprite, a frame with a brush
 as large as the sprite takes a few milliseconds; typical brushes take well
@@ -89,7 +89,12 @@ sprite of the same size, recomputed when the sprite's content or mask is
 replaced (a stroke commit, undo or redo, a finished generation), and dropped
 when the brush leaves the sprite, the canvas or the tool.
 
-## Limits
+## The mask view follows the preview
 
-The mask view tint shows the committed mask; it does not follow the
-preview until the stroke is released.
+In the mask modes the preview also keeps a mask picture: the sprite's mask
+with the effect applied, the size of the sprite. The sprite's preview is
+composited through it, and the mask view tint draws it, so tint and sprite
+always show the same click or stroke. During a stroke the tint stays on the
+painted sprite wherever the pointer goes. While the eyedropper is armed the
+tint is gone together with the preview. Paint and erase keep no mask
+picture.

@@ -1,8 +1,8 @@
 // tools/brush-hover.ts
 //
 // The sprite a brush pointer paints on — the one definition shared by the
-// brush tool's stroke and every hover affordance (the cursor ring, the live
-// preview, the mask view tint), so they always show the sprite a
+// brush tool's stroke and every hover affordance (the cursor ring and the live
+// preview, which also feeds the mask view tint), so they always show the sprite a
 // pointerdown would paint on (@doc docs/frontend/brush-live-preview.md#hover-and-stroke).
 //
 // With nothing selected it is the sprite hit under the pointer (stage

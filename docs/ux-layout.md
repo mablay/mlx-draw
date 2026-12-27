@@ -42,7 +42,7 @@ a floating overlay that can appear, disappear, or pin independently.
 | Modifier-Gesture HUD        | ephemeral, on-canvas                       | shown only during an active gesture                                       |
 | Brush Cursor Ring, Live Preview | ephemeral, on-canvas                   | shown while the brush tool is active and the pointer is over a paintable sprite |
 | Eyedropper Magnifier        | ephemeral, on-canvas, hold (`w`)           | shown while `w` is held with the brush tool active and the pointer is over the canvas |
-| Mask View (rubylith)        | ephemeral, on-canvas, toggled (`m`)        | shown while toggled on with the brush tool in a mask mode and the pointer is over a paintable sprite |
+| Mask View (rubylith)        | ephemeral, on-canvas, toggled (`m`)        | on by default with the brush tool in a mask mode; shown while on and the pointer is over a paintable sprite |
 | Selection Handles           | ephemeral, on-canvas                       | shown only while ≥1 sprite is selected                                    |
 | Command Palette / File Menu | persistent, user-toggled                   | hidden, opened via icon or shortcut                                       |
 | Toast / Status Line         | ephemeral                                  | shown only to report a transient event (save complete, generation failed) |
@@ -87,9 +87,10 @@ click, and while pressed of the stroke so far, in every paint mode.
 
 ### See what the alpha mask currently reveals
 
-**Mask View.** With the brush in a mask mode, `m` toggles a full-canvas
-rubylith tint of the hovered target's mask — tinted where it reveals, clear
-where it hides; the target is the one the cursor ring previews.
+**Mask View.** A full-canvas rubylith tint of the target's mask, tinted where
+it reveals and clear where it hides, [following hover and
+stroke](frontend/brush-live-preview.md) live. It turns on whenever the brush enters a mask mode; `m`
+toggles it, and flipping between reveal and hide keeps that choice.
 
 ### Define an empty sprite (bbox placement)
 

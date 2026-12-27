@@ -37,6 +37,8 @@ import { useDocumentReader } from './useDocumentReader'
 /** The preview picture, in the target's local raster space. */
 interface BrushPreviewView {
   canvas: HTMLCanvasElement
+  /** The sprite's mask with the effect applied, for the mask view tint; null outside the mask modes. */
+  mask: HTMLCanvasElement | null
   rect: { x: number; y: number; width: number; height: number }
   /** Bumped per render, so a consumer can redraw a canvas whose element did not change. */
   version: number
@@ -134,10 +136,12 @@ function flush(): void {
     return
   }
   const preview = compositorFor(sprite)
-  preview.render(effectFor(sprite))
+  const effect = effectFor(sprite)
+  preview.render(effect)
   targetId.value = sprite.id
   view.value = {
     canvas: preview.view.canvas,
+    mask: effect?.target.kind === 'sprite-alpha' ? (preview.maskView?.canvas ?? null) : null,
     rect: { x: 0, y: 0, width: preview.view.width, height: preview.view.height },
     version: ++version,
   }

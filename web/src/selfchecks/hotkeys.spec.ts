@@ -16,7 +16,7 @@
 // ~1MP native size, selection, undo/redo, availability gates),
 // the `b`/`x`/`v` brush mode keys (mode + tool switch, `v`'s reveal ↔
 // hide flip), the `m` mask-view toggle's tool+mode gate (brush + a mask
-// mode) and its session-flag flip, the `,`/`.` brush-size nudge
+// mode), its on-by-default entry and its session-flag flip, the `,`/`.` brush-size nudge
 // (tool gate + slider
 // clamps), the `h` selection-visibility toggle (availability gates + one
 // target state for the whole selection), zoom (`0` fit-all and `1`
@@ -552,15 +552,25 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       prefs.lastBrushMode.value = 'mask-hide'
       await nextTick()
       expectEq(toggle.available(), true, 'm available in mask-hide mode')
-      prefs.lastBrushMode.value = 'mask-reveal'
-      await nextTick()
-      expectEq(toggle.available(), true, 'm available in mask-reveal mode')
-      toggle.run(runContext('m'))
-      await nextTick()
-      expectEq(session.maskViewVisible.value, true, 'm turns the mask view on')
+      expectEq(session.maskViewVisible.value, true, 'entering a mask mode shows the mask view')
       toggle.run(runContext('m'))
       await nextTick()
       expectEq(session.maskViewVisible.value, false, 'm turns the mask view off')
+      prefs.lastBrushMode.value = 'mask-reveal'
+      await nextTick()
+      expectEq(toggle.available(), true, 'm available in mask-reveal mode')
+      expectEq(session.maskViewVisible.value, false, 'flipping hide → reveal keeps the view off')
+      toggle.run(runContext('m'))
+      await nextTick()
+      expectEq(session.maskViewVisible.value, true, 'm turns the mask view on')
+      session.setActiveTool('select')
+      await nextTick()
+      expectEq(session.maskViewVisible.value, false, 'leaving the brush clears the mask view')
+      session.setActiveTool('brush')
+      await nextTick()
+      expectEq(session.maskViewVisible.value, true, 're-entering the mask shows the view again')
+      toggle.run(runContext('m'))
+      await nextTick()
       expectEq(keydown(window, { key: 'm' }), true, 'm matches and preventDefaults')
       expectEq(session.maskViewVisible.value, true, 'dispatcher keydown toggles the view')
       expectEq(keydown(window, { key: 'm' }), true, 'm matches again')

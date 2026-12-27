@@ -5,12 +5,17 @@
 // byte, the composite a real release produces — on a sprite whose mask
 // hides, partly hides and reveals content, at fractional points with a
 // soft stamp. Moving the dab, abandoning a stroke and rebasing must leave
-// no trace outside the current effect.
+// no trace outside the current effect. In the mask modes the preview's mask
+// picture must equal the mask that release commits, in all of these cases.
 //
 // Executed by the self-check runner (@doc web/src/selfchecks/README.md).
 
 import { compositeThroughMask, createRasterSurface } from '@/canvas/raster'
-import { createBrushPreview, type BrushPreviewEffect } from '@/tools/brush-preview'
+import {
+  createBrushPreview,
+  type BrushPreview,
+  type BrushPreviewEffect,
+} from '@/tools/brush-preview'
 import { beginLocalStroke, brushTipAt, type LocalStrokeRasterizer } from '@/tools/brush-stroke'
 import {
   brushTargetFor,
@@ -74,6 +79,19 @@ function committedComposite(
   mask: RasterSurface,
   points: Vector2[],
 ): RasterSurface {
+  const after = committedRaster(target, content, mask, points)
+  return target.kind === 'sprite-alpha'
+    ? compositeThroughMask(content, after)
+    : compositeThroughMask(after, mask)
+}
+
+/** The content or mask a real stroke through `points` commits. */
+function committedRaster(
+  target: BrushTarget,
+  content: RasterSurface,
+  mask: RasterSurface,
+  points: Vector2[],
+): RasterSurface {
   const rasterizer = beginLocalStroke(
     target,
     SETTINGS,
@@ -82,10 +100,23 @@ function committedComposite(
     points[0]!,
   )
   rasterizer.addPoints(points.slice(1))
-  const { after } = rasterizer.finish()
-  return target.kind === 'sprite-alpha'
-    ? compositeThroughMask(content, after)
-    : compositeThroughMask(after, mask)
+  return rasterizer.finish().after
+}
+
+/** The preview's mask picture equals `expected` (mask modes), or was never made (content modes). */
+function expectMaskView(
+  target: BrushTarget,
+  preview: BrushPreview,
+  expected: () => RasterSurface,
+  label: string,
+): void {
+  const { maskView } = preview
+  if (target.kind !== 'sprite-alpha') {
+    if (maskView) throw new Error(`${label}: a content mode must not create a mask picture`)
+    return
+  }
+  if (!maskView) throw new Error(`${label}: no mask picture`)
+  expectBytesEqual(maskView, expected(), `${label} mask`)
 }
 
 function hoverEffect(
@@ -169,6 +200,7 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
       const at = { x: 33.37, y: 21.81 }
       preview.render(hoverEffect(target, content, mask, at))
       expectBytesEqual(preview.view, committedComposite(target, content, mask, [at]), 'hover')
+      expectMaskView(target, preview, () => committedRaster(target, content, mask, [at]), 'hover')
     })
 
     assert(`${mode}: a moved hover dab restores where it was`, () => {
@@ -179,8 +211,10 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
       const at = { x: 50.9, y: 40.4 }
       preview.render(hoverEffect(target, content, mask, at))
       expectBytesEqual(preview.view, committedComposite(target, content, mask, [at]), 'moved')
+      expectMaskView(target, preview, () => committedRaster(target, content, mask, [at]), 'moved')
       preview.render(null)
       expectBytesEqual(preview.view, compositeThroughMask(content, mask), 'cleared')
+      expectMaskView(target, preview, () => mask, 'cleared')
     })
 
     assert(`${mode}: stroke preview equals the released stroke`, () => {
@@ -207,6 +241,12 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
         committedComposite(target, content, mask, strokePoints),
         'stroke',
       )
+      expectMaskView(
+        target,
+        preview,
+        () => committedRaster(target, content, mask, strokePoints),
+        'stroke',
+      )
     })
 
     assert(`${mode}: an abandoned stroke leaves the sprite unchanged`, () => {
@@ -224,6 +264,7 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
       preview.render(strokeEffect(target, rasterizer))
       preview.render(null)
       expectBytesEqual(preview.view, compositeThroughMask(content, mask), 'abandoned')
+      expectMaskView(target, preview, () => mask, 'abandoned')
     })
   }
 
@@ -313,6 +354,32 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
       committedComposite(target, content, nextMask, [at]),
       'rendered after rebase',
     )
+  })
+
+  assert('switching to paint and rebasing leave no stale pixels in the mask picture', () => {
+    const content = makeContent()
+    const mask = makeMask()
+    const preview = createBrushPreview(content, mask)
+    const reveal = brushTargetFor('mask-reveal', SPRITE_ID)
+    const paint = brushTargetFor('paint', SPRITE_ID)
+    const at = { x: 20.5, y: 12.2 }
+    preview.render(hoverEffect(reveal, content, mask, at))
+    preview.render(hoverEffect(paint, content, mask, at))
+    expectMaskView(reveal, preview, () => mask, 'after paint')
+    expectBytesEqual(preview.view, committedComposite(paint, content, mask, [at]), 'paint')
+    preview.render(hoverEffect(reveal, content, mask, at))
+    const nextMask = committedRaster(reveal, content, mask, strokePoints)
+    preview.rebase(content, nextMask)
+    expectMaskView(reveal, preview, () => nextMask, 'rebased')
+  })
+
+  assert('a first hover beside the sprite already has the mask picture', () => {
+    const content = makeContent()
+    const mask = makeMask()
+    const preview = createBrushPreview(content, mask)
+    const target = brushTargetFor('mask-reveal', SPRITE_ID)
+    preview.render(hoverEffect(target, content, mask, { x: -40, y: -40 }))
+    expectMaskView(target, preview, () => mask, 'beside')
   })
 
   assert('a dab past the sprite edge clips without throwing', () => {

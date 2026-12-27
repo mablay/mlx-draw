@@ -19,8 +19,9 @@ const selectedSpriteIds = ref<ReadonlySet<SpriteId>>(new Set())
 const pointerSession = ref<PointerSession | null>(null)
 // Mask view (rubylith) toggle, flipped by the `m` hotkey while the brush
 // tool paints sprite alpha. Presentation state — the MaskViewLayer renders
-// from it and resets it when the brush+alpha gate fails (tool switch or
-// mode change), so it never outlives the state it visualizes.
+// from it, turns it on when the brush enters a mask mode and off when it
+// leaves (tool switch or mode change), so it never outlives the state it
+// visualizes.
 const maskViewVisible = ref(false)
 // Hold-`w` eyedropper gesture (brush tool): armed while the key is down.
 // Presentation state — the EyedropperMagnifier renders from it, the brush
