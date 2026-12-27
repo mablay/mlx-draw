@@ -1,8 +1,12 @@
 """VLM API route tests (CPU-only, offline-safe, stubbed service)."""
 
+import asyncio
 import base64
 import io
+import time
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -10,16 +14,19 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from mlxdraw_backend.api.app import create_app
-from mlxdraw_backend.api.routes.vlm import decode_image
+from mlxdraw_backend.api.routes.vlm import decode_image, describe
+from mlxdraw_backend.api.schemas import DescribeRequest
 from mlxdraw_backend.core.settings import Settings
-from mlxdraw_backend.vlm import VlmUnavailableError
+from mlxdraw_backend.vlm import VlmCancelledError, VlmService, VlmUnavailableError
 
 
 class StubVlm:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
 
-    def describe(self, image: Image.Image, question: str) -> str:
+    def describe(
+        self, image: Image.Image, question: str, cancelled: Callable[[], bool]
+    ) -> str:
         self.calls.append(("describe", question))
         return "stub answer"
 
@@ -123,7 +130,9 @@ def test_vlm_failure_maps_to_typed_503(tmp_path: Path):
     app = create_app(settings)
 
     class Failing:
-        def describe(self, image: Image.Image, question: str) -> str:
+        def describe(
+            self, image: Image.Image, question: str, cancelled: Callable[[], bool]
+        ) -> str:
             raise VlmUnavailableError("load failed")
 
     app.state.vlm = Failing()  # type: ignore[assignment]
@@ -133,6 +142,64 @@ def test_vlm_failure_maps_to_typed_503(tmp_path: Path):
     )
     assert res.status_code == 503
     assert res.json()["error"]["code"] == "vlm_unavailable"
+
+
+def test_describe_stops_when_the_client_goes_away():
+    class Slow(StubVlm):
+        stopped = False
+
+        def describe(
+            self, image: Image.Image, question: str, cancelled: Callable[[], bool]
+        ) -> str:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if cancelled():
+                    self.stopped = True
+                    raise VlmCancelledError
+                time.sleep(0.01)
+            return "never cancelled"
+
+    vlm = Slow()
+
+    async def is_disconnected() -> bool:
+        return True
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(vlm=vlm)),
+        is_disconnected=is_disconnected,
+    )
+    body = DescribeRequest(image=_png_data_url(), question="q")
+    response = asyncio.run(describe(body, cast(Any, request)))
+    assert vlm.stopped
+    assert getattr(response, "status_code", None) == 499
+
+
+def test_service_stops_at_the_next_token(monkeypatch: pytest.MonkeyPatch):
+    dispatch = pytest.importorskip("mlx_vlm.generate.dispatch")
+    prompt_utils = pytest.importorskip("mlx_vlm.prompt_utils")
+    produced: list[int] = []
+    closed: list[bool] = []
+
+    def stream(*_: Any, **__: Any):
+        try:
+            for i in range(10):
+                produced.append(i)
+                yield SimpleNamespace(text="word ")
+        finally:
+            closed.append(True)
+
+    monkeypatch.setattr(dispatch, "stream_generate", stream)
+    monkeypatch.setattr(prompt_utils, "apply_chat_template", lambda *_, **__: "prompt")
+    service = VlmService()
+    model = cast(Any, service)
+    model._model = SimpleNamespace(config={})
+    image = Image.new("RGB", (8, 8))
+    with pytest.raises(VlmCancelledError):
+        service.describe(image, "q", lambda: len(produced) == 3)
+    assert produced == [0, 1, 2] and closed == [True]
+
+    # The model is free again and an uncancelled question runs to its end.
+    assert service.describe(image, "q") == " ".join(["word"] * 10)
 
 
 def test_decode_image_accepts_raw_base64_without_data_url():

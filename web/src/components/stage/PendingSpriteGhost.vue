@@ -1,9 +1,9 @@
 <!--
   PendingSpriteGhost.vue — per-sprite pending indicator.
 
-  Renders a subtle dashed ring + label over a busy CanvasSprite so the
-  user can see at a glance which one is generating (pending). No real
-  spinner, per @doc docs/ux-layout.md#layout-principles "the canvas itself communicates state".
+  Renders a subtle dashed ring over a busy CanvasSprite so the user can see
+  at a glance which one is generating (pending). What runs and how far it is
+  stands next to it at a readable size (GenerationProgress.vue).
 -->
 <template>
   <v-group :config="{ listening: false }">
@@ -19,23 +19,11 @@
         listening: false,
       }"
     />
-    <v-text
-      :config="{
-        x: 8,
-        y: 8,
-        text: label,
-        fontSize: 14,
-        fill: '#ffcc66',
-        listening: false,
-      }"
-    />
   </v-group>
 </template>
 
 <script setup lang="ts">
 import type { CanvasSprite } from '@/types/canvas'
 
-withDefaults(defineProps<{ sprite: CanvasSprite; label?: string }>(), {
-  label: 'generating…',
-})
+defineProps<{ sprite: CanvasSprite }>()
 </script>

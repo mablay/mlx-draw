@@ -36,7 +36,7 @@ a floating overlay that can appear, disappear, or pin independently.
 | Brush Settings Panel        | contextual (brush tool)                    | hidden until brush tool active                                            |
 | Generation Panel            | contextual (sprite selected + mode)        | hidden until a generation-eligible target exists                          |
 | Sprites Panel               | target-driven, pinnable                    | hidden                                                                    |
-| Pending Ghost               | on-canvas, per-sprite                      | shown only while that sprite is `pending` (generating) |
+| Pending Ghost, Progress Indicator | on-canvas outline; screen-space bar beside the sprite | shown only while that sprite is `pending` (generating) |
 | Magic Mask Overlay          | ephemeral, on-canvas, session-driven       | shown while a Magic Mask session is live (frame dimming, live mask tint, point markers, cursor polarity ring, in-flight ring) |
 | 3D Turn Panel               | ephemeral, session-driven                  | shown while a [3D Turn](turn-3d.md) session is live; its pivot marker shares the z3 layer |
 | Modifier-Gesture HUD        | ephemeral, on-canvas                       | shown only during an active gesture                                       |
@@ -117,7 +117,7 @@ it cannot be pinned.
 
 **Pending Indicator**, attached to the pending sprite itself rather than a
 global panel — only one job runs app-wide, so the sprite to watch is already
-on the canvas showing live preview frames, gone when it flips to `idle`.
+on the canvas showing live preview frames, gone when it flips to `idle`. It shows how far the job is ([job effects](frontend/job-effects.md#progress)).
 
 ### See/manage the sprite stack (visibility, opacity, z-order, delete)
 
@@ -159,9 +159,8 @@ Two component systems are stacked; which one owns which layer matters:
 - **z0 — canvas world layer**: sprites, pending placeholders/previews and
   the brush live preview. Pan/zoom is a transform on this layer (or the
   Stage itself).
-- **z1 — on-canvas overlay layer**: selection handles and pending
-  indicators. Shares the pan/zoom transform but redraws independently of
-  z0.
+- **z1 — on-canvas overlay layer**: selection handles and drag previews.
+  Shares the pan/zoom transform but redraws independently of z0.
 - **z2 — mask view layer**: the rubylith tint of the hovered target's
   alpha mask while the mask view is on ([§3](#user-needs)). Shares the pan/zoom
   transform; never a hit-test target.
@@ -178,6 +177,7 @@ timing, reactivity versus Konva redraws, in-layer compositing — live in
 **Above the Stage (Vue3 components, ordinary DOM, `position: fixed`/
 `absolute`, no relation to Konva's coordinate space):**
 
+- **z4½ — generation progress**: below every panel, never takes the pointer.
 - **z5 — floating chrome**: Floating Toolbox, Brush Settings, Generation
   Panel, Sprites Panel. Screen-space, no pan/zoom.
 - **z5½ — menu layer**: the burger menu, above all floating panels.

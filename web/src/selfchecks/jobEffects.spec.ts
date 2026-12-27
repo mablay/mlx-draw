@@ -9,8 +9,9 @@
 // the seed resolved and persisted once per actual submission attempt
 // (never on redo); active undo cancels the transport, consumes the command
 // ('nonRedoable' — the redo branch is discarded) and holds the active-job
-// slot until the terminal callback; attached failure/cancellation keep the
-// latest frame idle and replay; double dispatch during a redraw's encode
+// slot until the terminal callback; cancelling removes the sprite and its
+// history entry at once, also during the encode; the progress phases;
+// an attached failure keeps the latest frame idle and replays; double dispatch during a redraw's encode
 // is refused; encode failure and source disappearance abort cleanly
 // without a command or POST; stale/duplicate terminal events and late
 // previews act once and close their bitmaps; pending delete and group
@@ -36,6 +37,8 @@ import type { AgentSnapshot } from '@/types/agent'
 import { dispatchAction } from '@/application/actions'
 import { dispatch, snapshot } from '@/application/agentBridge'
 import { documentRevision } from '@/application/journal'
+import { progressView } from '@/application/generationModes'
+import { placeBelow } from '@/canvas/progressPlacement'
 import { commitPreparedCommand } from '@/application/commit'
 import { createTransformSpritesCommand } from '@/composables/useTransformCommand'
 import { useCommandStack } from '@/composables/useCommandStack'
@@ -447,10 +450,13 @@ export async function runJobEffectsSelfCheck(): Promise<CheckResult[]> {
   // -- attached cancellation ----------------------------------------------------
 
   await assert(
-    'attached cancellation keeps the latest frame idle and replays without a new POST',
+    'cancelling removes the sprite and its history entry at once and holds the slot',
     async () => {
       await withEffectsFixture([solidSprite('fx-c', 64, 64, 'rgb(220, 30, 30)')], async (t) => {
-        jobs.submitGenerate('fx-c' as SpriteId, { ...GENERATE_PARAMS })
+        const source = 'fx-c' as SpriteId
+        session.replaceSelection([source])
+        const depth = undoableDepth()
+        jobs.submitGenerate(source, { ...GENERATE_PARAMS })
         await settle()
         const pending = pendingSprite()
         if (!pending) throw new Error('no pending sprite')
@@ -459,30 +465,97 @@ export async function runJobEffectsSelfCheck(): Promise<CheckResult[]> {
         // The cancel action awaits the effect settlement; drive the
         // cancelled terminal while it is pending.
         const cancelling = dispatchAction({ type: 'job-cancel-active' })
+        expectEq(
+          doc.sprites.value.map((o) => String(o.id)),
+          ['fx-c'],
+          'the unfinished sprite is gone at once',
+        )
+        expectEq([...session.selectedSpriteIds.value], ['fx-c'], 'the source is selected again')
+        expectEq(undoableDepth(), depth, 'no history entry remains')
+        expectEq(newToasts(mark), ['info:Generation cancelled'], 'cancellation toasts at once')
+        expectEq(jobs.activeJob.value !== null, true, 'slot held until the terminal')
+        expectEq(jobs.cancelling.value, true, 'winding down')
+        jobs.cancelActiveJob()
         await settle()
         expectEq(t.lastWs().sent, ['{"cancel": true}'], 'cancel message sent once')
         t.text({ type: 'cancelled' })
         const result = await cancelling
         expectEq(result.status, 'applied', 'cancel action applied')
         expectEq(resultJob(result)?.terminal, 'cancelled', 'cancel settled with the terminal')
-        expectEq(resultJob(result)?.detached, false, 'attached cancel is not detached')
+        expectEq(resultJob(result)?.detached, true, 'cancelling detaches the sprite')
 
         await settle()
-        expectEq(pending.status, { kind: 'idle' }, 'attached cancellation keeps the sprite idle')
         expectEq(jobs.activeJob.value, null, 'slot cleared')
-        expectEq(
-          newToasts(mark).includes('info:Generation cancelled'),
-          true,
-          'attached cancellation toasts',
-        )
-
-        stack.undo()
-        stack.redo()
-        expectEq(t.jobPosts(), 1, 'no POST after cancellation replay')
-        expectEq(pending.status, { kind: 'idle' }, 'replayed sprite still idle')
+        expectEq(jobs.cancelling.value, false, 'no longer winding down')
+        expectEq(newToasts(mark).length, 1, 'the terminal adds no second notice')
+        expectEq(t.jobPosts(), 1, 'one POST in all')
       })
     },
   )
+
+  await assert('a result that beats the cancel is ignored', async () => {
+    await withEffectsFixture([solidSprite('fx-late', 64, 64, 'rgb(220, 30, 30)')], async (t) => {
+      jobs.submitGenerate('fx-late' as SpriteId, { ...GENERATE_PARAMS })
+      await settle()
+      t.open()
+      jobs.cancelActiveJob()
+      await t.complete(await solidPngBytes('rgb(0, 0, 255)'))
+      await until(() => jobs.activeJob.value === null, 5000, 'slot cleared')
+      expectEq(doc.sprites.value.length, 1, 'the late result did not come back')
+    })
+  })
+
+  await assert('cancelling during the encode submits nothing', async () => {
+    await withEffectsFixture([solidSprite('fx-enc', 64, 64, 'rgb(220, 30, 30)')], async (t) => {
+      const depth = undoableDepth()
+      const mark = toastMark()
+      const submitting = jobs.submitRedraw('fx-enc' as SpriteId, { ...GENERATE_PARAMS })
+      expectEq(jobs.activeJob.value, null, 'still preparing: no job yet')
+      const result = await dispatchAction({ type: 'job-cancel-active' })
+      expectEq(result.status, 'applied', 'cancel applies while preparing')
+      expectEq((await submitting).submitted, false, 'the submission is refused')
+      expectEq(jobs.generationBusy.value, false, 'free for the next submission')
+      expectEq(jobs.cancelling.value, false, 'nothing left to wind down')
+      expectEq(t.jobPosts(), 0, 'no POST')
+      expectEq([doc.sprites.value.length, undoableDepth()], [1, depth], 'document untouched')
+      expectEq(newToasts(mark), ['info:Refine cancelled'], 'one notice')
+    })
+  })
+
+  await assert('progress runs through preparing, drawing and finishing', async () => {
+    await withEffectsFixture([solidSprite('fx-pr', 64, 64, 'rgb(220, 30, 30)')], async (t) => {
+      const view = () => progressView(jobs.activeJob.value!, jobs.progress.value)
+      jobs.submitGenerate('fx-pr' as SpriteId, { ...GENERATE_PARAMS })
+      await settle()
+      t.open()
+      expectEq(view(), { label: 'Preparing…', steps: '', fraction: null }, 'preparing')
+      t.text({ type: 'progress', step: 1, total_steps: 4 })
+      expectEq(view(), { label: 'Generating…', steps: '1 / 4', fraction: 0.2 }, 'drawing')
+      t.text({ type: 'progress', step: 4, total_steps: 4 })
+      expectEq(view(), { label: 'Finishing…', steps: '', fraction: 0.8 }, 'finishing')
+      await t.complete(await solidPngBytes('rgb(0, 0, 255)'))
+      await until(() => jobs.activeJob.value === null, 5000, 'done')
+      expectEq(jobs.progress.value, null, 'reset with the job')
+    })
+  })
+
+  await assert('the indicator sits below the sprite, or above what is in its way', () => {
+    const size = { width: 200, height: 50 }
+    const view = { width: 1000, height: 800 }
+    const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
+    expectEq(placeBelow(at(100, 100, 400, 300), size, view, null), { x: 200, y: 408 }, 'below')
+    expectEq(
+      placeBelow(at(-500, -500, 2000, 2000), size, view, null),
+      { x: 400, y: 742 },
+      'inside at the bottom when the sprite fills the window',
+    )
+    expectEq(
+      placeBelow(at(-500, -500, 2000, 2000), size, view, at(200, 600, 600, 190)),
+      { x: 400, y: 542 },
+      'above the panel',
+    )
+    expectEq(placeBelow(at(1100, 0, 50, 50), size, view, null), null, 'hidden out of view')
+  })
 
   // -- failure -------------------------------------------------------------------
 
@@ -1125,13 +1198,17 @@ export async function runJobEffectsSelfCheck(): Promise<CheckResult[]> {
           const cancelResult = await cancelling
           expectEq(cancelResult.status, 'applied', 'cancel applied')
           expectEq(resultJob(cancelResult)?.terminal, 'cancelled', 'cancel terminal')
-          expectEq(resultJob(cancelResult)?.detached, false, 'cancel not detached')
+          expectEq(resultJob(cancelResult)?.detached, true, 'cancel detaches')
 
           // The abandoned dispatch settles with the same truthful outcome.
           const result = await abandoned
           expectEq(resultJob(result)?.terminal, 'cancelled', 'timeout never faked success')
           expectEq(result.status, 'applied', 'job outcome reported')
-          expectEq(pending.status, { kind: 'idle' }, 'attached cancellation kept the frame idle')
+          expectEq(
+            doc.sprites.value.some((o) => o.id === pending.id),
+            false,
+            'the unfinished sprite is gone',
+          )
         },
         { deferCaption: true },
       )

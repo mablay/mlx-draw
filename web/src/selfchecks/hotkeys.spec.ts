@@ -1024,7 +1024,7 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       )
       expectEq(
         overriddenBy('magic-mask-removing-back').map((b) => b.id),
-        ['magic-mask-cancel'],
+        ['magic-mask-cancel', 'cancel-work'],
         'grow-step esc is noted as taking esc from the session cancel',
       )
       expectEq(

@@ -51,11 +51,10 @@ increment series.
   can never re-run a submission. The public active-job state clears only
   when that job reaches its terminal callback — undo does not clear it,
   and a late terminal event of the detached job stays silent.
-- **Undo/redo after a terminal state** (completion, failure, or attached
-  cancellation) replays the settled result: identical sprite id, pixels,
-  status, placement, group membership, and selection, with zero new
-  transport calls. Attached failure/cancellation keep the latest frame as
-  an idle, redoable result rather than discarding it.
+- **Undo/redo after completion or failure** replays the settled result:
+  identical sprite id, pixels, status, placement, group membership, and
+  selection, with zero new transport calls. An attached failure keeps the
+  latest frame as an idle, redoable result rather than discarding it.
 
 ## Event semantics
 
@@ -71,17 +70,42 @@ increment series.
   auto-caption through the shared rename transition, which only fills a
   null name and re-guards after its await. The caption never blocks the
   terminal signal, but it is part of the effect's settlement.
-- **Detached events** (after undo or a pending delete): no write, no
+- **Detached events** (after a cancel, undo or a pending delete): no write, no
   toast, no caption — and never a clear of a newer job's state.
 
-## Cancellation seam
+## Cancellation
 
-A semantic cancel-active-job action requests transport cancellation for
-the in-flight submission; terminal handling stays with the job's own
-callbacks (idle sprite, toast, active-job clear), and nothing in the
-cancellation path touches the document. The action is registered for
-undo, deletes, tests, and agent use — deliberately no panel button
-or hotkey exists for it in this design.
+The cancel-active-job action stops the in-flight submission; the cancel key
+([hotkeys](./hotkeys.md#cancelling-running-work)) and agents dispatch it.
+Cancelling means the picture is not wanted: the unfinished sprite and its
+history entry are removed at once, the sources are selected again, and a
+toast says so. The effect is detached, so a result that was already on its
+way is ignored.
+
+The backend finishes the piece of work it is in
+([job lifecycle](../backend/job-lifecycle.md#cancellation)). Until it
+confirms, the active job stays set, no new submission can start, and the
+submit button reads "Cancelling…"; this also holds after an active undo or a
+pending delete. A redraw cancelled while its input is still being encoded
+ends as a refusal: no sprite, no history entry, no request.
+
+## Progress
+
+The backend reports every finished denoise step. An indicator beside the
+generating sprite shows the running job in three phases:
+
+- **Preparing**, until the first step is done: loading models and encoding
+  the input cannot be measured, so a stripe moves along the bar.
+- **Drawing**: the job's name and "3 / 8", the bar filling one part per step.
+- **Finishing**, after the last step: the final picture is decoded. The bar
+  keeps one part back for this, so it is never full while work remains.
+
+It also shows the cancel key's keycap, and "Hidden by SFW mode" while the
+latest preview is blurred. The indicator has a constant size on screen and
+stays upright. It sits centred just below the sprite and follows it through
+pan, zoom and drags; where the window's edge or the Generation Panel leaves
+no room it moves up into the picture. It is hidden while the sprite is hidden
+or out of view; the submit button shows the step as well.
 
 ## Settlement
 

@@ -19,10 +19,13 @@
 //    cancellation, and consumes the command (`'nonRedoable'` — the whole
 //    redo branch is discarded; see `UndoOutcome` in types/command.ts).
 //    The active-job slot clears only at the job's terminal callback.
-//  - Attached failure/cancellation keeps the latest frame as an idle,
-//    redoable result. Detached late events (after undo or pending delete)
-//    write nothing, toast nothing, caption nothing, and never clear a
-//    newer active job.
+//  - Cancelling removes the unfinished sprite and its submission command
+//    at once, like an undo that leaves no history; the slot is held until
+//    the transport confirms.
+//  - Attached failure keeps the latest frame as an idle, redoable result.
+//    Detached late events (after a cancel, undo or pending delete) write
+//    nothing, toast nothing, caption nothing, and never clear a newer
+//    active job.
 //  - Every submission returns a `GenerationSubmission`: refused attempts
 //    report `submitted: false` (their toast already fired), successful
 //    ones carry the job identity and a `settled` promise that resolves
@@ -97,7 +100,7 @@ import {
   type UndoOutcome,
 } from '@/types/command'
 import { commitPreparedCommand } from './commit'
-import { jobActivityLabel } from './generationModes'
+import { jobActivityLabel, type GenerationProgress } from './generationModes'
 import {
   clearChangeWhereEmpty,
   replaceRefusalMessage,
@@ -174,13 +177,20 @@ const currentJob = ref<GenerationJob | null>(null)
  * guard read `generationBusy`). */
 const preparing = ref(false)
 
+/** A cancel was requested and the work it stops has not ended yet: the
+ * running step still finishes, and no new submission may start until then. */
+const cancelling = ref(false)
+
+/** The active job's denoise steps so far; null until its first step is done. */
+const progress = ref<GenerationProgress | null>(null)
+
 /** Prompt text and per-encoder token counts from the last completed job's
  * `done` meta, for the GenerationPanel token-count line. */
 const lastPrompt = ref<string | null>(null)
 const lastTokenCounts = ref<{ clipL: number; clipB: number } | null>(null)
 
-/** The pending sprite whose latest preview SFW mode blurred (its ghost label
- * says so); null when the current preview is shown as rendered. */
+/** The pending sprite whose latest preview SFW mode blurred (its progress
+ * indicator says so); null when the current preview is shown as rendered. */
 const hiddenPreviewSpriteId = ref<SpriteId | null>(null)
 
 /**
@@ -195,7 +205,7 @@ interface Effect {
   mode: GenerationJob['mode']
   params: GenerationParams
   handle: JobHandle | null
-  /** Set by undo or pending delete: late events must not write/toast/caption. */
+  /** Set by cancel, undo or pending delete: late events must not write/toast/caption. */
   detached: boolean
   /** Terminal latch — exactly one terminal callback acts. */
   terminal: boolean
@@ -210,11 +220,34 @@ let effect: Effect | null = null
 const activeJob = computed(() => currentJob.value)
 const generationBusy = computed(() => currentJob.value !== null || preparing.value)
 
+/** Reserve the submission before its encode await: no second one may start
+ * while there is no command or sprite yet to block through `currentJob`. */
+function beginPreparation(): void {
+  preparing.value = true
+  cancelling.value = false
+}
+
+/**
+ * After the encode await: whether the preparation was cancelled meanwhile.
+ * Ends the reservation then, so the caller only returns the refusal.
+ */
+function preparationCancelled(variant: RedrawVariant): boolean {
+  if (!cancelling.value) return false
+  cancelling.value = false
+  preparing.value = false
+  useToastStore().push(`${jobActivityLabel(variant)} cancelled`, 'info')
+  return true
+}
+
+const CANCELLED_SUBMISSION: GenerationSubmission = { submitted: false, reason: 'Cancelled' }
+
 /** The slot clears only for the job that owns it — a stale terminal event
  * must never clear a newer job's slot. */
 function clearSlotIfCurrent(jobId: JobId): void {
   if (currentJob.value?.id === jobId) currentJob.value = null
   hiddenPreviewSpriteId.value = null
+  progress.value = null
+  cancelling.value = false
 }
 
 /**
@@ -371,6 +404,13 @@ async function encodePng(canvas: HTMLCanvasElement): Promise<Blob | null> {
 // pending-delete execs use
 // ---------------------------------------------------------------------------
 
+/** From here on the effect's events write nothing; its transport is asked to stop. */
+function detachAndCancel(live: Effect): void {
+  live.detached = true
+  cancelling.value = true
+  live.handle?.cancel()
+}
+
 /**
  * Detach one pending sprite from its live submission effect: the sprite is
  * leaving the document (submission undo, or a pending delete) while its job
@@ -382,13 +422,12 @@ async function encodePng(canvas: HTMLCanvasElement): Promise<Blob | null> {
  */
 export function detachGenerationEffect(spriteId: SpriteId): UndoOutcome | void {
   if (!effect || effect.spriteId !== spriteId || effect.terminal) return
-  effect.detached = true
-  effect.handle?.cancel()
+  detachAndCancel(effect)
   return 'nonRedoable'
 }
 
 /**
- * Remove the pending sprite of a submission that ended `blocked`, together
+ * Remove the pending sprite of a cancelled or `blocked` submission, together
  * with its submission command — there is no result to redo. Selection
  * returns to the sources when the sprite was selected, like an undo.
  */
@@ -405,8 +444,11 @@ function retractSubmission(spriteId: SpriteId): void {
   useDocumentStore().removeSprite(spriteId)
   if (wasSelected) {
     const policy = command?.selectionOnUndo
-    if (policy && 'replace' in policy) session.replaceSelection(policy.replace)
-    else
+    if (policy && 'replace' in policy) {
+      // A source may have been deleted while the job ran.
+      const present = new Set(useDocumentStore().sprites.value.map((o) => o.id))
+      session.replaceSelection([...policy.replace].filter((id) => present.has(id)))
+    } else
       session.replaceSelection([...session.selectedSpriteIds.value].filter((id) => id !== spriteId))
   }
 }
@@ -550,6 +592,8 @@ function startGenerationEffect(
     settled: settlement.settled,
   }
   effect = record
+  progress.value = null
+  cancelling.value = false
   currentJob.value = {
     id: start.jobId,
     mode: start.mode,
@@ -578,8 +622,9 @@ function startGenerationEffect(
       hiddenPreviewSpriteId.value = hidden ? spriteId : null
       doc.setSpriteContent(spriteId, frameToSurface(bitmap, dims.width, dims.height, keptWindow))
     },
-    onProgress(_step, _total) {
-      // Reserved for a future progress overlay.
+    onProgress(step, total) {
+      if (record.terminal || record.detached) return
+      progress.value = { step, total }
     },
     onComplete(bitmap, meta) {
       // Terminal latch: a stale/duplicate terminal event (late final frame
@@ -652,9 +697,9 @@ function startGenerationEffect(
         detached: record.detached,
       })
       if (record.detached) return
-      // Attached cancellation keeps the latest frame as an idle, redoable
-      // result.
-      doc.setStatusIdle(spriteId)
+      // Cancelled from elsewhere (another client of the same job): the same
+      // result as cancelling here.
+      retractSubmission(spriteId)
       toast.push(cancelledLabel, 'info')
     },
     onBlocked(message) {
@@ -813,14 +858,12 @@ async function submitRedraw(
   }
   const uploadMask = !(changeMask.fullRect && !band.protect)
 
-  // Reserve before the encode await: no second submission may start while
-  // preparation is in flight (there is no command or sprite yet to block
-  // through `currentJob`).
-  preparing.value = true
+  beginPreparation()
   const [baseImage, maskImage] = await Promise.all([
     encodePng(extract.canvas),
     uploadMask ? encodePng(changeMaskSurface(changeMask).canvas) : Promise.resolve(null),
   ])
+  if (preparationCancelled('refine')) return CANCELLED_SUBMISSION
   if (!baseImage || (uploadMask && !maskImage)) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
@@ -938,11 +981,12 @@ async function submitReplace(
   // Nothing is drawn past the existing picture.
   const mask = clearChangeWhereEmpty(built.shape.mask, extract)
 
-  preparing.value = true
+  beginPreparation()
   const [baseImage, maskImage] = await Promise.all([
     encodePng(extract.canvas),
     encodePng(changeMaskSurface(mask).canvas),
   ])
+  if (preparationCancelled(kind)) return CANCELLED_SUBMISSION
   if (!baseImage || !maskImage) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
@@ -1046,11 +1090,12 @@ async function submitExpand(
   }
   const { flattened, filled, mask } = built.extract
 
-  preparing.value = true
+  beginPreparation()
   const [baseImage, maskImage] = await Promise.all([
     encodePng(filled.canvas),
     encodePng(changeMaskSurface(mask).canvas),
   ])
+  if (preparationCancelled('expand')) return CANCELLED_SUBMISSION
   if (!baseImage || !maskImage) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
@@ -1153,8 +1198,9 @@ async function submitSelectionBboxRedraw(
     )
   }
 
-  preparing.value = true
+  beginPreparation()
   const baseImage = await encodePng(extract.canvas)
+  if (preparationCancelled('refine')) return CANCELLED_SUBMISSION
   if (!baseImage) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
@@ -1219,14 +1265,24 @@ async function submitSelectionBboxRedraw(
 // ---------------------------------------------------------------------------
 
 /**
- * Request cancellation of the in-flight submission through its transport
- * handle (the `job-cancel-active` action). Terminal handling stays with the
- * job's own callbacks (idle sprite, toast, active-job clear); nothing here
- * touches the document. A no-op during the encode window (no transport yet)
- * and after the terminal latch.
+ * Cancel the in-flight submission (the `job-cancel-active` action): the
+ * unfinished sprite and its history entry go at once and the selection
+ * returns to the sources; only the slot waits for the transport, which stops
+ * at the end of the running step. During the encode window there is neither
+ * sprite nor transport yet: the preparation ends itself after its await.
+ * Repeated calls, and calls after an undo or delete, change nothing.
  */
 function cancelGenerationJob(): void {
-  effect?.handle?.cancel()
+  if (preparing.value) {
+    cancelling.value = true
+    return
+  }
+  if (!effect || effect.detached) return
+  const { spriteId } = effect
+  const variant = currentJob.value?.variant ?? null
+  detachAndCancel(effect)
+  retractSubmission(spriteId)
+  useToastStore().push(`${jobActivityLabel(variant)} cancelled`, 'info')
 }
 
 /**
@@ -1248,6 +1304,8 @@ export function useJobEffects() {
   return {
     activeJob,
     generationBusy,
+    cancelling,
+    progress,
     lastPrompt,
     lastTokenCounts,
     hiddenPreviewSpriteId,

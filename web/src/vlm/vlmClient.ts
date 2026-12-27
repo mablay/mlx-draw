@@ -50,12 +50,15 @@ const describeMetaResponseSchema = z.object({
 export async function describeImage(
   image: string,
   question: string = DESCRIBE_QUESTION,
+  cancel?: AbortSignal,
 ): Promise<string> {
+  const timeout = AbortSignal.timeout(60_000)
   const data = await fetchJson<unknown>('/describe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image, question }),
-    signal: AbortSignal.timeout(60_000),
+    // The backend notices the closed request and stops the model.
+    signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
   })
   return queryResponseSchema.parse(data).answer
 }

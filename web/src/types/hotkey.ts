@@ -65,6 +65,7 @@ export type HotkeyId =
   | 'bring-forward'
   | 'generate-selected'
   | 'redraw-selected'
+  | 'cancel-work'
   | 'delete-selected'
   | 'duplicate-selected'
   | 'copy-selected'

@@ -53,12 +53,14 @@ While a text field, slider, or other form control has focus, the control
 keeps its native keys (including Command+Z as text undo); no table entry
 reaches it.
 
-Holding a key repeats its entry, except delete and cut: they act once per
-press, because each selects the next sprite and a held key would otherwise
-empty the canvas.
+Holding a key repeats its entry, except delete, cut and cancel: they act
+once per press. Delete and cut select the next sprite, so a held key would
+otherwise empty the canvas; a held Esc would leave a session and also cancel
+the running work.
 
-Two focused controls answer selected bindings themselves, with the user's
-combos: the Generation Panel's prompt runs generate and redraw, and the
+Some focused controls answer selected bindings themselves, with the user's
+combos: the Generation Panel's prompt runs generate and redraw, all of that
+panel's fields run cancel, and the
 Magic Mask grow step's Grow and Fade sliders run Apply (Enter), Remove,
 Isolate and Back.
 
@@ -75,6 +77,15 @@ is the browser's own paste event, the only way the page receives the
 clipboard's contents without a permission prompt, so it cannot be rebound
 and does not appear in the shortcuts dialog (see
 [clipboard](./clipboard.md#pasting)).
+
+## Cancelling running work
+
+Esc cancels the running generation
+([job effects](./job-effects.md#cancellation)) and a running Describe, which
+leaves the prompt as it was. The entry is global, so an open menu or a live
+Magic Mask, 3D Turn or Liquify session takes Esc first, and the next press
+cancels the work. The Models dialog and a voice recording also take their own
+Esc first. While nothing runs, the entry leaves the key alone.
 
 ## Hold gestures
 

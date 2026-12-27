@@ -90,8 +90,8 @@ theirs, with the crop's dashed outline, whenever one idle sprite is
 selected; Expand draws its frame with handles and tints the new area. A blocker line (the reason submit is disabled: the setup check,
 with a jump into the burger menu's Backend section, or why Replace, Blend
 or Expand cannot run now) sits below the band. The busy submit button names the
-running job: "Generating…", "Refining…", "Replacing…", "Blending…", "Expanding…". While SFW mode blurs a pending sprite's preview, the sprite's ghost
-label reads "Hidden by SFW mode".
+running job and its step ("Refining… 3 / 8"), or "Cancelling…"; the describe button shows a
+spinner while it runs. The sprite carries the [progress indicator](./job-effects.md#progress).
 
 Eligibility: visible whenever at least one sprite is selected. Generate,
 Replace, Blend and Expand need exactly one target; with a multi-selection only

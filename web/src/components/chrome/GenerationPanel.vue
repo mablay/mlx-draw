@@ -53,6 +53,7 @@
     v-if="visible"
     class="generation-panel"
     :class="{ 'session-panel-waiting': awaitingSprite }"
+    @keydown="onPanelKeydown"
   >
     <p v-if="awaitingSprite" class="hint-line">
       Click a sprite to generate from or refine it, or drag a rect to start with a new empty sprite
@@ -302,7 +303,8 @@
               :title="describeHint"
               @click="onDescribe"
             >
-              <AppIcon name="action.describe" :size="16" />
+              <AppIcon v-if="describing" name="state.busy" :size="16" spin />
+              <AppIcon v-else name="action.describe" :size="16" />
             </button>
             <button
               class="mic"
@@ -440,15 +442,13 @@ import {
 } from '@/backend/quality'
 import { useCheckpoints, type CheckpointOption } from '@/composables/useCheckpoints'
 import { useModelsDialog } from '@/composables/useModelsDialog'
-import { describeImage } from '@/vlm/vlmClient'
-import {
-  EXPAND_LIGHT_QUESTION,
-  EXPAND_MEDIUM_QUESTION,
-  expandDescribePrompt,
-} from '@/vlm/expandDescribe'
+import { useDescribe } from '@/composables/useDescribe'
+import { isEditableTarget } from '@/composables/useHotkeyDispatch'
 import { useVoiceRecorder } from '@/composables/useVoiceRecorder'
 import { useSetupCheck } from '@/composables/useSetupCheck'
 import { matchesHotkey } from '@/hotkeys/config'
+import { hotkeyLabel } from '@/hotkeys/format'
+import { cancelRunningWork } from '@/hotkeys/registry'
 
 const doc = useDocumentReader()
 const session = useSessionState()
@@ -618,7 +618,7 @@ const setupBlocker = computed(() => setupCheck.blockers.value[0] ?? '')
 
 // VLM describe: disabled while a request is in flight and while any job is
 // active. Without its model a click opens the feature dialog.
-const describing = ref(false)
+const { describing, describe } = useDescribe()
 const captionsStatus = computed(() => featureStatus('captions'))
 const describeDisabled = computed(
   () => describing.value || jobsActive.value || captionsStatus.value === 'unknown',
@@ -627,6 +627,10 @@ const describeHint = computed(() => {
   if (captionsStatus.value === 'unknown') return 'Describe needs the backend'
   if (captionsStatus.value === 'downloading') return 'Describe is downloading…'
   if (captionsStatus.value !== 'ready') return 'Describe is not enabled yet: click to enable it'
+  if (describing.value) {
+    const key = hotkeyLabel('cancel-work')
+    return key ? `Describing… (${key} cancels)` : 'Describing…'
+  }
   if (mode.value === 'expand') return "Start the prompt with the sprite's medium and light (VLM)"
   return 'Describe flattened sprite with VLM'
 })
@@ -695,18 +699,18 @@ async function onMic(): Promise<void> {
   }
 }
 
-// Esc cancels an in-flight recording without transcribing (the hotkey
-// dispatcher ignores editable targets and declares no Escape binding, so
-// this window listener owns the key while recording).
+// Esc cancels an in-flight recording without transcribing. Capturing, so
+// the recording takes the key before the hotkey dispatcher and the panel.
 function onEsc(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
   if (recorderState.value !== 'recording' && recorderState.value !== 'requesting') return
   event.preventDefault()
+  event.stopImmediatePropagation()
   recorder.cancel()
 }
-onMounted(() => window.addEventListener('keydown', onEsc))
+onMounted(() => window.addEventListener('keydown', onEsc, true))
 onUnmounted(() => {
-  window.removeEventListener('keydown', onEsc)
+  window.removeEventListener('keydown', onEsc, true)
   recorder.release()
 })
 // Idle label is mode-neutral — the mode switch is the only place the mode
@@ -714,7 +718,10 @@ onUnmounted(() => {
 // shows meanwhile.
 const submitLabel = computed(() => {
   const job = jobs.activeJob.value
-  return job ? busyLabelForJob(job) : 'Submit'
+  if (jobs.cancelling.value) return 'Cancelling…'
+  if (!job) return 'Submit'
+  const done = jobs.progress.value
+  return done ? `${busyLabelForJob(job)} ${done.step} / ${done.total}` : busyLabelForJob(job)
 })
 
 // Token-count line: exact per-encoder counts once the textarea matches the
@@ -919,42 +926,31 @@ async function onDescribe(): Promise<void> {
   const ids = Array.from(session.selectedSpriteIds.value)
   if (ids.length !== 1) return
   if (!requireFeature('captions')) return
-  try {
-    const extract = extractFlattenedClip(doc.document.value, ids[0]!)
-    const dataUrl = extract.canvas.toDataURL('image/png')
-    describing.value = true
-    if (mode.value === 'expand') {
-      await describeForExpand(dataUrl)
-      return
-    }
-    const answer = await describeImage(dataUrl)
-    // Writes shared lastGenerationParams even if selection changed
-    // mid-flight — the prompt is the shared iterate-on field, not per-sprite.
-    setParams({ prompt: answer })
-  } catch {
-    toast.push('Description failed', 'error')
-  } finally {
-    describing.value = false
-  }
-}
-
-// Expand's Describe: two closed questions (medium, light) whose matched
-// answers start the prompt, the cursor after them, so the user goes on with
-// what fills the new area. Nothing matched leaves the prompt as it is.
-async function describeForExpand(dataUrl: string): Promise<void> {
-  const medium = await describeImage(dataUrl, EXPAND_MEDIUM_QUESTION)
-  const light = await describeImage(dataUrl, EXPAND_LIGHT_QUESTION)
-  const prompt = expandDescribePrompt(medium, light)
-  if (prompt === null) {
-    toast.push('Describe found no medium or light it could name', 'info')
-    return
-  }
+  const forExpand = mode.value === 'expand'
+  const image = extractFlattenedClip(doc.document.value, ids[0]!).canvas.toDataURL('image/png')
+  const prompt = await describe(image, forExpand)
+  if (prompt === null) return
+  // Writes shared lastGenerationParams even if selection changed
+  // mid-flight — the prompt is the shared iterate-on field, not per-sprite.
   setParams({ prompt })
+  if (!forExpand) return
+  // Expand's answer only starts the prompt: the cursor goes after it, so the
+  // user goes on with what fills the new area.
   await nextTick()
   const el = textareaEl.value
   if (el === null) return
   el.focus()
   el.setSelectionRange(prompt.length, prompt.length)
+}
+
+// The panel's text and number fields are editable targets the dispatcher
+// skips; the prompt usually keeps the focus after a submit, so the panel
+// answers the cancel binding for them.
+function onPanelKeydown(event: KeyboardEvent): void {
+  if (!isEditableTarget(event) || !matchesHotkey(event, 'cancel-work')) return
+  if (event.repeat || !(describing.value || jobs.generationBusy.value)) return
+  event.preventDefault()
+  cancelRunningWork()
 }
 
 // The focused prompt is an editable target the dispatcher skips, so it

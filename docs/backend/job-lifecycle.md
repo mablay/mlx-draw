@@ -90,13 +90,16 @@ One WebSocket per job carries the event sequence:
   `cancelled`, with nothing delivered ([sfw-screening](sfw-screening.md)).
 
 The client may send a cancel message (`{"cancel": true}`); the server
-acknowledges with `cancelled`. Cancellation happens at the step boundary:
-an MLX step is one UNet forward eval'd atomically, so the step boundary is
-the natural cancellation granularity; partial results are discarded and
-teardown is clean (no leak; a follow-up generation is unaffected). Setup
-work before the first step (checkpoint load, LoRA merges, VAE encodes, text
-conditioning) is not interruption-checked: a cancel during setup lands at
-the first step boundary.
+acknowledges with `cancelled`.
+
+### Cancellation
+
+A cancel takes effect between two pieces of work, never inside one: after the
+checkpoint load, the LoRA merge, the prompt encoding and the source encoding,
+before every denoise step (one UNet forward, evaluated as a whole), before
+the final decode, and before the result is sent. So no model is ever left
+half loaded or half merged, partial results are discarded, and a following
+generation is unaffected. The wait is at most the piece that is running.
 
 ## Token counts
 

@@ -61,11 +61,7 @@
         ...effectsConfig,
       }"
     />
-    <PendingSpriteGhost
-      v-if="sprite.status.kind === 'pending'"
-      :sprite="sprite"
-      :label="hiddenByScreening ? 'generating… · Hidden by SFW mode' : 'generating…'"
-    />
+    <PendingSpriteGhost v-if="sprite.status.kind === 'pending'" :sprite="sprite" />
   </v-group>
 </template>
 
@@ -79,17 +75,11 @@ import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useTurn3d } from '@/composables/useTurn3d'
 import { useLiquify } from '@/composables/useLiquify'
 import { useBrushPreview } from '@/composables/useBrushPreview'
-import { useJobsStore } from '@/composables/useJobsStore'
 import PendingSpriteGhost from './PendingSpriteGhost.vue'
 
 const store = useDocumentReader()
 
 const props = defineProps<{ sprite: CanvasSprite }>()
-
-// SFW screening blurred this pending sprite's latest preview.
-const hiddenByScreening = computed(
-  () => useJobsStore().hiddenPreviewSpriteId.value === props.sprite.id,
-)
 
 // The same visibility rule every flatten / export / extract pass applies:
 // the sprite's own flag and its group's (canvas/document.ts). Tracks both

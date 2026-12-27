@@ -675,3 +675,52 @@ def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: 
     assert loads == []
     assert seen["request"].control is None and seen["request"].paste_alpha is None
 
+
+@pytest.mark.parametrize("stage", ["load", "lora", "prompt", "encode", "decode", "done"])
+def test_cancel_lands_between_two_pieces_of_work(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, stage: str
+):
+    """A cancel during any piece of work ends the job before the next one,
+    and the next job runs normally."""
+    import mlxdraw_backend.core.jobs as jobs_mod
+
+    manager = cast(Any, client.app).state.jobs
+    order: list[str] = []
+    cancel_in: list[str] = [stage]
+
+    def work(name: str, result: Any = None) -> Any:
+        order.append(name)
+        if name in cancel_in:
+            manager._job.cancel_event.set()
+        return result
+
+    def fake_render(bundle: Any, request: Any, previewer: Any = None, hooks: Any = None):
+        work("decode")  # the last step ran; the decode comes next
+        hooks.before_decode()
+        work("done")
+        return SimpleNamespace(
+            image=request.pixels,
+            token_counts={},
+            step_seconds=[],
+            preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
+        )
+
+    bundle = stub_bundle()
+    monkeypatch.setattr(manager.models, "get_bundle", lambda model: work("load", bundle))
+    monkeypatch.setattr(manager, "_ensure_lora", lambda *_: work("lora"))
+    monkeypatch.setattr(jobs_mod, "text_conditioning", lambda *_: work("prompt", ()))
+    monkeypatch.setattr(jobs_mod, "encode_composite", lambda *_: work("encode", "latent"))
+    monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
+
+    def run() -> list[Any]:
+        res = _submit_files(
+            client, mode="redraw", width=None, height=None, _extract=_png(1024, 1024)
+        )
+        assert res.status_code == 200
+        return _stream_events(client, res.json()["job_id"])
+
+    assert run()[-1] == {"type": "cancelled"}
+    assert order[-1] == stage
+
+    cancel_in.clear()
+    assert run()[-2]["type"] == "done"

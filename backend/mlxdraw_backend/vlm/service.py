@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 import tempfile
+from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,14 @@ _THINK_BLOCK = re.compile(r"^\s*<think>.*?</think>", re.DOTALL)
 
 class VlmUnavailableError(RuntimeError):
     """The VLM failed to load or generate (missing assets, runtime error)."""
+
+
+class VlmCancelledError(Exception):
+    """The caller no longer wants the answer."""
+
+
+def _never() -> bool:
+    return False
 
 
 class VlmService:
@@ -76,9 +86,17 @@ class VlmService:
         """Pinned immutable HF revision — reported alongside the model identity."""
         return self._revision
 
-    def describe(self, image: Image.Image, question: str) -> str:
-        """Image + question -> answer text."""
-        return self._generate(describe_prompt(question), image, ANSWER_MAX_TOKENS)
+    def describe(
+        self,
+        image: Image.Image,
+        question: str,
+        cancelled: Callable[[], bool] = _never,
+    ) -> str:
+        """Image + question -> answer text. Raises `VlmCancelledError` at the
+        next token once `cancelled` answers true."""
+        return self._generate(
+            describe_prompt(question), image, ANSWER_MAX_TOKENS, cancelled
+        )
 
     def caption(self, image: Image.Image, length: CaptionLength) -> str:
         """Image + length variant -> caption text.
@@ -106,14 +124,26 @@ class VlmService:
         self._model = model
         self._processor = processor
 
-    def _generate(self, prompt: str, image: Image.Image, max_tokens: int) -> str:
+    def _generate(
+        self,
+        prompt: str,
+        image: Image.Image,
+        max_tokens: int,
+        cancelled: Callable[[], bool] = _never,
+    ) -> str:
         """One greedy generation; answers arrive stripped and non-empty.
 
         The runtime's generate path takes image paths, so the decoded PIL
         image is written to a throwaway PNG per call.
         """
+        def stop_if_cancelled() -> None:
+            if cancelled():
+                raise VlmCancelledError
+
         with self.holding.use():
+            stop_if_cancelled()  # waiting for the turn can take long
             self._ensure_loaded()
+            stop_if_cancelled()
             from mlx_vlm.generate.dispatch import stream_generate
             from mlx_vlm.prompt_utils import apply_chat_template
 
@@ -135,16 +165,19 @@ class VlmService:
                     path = Path(tmp) / "image.png"
                     image.save(path, format="PNG")
                     text = ""
-                    for result in stream_generate(
+                    stream = stream_generate(
                         self._model,
                         self._processor,
                         chat_prompt,
                         image=[str(path)],
                         max_tokens=max_tokens,
                         verbose=False,
-                    ):
-                        text += result.text
-            except VlmUnavailableError:
+                    )
+                    with closing(stream):
+                        for result in stream:
+                            stop_if_cancelled()
+                            text += result.text
+            except (VlmUnavailableError, VlmCancelledError):
                 raise
             except Exception as exc:  # any generation failure is user-facing
                 raise VlmUnavailableError(f"VLM generation failed: {exc}") from exc

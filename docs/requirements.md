@@ -54,7 +54,7 @@ not exist yet are not documented here as current.
 3. While pending, each streamed preview frame from the backend replaces the sprite's `content` in turn. These frames may be lower resolution than the final result; that's expected.
 4. On completion, `content` is replaced once more with the final result and status flips to `idle`.
 5. The sprite's id is stable across this entire sequence — placeholder, every preview, and the final result are all the same sprite, never a swap to a different id.
-6. While pending: the sprite may only be subject to non destructive operations, sans delete, which also cancels the ongoing generation. Editing content/alpha is disallowed during generation. All other sprites are fully editable throughout, unaffected.
+6. While pending: the sprite may only be subject to non destructive operations, sans delete, which also cancels the ongoing generation. Esc cancels it too: the unfinished sprite and its history entry are removed and the source is selected again. Editing content/alpha is disallowed during generation. All other sprites are fully editable throughout, unaffected.
 7. Pending sprites are excluded from both save ([§2](#persistence)) and export ([§5](#export)).
 
 **Insertion position for the new sprite:**
@@ -84,13 +84,13 @@ The user wants some part of the canvas redrawn. Fits well, if the user drafted o
 **Submission, undo/redo, and deletion:**
 
 - The submission's document transition (pending sprite creation) is an undoable command; the network submission and everything asynchronous around it is owned by the generation effect runtime and starts exactly once outside the command — command `exec`/`redo` never touch the network, so a settled redo replays the idle result with zero transport calls.
-- Undoing an **active** submission removes the pending sprite, cancels the job, and is non-redoable (the whole redo branch is discarded); the active-job state clears only when the job reaches its terminal callback. Undo/redo after completion, failure, or an attached cancellation replays the settled idle sprite and its captured pixels identically.
+- Undoing an **active** submission removes the pending sprite, cancels the job, and is non-redoable (the whole redo branch is discarded); the active-job state clears only when the job reaches its terminal callback. Undo/redo after completion or failure replays the settled idle sprite and its captured pixels identically.
 - Deleting a pending sprite (directly, or via a group delete) cancels its job; undo restores the sprite **idle** with its latest captured frame — a pending zombie is never resurrected and inference is never resumed.
 
 ## Prompt assistance
 
 - Extract the flattened canvas composite within the selected sprite's bounds, at 1MP.
-- VLM auto-describe (button/hotkey): fills the prompt field from the extract.
+- VLM auto-describe (button): fills the prompt field from the extract. Esc cancels it and leaves the prompt as it was.
 - Voice prompt (mic button): records a prompt utterance, transcribes it with the backend ASR model, and replaces the prompt field. Esc cancels a recording.
 - Selecting a sprite can pull its stored provenance (prompt/seed/model) back into the generation form for editing/re-running.
 

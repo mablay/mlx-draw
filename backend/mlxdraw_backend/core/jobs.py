@@ -4,9 +4,10 @@ One in-flight job per process (single-user local app): a second submit while a
 job runs is a typed 409 (`job_active`). Each job runs on a worker thread and
 pushes events onto its queue — JSON progress/control events and binary
 preview/final frames — so the WS stream handler may connect after submission
-and still observe the whole event sequence. Cancellation is a flag the sampler
-checks at the step boundary; an MLX step is one atomic UNet forward eval, so
-the step boundary is the cancellation granularity.
+and still observe the whole event sequence. Cancellation is a flag checked
+between pieces of work: after each part of the setup, at every step boundary
+(an MLX step is one atomic UNet forward eval) and around the final decode
+(@doc docs/backend/job-lifecycle.md#cancellation).
 
 Frame protocol on the stream: binary frames carry one image each, prefixed by
 a kind byte (0x00 preview JPEG, 0x01 final PNG); text frames are JSON events
@@ -163,6 +164,12 @@ class Job:
         self.cancel_event = threading.Event()
         self.memory: JobMemory | None = None
         self.state = "running"  # running | done | error | cancelled | blocked
+
+    def stop_if_cancelled(self) -> None:
+        """End the job here when its cancel was requested. Called only between
+        pieces of work, so no model is left half loaded or half merged."""
+        if self.cancel_event.is_set():
+            raise CancelledGeneration("cancelled between two pieces of work")
 
     def emit_text(self, payload: dict[str, Any]) -> None:
         self.events.put(("text", payload))
@@ -324,8 +331,10 @@ def _run_generation(
     else:
         bundle = models.get_bundle(params.model)
         memory.before_load(bundle)
+    job.stop_if_cancelled()
     _ensure_fp16_vae(bundle, params.model in manager.overflowing_vaes)
     manager._ensure_lora(params, bundle, memory)
+    job.stop_if_cancelled()
 
     def encode_prompt() -> Any:
         memory.before_prompt(bundle)
@@ -335,6 +344,7 @@ def _run_generation(
     conditioning = manager.prompts.get_or_encode(
         params.model, params.prompt, encode_prompt
     )
+    job.stop_if_cancelled()
     previewer = (
         TaesdPreviewer(ensure_asset(TAESD_DECODER_SPEC))
         if params.preview_steps or detector is not None
@@ -345,13 +355,17 @@ def _run_generation(
         kind = b"\x02" if hidden else b"\x00"
         job.emit_frame(kind + pixels01_to_jpeg(image))
 
+    def before_decode() -> None:
+        job.stop_if_cancelled()
+        memory.before_decode(bundle)
+
     hooks = RenderHooks(
         on_progress=lambda step, total: job.emit_text(
             {"type": "progress", "step": step, "total_steps": total}
         ),
         on_preview=emit_preview,
         cancel=job.cancel_event.is_set,
-        before_decode=lambda: memory.before_decode(bundle),
+        before_decode=before_decode,
     )
     if detector is not None:
         hooks.screen = _step_screen(detector)
@@ -399,6 +413,7 @@ def _run_generation(
         latent, encode_hit = manager.latents.get_or_encode(
             params.model, extract_png, None, encode=encode
         )
+        job.stop_if_cancelled()
         memory.before_sampling(bundle)
         if request is None:  # loads the ControlNet, which the encode did not need
             request = _replace_request(params, extract_png, manager)
@@ -429,6 +444,7 @@ def _run_generation(
         final_score = detector.score(result.image)
         if final_score >= BLOCK_THRESHOLD:
             raise NsfwBlockedError("final", final_score)
+    job.stop_if_cancelled()
     done["memory"] = memory.report()
     log_report(job.id, done["memory"])
     job.emit_text(done)

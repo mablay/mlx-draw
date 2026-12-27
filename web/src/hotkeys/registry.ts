@@ -39,6 +39,8 @@ import type { Action } from '@/types/action'
 import { currentGenerationParams, dispatchAction, isAvailable } from '@/application/actions'
 import { redrawVariantForMode } from '@/application/generationModes'
 import { useAppMenu } from '@/composables/useAppMenu'
+import { useDescribe } from '@/composables/useDescribe'
+import { useJobsStore } from '@/composables/useJobsStore'
 import { useModelsDialog } from '@/composables/useModelsDialog'
 import { featureStatus, requireFeature } from '@/composables/useFeatures'
 import { useHotkeysDialog } from '@/composables/useHotkeysDialog'
@@ -179,6 +181,13 @@ function redrawBinding(...args: Parameters<typeof bindingFor>): HotkeyBinding {
       else binding.run(context)
     },
   }
+}
+
+/** Stop whatever heavy work runs: the generation, the Describe request, or both. */
+export function cancelRunningWork(): void {
+  useDescribe().cancelDescribe()
+  const cancel: Action = { type: 'job-cancel-active' }
+  if (isAvailable(cancel)) void dispatchAction(cancel)
 }
 
 export const hotkeyBindings: readonly HotkeyBinding[] = [
@@ -746,6 +755,20 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
       variant: redrawVariantForMode(useUiPrefs().lastGenerationMode.value),
     }),
   ),
+  // Session scopes and the menu rank above `global`, so Esc first leaves
+  // them and the next press cancels. A held key must not do both.
+  ignoringRepeat({
+    id: 'cancel-work',
+    scope: 'global',
+    group: 'Generation',
+    defaultCombo: { key: 'escape', modifiers: [] },
+    description: 'Cancel the running generation or Describe',
+    // The Models dialog handles its own Esc.
+    available: () =>
+      !useModelsDialog().open.value &&
+      (useDescribe().describing.value || useJobsStore().generationBusy.value),
+    run: cancelRunningWork,
+  }),
   // ⌘G / ⌘⇧G hijack Chromium's ⌘G find-again / ⌘⇧G find-previous (the
   // same precedent as ⌘S hijacking save-page). Grouping needs 2+ sprites; ungrouping needs at least
   // one grouped member in the selection.

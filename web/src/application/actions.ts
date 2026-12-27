@@ -1444,16 +1444,16 @@ const registry: Registry = {
   'job-cancel-active': {
     summary: 'Cancel the active generation job and settle with its terminal outcome.',
     describe:
-      'Requests cancellation of the one in-flight generation job and awaits the effect settlement: the result reports `job` with the terminal outcome (typically `terminal: "cancelled"`, or whatever terminal actually arrived first) and the `detached` flag. ' +
-      'Availability requires an active job; dispatching without one is a structured rejection. ' +
+      'Removes the unfinished sprite and its history entry at once, selects the sources again, requests cancellation of the one in-flight generation job and awaits the effect settlement: the result reports `job` with the terminal outcome (typically `terminal: "cancelled"`, or whatever terminal actually arrived first) and `detached: true`. ' +
+      'Availability requires an active job or a redraw still preparing its input; dispatching without one is a structured rejection. A redraw cancelled while preparing never becomes a job, so the result has no `job`. ' +
       'A detached effect (submission undone or its sprite deleted mid-flight) still settles through its terminal callback without writing, toasting, or captioning. No caption outcome: a cancelled or detached job never captions.',
     schema: z.strictObject({ type: z.literal('job-cancel-active') }),
-    available: () => useJobsStore().activeJob.value !== null,
+    available: () => useJobsStore().generationBusy.value,
     async handle() {
       const jobs = useJobsStore()
       const settled = jobs.activeJobSettlement()
       jobs.cancelActiveJob()
-      if (!settled) return actionRejected('no active generation job to settle')
+      if (!settled) return actionApplied()
       const settlement = await settled
       return actionApplied({ job: jobOutcomeOf(settlement) })
     },

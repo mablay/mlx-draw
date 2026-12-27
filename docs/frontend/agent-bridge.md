@@ -67,8 +67,8 @@ Resolution means the work is done:
 - **Object removal** (`object-remove`, `object-isolate`) resolves after the
   segmentation, the fill and the command's commit; a backend failure rejects.
 - A caller-side timeout never counts as success and never cancels work. A
-  still-running job stays visible in the snapshot and can be stopped with
-  the semantic cancel action.
+  still-running job stays visible in the snapshot; the cancel action stops
+  it and removes its unfinished sprite.
 
 ## Action vocabulary for automation
 

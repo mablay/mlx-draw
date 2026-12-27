@@ -71,6 +71,40 @@ export function busyLabelForJob(job: GenerationJob): string {
   return busyLabel(job.mode === 'redraw' ? (job.variant ?? 'refine') : 'generate')
 }
 
+/** The denoise steps a running job has finished. */
+export interface GenerationProgress {
+  step: number
+  total: number
+}
+
+/** What the on-canvas progress indicator shows. */
+export interface ProgressView {
+  label: string
+  /** "3 / 8" while drawing, else ''. */
+  steps: string
+  /** Filled share of the bar, 0 to 1; null while nothing can be measured yet. */
+  fraction: number | null
+}
+
+/**
+ * The indicator's three phases: preparing (models and inputs, not
+ * measurable) until the first step is done, one part of the bar per step,
+ * then finishing. The bar keeps one part back for finishing, so it is never
+ * full while work remains.
+ */
+export function progressView(
+  job: GenerationJob,
+  progress: GenerationProgress | null,
+): ProgressView {
+  if (progress === null || progress.total <= 0) {
+    return { label: 'Preparing…', steps: '', fraction: null }
+  }
+  const { step, total } = progress
+  const fraction = step / (total + 1)
+  if (step >= total) return { label: 'Finishing…', steps: '', fraction }
+  return { label: busyLabelForJob(job), steps: `${step} / ${total}`, fraction }
+}
+
 /** The name a finished or cancelled job's notice uses: "Generation", or the redraw's name. */
 export function jobActivityLabel(variant: RedrawVariant | null): string {
   return variant === null ? 'Generation' : REDRAW_VARIANT_LABEL[variant]

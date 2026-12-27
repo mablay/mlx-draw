@@ -5,7 +5,7 @@
   independently of it.
 
   Per @doc docs/ux-layout.md#layering-model: the Konva Stage is one Vue leaf at
-  z-index 0, every floating chrome / persistent panel is ordinary DOM at
+  z-index 0, the generation progress follows its sprite at z-index 5, every floating chrome / persistent panel is ordinary DOM at
   z-index 10, the burger menu has its own layer at z-index 15 so it
   covers every panel, and transient overlays (toasts, gesture HUD, eyedropper
   magnifier, modal) live at z-index 20+. Panels mounted here correspond
@@ -15,6 +15,9 @@
 <template>
   <div class="app-shell">
     <CanvasStage class="layer-stage" />
+    <div class="layer-progress">
+      <GenerationProgress />
+    </div>
     <div class="layer-chrome">
       <FloatingToolbox />
       <SpritesPanel />
@@ -46,6 +49,7 @@
 
 <script setup lang="ts">
 import CanvasStage from '@/components/stage/CanvasStage.vue'
+import GenerationProgress from '@/components/stage/GenerationProgress.vue'
 import CommandPalette from '@/components/chrome/CommandPalette.vue'
 import FloatingToolbox from '@/components/chrome/FloatingToolbox.vue'
 import SpritesPanel from '@/components/chrome/SpritesPanel.vue'
@@ -92,6 +96,12 @@ void startFirstStart()
 }
 .layer-stage {
   z-index: 0;
+}
+.layer-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
 }
 .layer-chrome {
   position: absolute;

@@ -18,6 +18,14 @@ takes roughly 1.2 s, a description of a one-megapixel image about 2 s. Malformed
 (`invalid_params`); a model that fails to load or generate answers with a
 typed 503 (`vlm_unavailable`).
 
+## Cancelling a description
+
+A client cancels `/describe` by closing the request. The backend notices
+within a tenth of a second and stops the model at the next token; a request
+still waiting for its turn, or for the model to load, ends right after that
+wait. Reading the picture comes before the first token, takes most of a
+description's time, and cannot be interrupted. The model stays loaded. Captions always run to their end.
+
 ## Model
 
 - **Qwen3.5-2B (4-bit)** from `mlx-community`, at a pinned revision,

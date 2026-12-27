@@ -293,7 +293,7 @@ test.describe('agent bridge integration', () => {
         result.caption as unknown as Record<string, unknown> | undefined
       const submitGenerate = (): Promise<AgentDispatchResult> =>
         bridge.dispatch({ type: 'job-generate', spriteId: 'e2e-src', params: { ...GENERATE } })
-      const cancelActive = async (label: string, detached: boolean): Promise<void> => {
+      const cancelActive = async (label: string): Promise<void> => {
         // The runtime defers its cancel send until the stream opens — open
         // it first so the request actually goes out.
         lastWs().serverOpen()
@@ -304,7 +304,7 @@ test.describe('agent bridge integration', () => {
         const result = await cancelling
         expectEq(result.status, 'applied', `${label}: cancel applied`)
         expectEq(jobOf(result)?.terminal, 'cancelled', `${label}: cancelled terminal`)
-        expectEq(jobOf(result)?.detached, detached, `${label}: detached flag`)
+        expectEq(jobOf(result)?.detached, true, `${label}: detached flag`)
       }
 
       try {
@@ -390,7 +390,7 @@ test.describe('agent bridge integration', () => {
           const busy = await submitGenerate()
           expectEq(busy.status, 'rejected', 'busy submission rejected')
           expectEq(jobPosts, postsBefore + 1, 'the refusal submitted no job')
-          await cancelActive('busy refusal', false)
+          await cancelActive('busy refusal')
           const firstResult = await first
           expectEq(jobOf(firstResult)?.terminal, 'cancelled', 'the first job cancelled')
         })
@@ -401,7 +401,7 @@ test.describe('agent bridge integration', () => {
           const first = submitGenerate()
           await settle()
           if (!pendingId()) throw new Error('no pending sprite')
-          await cancelActive('cancel', false)
+          await cancelActive('cancel')
           const firstResult = await first
           expectEq(jobOf(firstResult)?.terminal, 'cancelled', 'the cancelled job settled')
         })

@@ -14,7 +14,7 @@
 // bindings and direct dispatch produce the same command/state for the same
 // payload, the non-command rename actions leave no history entry, the
 // slot-move action commits exactly one reorderSprites command, and the
-// semantic job-cancel action is only available while a job is active.
+// semantic job-cancel action is only available while a submission runs.
 // The raster actions (`sprite-fill`, `sprite-paint-stroke`) are covered
 // too: application and undo/redo round-trips, no-op truth (solid fill,
 // byte-neutral stroke — no revision, no history, redo branch preserved),

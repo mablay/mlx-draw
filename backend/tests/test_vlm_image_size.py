@@ -27,7 +27,7 @@ def test_extreme_shape_keeps_at_least_one_pixel():
 def test_captions_shrink_the_image_and_describe_does_not(monkeypatch: pytest.MonkeyPatch):
     seen: list[tuple[int, int]] = []
 
-    def generate(_prompt: str, image: Image.Image, _max_tokens: int) -> str:
+    def generate(_prompt: str, image: Image.Image, _max_tokens: int, *_: object) -> str:
         seen.append(image.size)
         return "answer"
 

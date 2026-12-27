@@ -259,7 +259,7 @@ export type Action =
       /** Expand only: the frame past each side of the sprite's rect, in its own pixels (negative crops); omitted = the session frame. */
       expand?: SpriteMargins | undefined
     }
-  /** Semantic cancellation of the active submission — undo/delete/tests and future agent use; no panel button or hotkey. */
+  /** Cancel the active submission: its unfinished sprite and history entry are removed. */
   | { type: 'job-cancel-active' }
 
   // -- history operations ------------------------------------------------------
@@ -285,7 +285,7 @@ export interface JobOutcome {
   terminal: 'completed' | 'failed' | 'cancelled' | 'blocked'
   /** The user-facing message of a `blocked` job (SFW mode stopped it). */
   message?: string
-  /** True when the job was detached mid-flight (submission undone, sprite deleted). */
+  /** True when the job was detached mid-flight (cancelled, submission undone, sprite deleted). */
   detached: boolean
 }
 
