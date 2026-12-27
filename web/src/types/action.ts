@@ -148,6 +148,8 @@ export type Action =
       pose: TurnPosePayload
       mode?: 'stretch' | 'holes' | undefined
     }
+  /** Cut whole sprite pixels away per side; the rest looks unchanged. */
+  | ({ type: 'sprite-crop'; spriteId: SpriteId } & SpriteMargins)
   /**
    * Liquify one sprite in place, or the flattened picture inside a world
    * rect into one new sprite on top. Stroke coordinates are the sprite's

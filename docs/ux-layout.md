@@ -39,6 +39,7 @@ a floating overlay that can appear, disappear, or pin independently.
 | Pending Ghost, Progress Indicator | on-canvas outline; screen-space bar beside the sprite | shown only while that sprite is `pending` (generating) |
 | Magic Mask Overlay          | ephemeral, on-canvas, session-driven       | shown while a Magic Mask session is live (frame dimming, live mask tint, point markers, cursor polarity ring, in-flight ring) |
 | 3D Turn Panel               | ephemeral, session-driven                  | shown while a [3D Turn](turn-3d.md) session is live; its pivot marker shares the z3 layer |
+| Crop Panel, Crop Frame      | contextual (crop tool)                     | shown while the [Crop](frontend/crop.md) tool is active; the frame lies in the z1 layer |
 | Modifier-Gesture HUD        | ephemeral, on-canvas                       | shown only during an active gesture                                       |
 | Brush Cursor Ring, Live Preview | ephemeral, on-canvas                   | shown while the brush tool is active and the pointer is over a paintable sprite |
 | Eyedropper Magnifier        | ephemeral, on-canvas, hold (`w`)           | shown while `w` is held with the brush tool active and the pointer is over the canvas |
@@ -57,9 +58,8 @@ a floating overlay that can appear, disappear, or pin independently.
 
 ### Choose a tool (select, brush, empty sprite, entity mask)
 
-**Floating Toolbox.** Always present, always expanded — collapsing the tools
-isn't worth the re-expansion cost on every use. It stays small by scope: a
-short strip of icons, nothing more.
+**Floating Toolbox.** Always present and expanded — collapsing it isn't worth
+the re-expansion cost on every use. It stays small: a short strip of icons.
 
 ### Configure the active brush (size, hardness, opacity, mode)
 

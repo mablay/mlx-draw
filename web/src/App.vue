@@ -26,6 +26,7 @@
       <MagicMaskPanel />
       <Turn3dPanel />
       <LiquifyPanel />
+      <CropPanel />
       <TextPanel />
     </div>
     <div class="layer-menu">
@@ -57,6 +58,7 @@ import BrushSettingsPanel from '@/components/chrome/BrushSettingsPanel.vue'
 import GenerationPanel from '@/components/chrome/GenerationPanel.vue'
 import MagicMaskPanel from '@/components/chrome/MagicMaskPanel.vue'
 import Turn3dPanel from '@/components/chrome/Turn3dPanel.vue'
+import CropPanel from '@/components/chrome/CropPanel.vue'
 import LiquifyPanel from '@/components/chrome/LiquifyPanel.vue'
 import TextPanel from '@/components/chrome/TextPanel.vue'
 import ModelsDialog from '@/components/chrome/ModelsDialog.vue'

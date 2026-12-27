@@ -23,6 +23,10 @@ export type HotkeyId =
   | 'brush-erase'
   | 'brush-mask'
   | 'empty-sprite-tool'
+  | 'crop-tool'
+  | 'crop-reset'
+  | 'crop-apply'
+  | 'crop-cancel'
   | 'entity-mask-tool'
   | 'turn-3d-tool'
   | 'turn-3d-reset'
@@ -102,6 +106,7 @@ export type HotkeyScope =
   | 'magic-mask'
   | 'turn-3d'
   | 'liquify'
+  | 'crop'
   | 'replace-area'
   | 'brush'
   | 'global'
@@ -112,6 +117,7 @@ export const HOTKEY_SCOPE_PRECEDENCE: readonly HotkeyScope[] = [
   'magic-mask',
   'turn-3d',
   'liquify',
+  'crop',
   'replace-area',
   'brush',
   'global',
@@ -124,6 +130,7 @@ export const HOTKEY_SCOPE_LABELS: Record<HotkeyScope, string> = {
   'magic-mask': 'a Magic Mask session',
   'turn-3d': 'a 3D Turn session',
   liquify: 'a Liquify session',
+  crop: 'the Crop tool',
   'replace-area': 'selecting a Replace area',
   brush: 'the brush tool',
   global: 'everywhere',
@@ -140,6 +147,7 @@ export type HotkeyGroup =
   | 'History & project'
   | 'Magic Mask'
   | 'Liquify'
+  | 'Crop'
   | '3D Turn'
   | 'Menu'
 
@@ -153,6 +161,7 @@ export const HOTKEY_GROUP_ORDER: readonly HotkeyGroup[] = [
   'History & project',
   'Magic Mask',
   'Liquify',
+  'Crop',
   '3D Turn',
   'Menu',
 ]

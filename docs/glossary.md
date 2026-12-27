@@ -33,8 +33,8 @@ behavior; vocabulary for unimplemented features is not defined here.
   never via raw pixel writes at call sites.
 - **transform** — position, scale, rotation in world space; non-destructive.
 - **native resolution** — a sprite's own raster size (~1MP, less for
-  small imports and cut-outs); never resized — generation results and imports
-  are new sprites; a [quarter turn](frontend/canvas-operations.md#geometry-and-spaces) swaps its sides.
+  small imports and cut-outs). Only a [quarter turn](frontend/canvas-operations.md#geometry-and-spaces),
+  which swaps its sides, and a [crop](frontend/crop.md) change it.
 - **effective detail** — native pixels per world unit (inverse of the scale).
   A 1MP sprite across the canvas is a *region* sprite; on a face, *detail*.
 - **provenance** — how a sprite originated: generation (mode, prompt, model,

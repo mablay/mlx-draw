@@ -30,6 +30,7 @@ export type SessionKind =
   | 'turn-3d-move'
   | 'liquify-frame'
   | 'liquify-stroke'
+  | 'crop-pick'
   | 'paint-stroke'
   | 'replace-area'
   | 'adjust-brush-size'

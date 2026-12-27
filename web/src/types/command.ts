@@ -263,18 +263,23 @@ interface ApplyFilterCommand extends Command {
 }
 
 /**
- * Crop is destructive: `before` and `after` have different native resolutions
- * (@doc docs/requirements.md#domain-model), so the command also captures the transform — the cropped content
- * typically sits at a different canvas position than the source, and undo
- * has to restore both raster AND position to round-trip exactly.
+ * One applied crop: the kept rect of the sprite's content and mask replaces
+ * both rasters. The new rasters differ in size, and possibly in density, so
+ * the transform and the blur (held in raster pixels) change with them to
+ * keep the picture where and as it was. Undo restores all four exactly;
+ * selection is preserved.
  */
-interface CropSpriteCommand extends Command {
+export interface CropSpriteCommand extends Command {
   kind: 'cropSprite'
   spriteId: SpriteId
-  rasterBefore: RasterSurface
-  rasterAfter: RasterSurface
+  contentBefore: RasterSurface
+  maskBefore: RasterSurface
+  contentAfter: RasterSurface
+  maskAfter: RasterSurface
   transformBefore: Transform
   transformAfter: Transform
+  blurBefore: number
+  blurAfter: number
 }
 
 /**

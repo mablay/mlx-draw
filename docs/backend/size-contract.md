@@ -23,15 +23,21 @@ offset.
 ## Sprite size
 
 The app is built on sprites of about one megapixel, so no path in it creates
-a larger one:
+a larger one. A sprite may hold less: every generation renders its input at
+about 1 MP, whatever the resolution of the sprites it reads.
 
-- Renders, merged sprites and empty sprites are sized at about 1 MP for
-  their aspect ratio. An extremely thin shape becomes shorter rather than
-  larger.
+- Renders and merged sprites are sized at about 1 MP for their aspect ratio.
+  An extremely thin shape becomes shorter rather than larger.
+- Empty sprites, drawn text boxes and dragged frames get 1 MP at their exact
+  aspect ratio, in whole pixels and off the 64-pixel grid, so text and strokes
+  keep their proportions. The longer side stops at 8192 pixels, which shapes
+  thinner than 64:1 reach.
 - An imported image, dropped or pasted, is scaled down to 1 MP, keeping its
   aspect ratio. A smaller image keeps its pixels.
 - A 3D Turn renders its result at 1 MP when the turned shape would be
   larger.
+- A cropped sprite of 0.8 MP or more keeps its pixels. A smaller one is stored
+  at about 1 MP for its shape on the canvas ([Crop](../frontend/crop.md#the-result)).
 - Pasted text gets a smaller raster font instead of a larger box.
 - Up to 1.1 MP counts as about one megapixel and is left alone: the app's
   own pictures can land there, and a resize by a few percent only blurs.

@@ -14,6 +14,7 @@ import {
   CircleDashed,
   CircleQuestionMark,
   Contrast,
+  Crop,
   Download,
   Droplet,
   Droplets,
@@ -58,6 +59,7 @@ export const ICONS = {
   // Tools
   'tool.empty-sprite': SquarePlus,
   'tool.select': MousePointer2,
+  'tool.crop': Crop,
   'tool.magic-mask': WandSparkles,
   'tool.turn-3d': Rotate3d,
   'tool.generate': ImageSparkles,

@@ -463,7 +463,7 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       // Source world size 160×80 (64·2.5 × 64·1.25) → ~1MP for 2:1.
       expectEq(
         [created.content.width, created.content.height],
-        [1024, 512],
+        [1448, 724],
         'native size is ~1MP for the source world aspect',
       )
       const corners = (sprite: CanvasSprite): number[] => {

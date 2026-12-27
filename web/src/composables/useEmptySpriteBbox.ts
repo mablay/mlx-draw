@@ -40,25 +40,3 @@ export function bboxSize(rect: EmptySpriteBbox): { width: number; height: number
     height: Math.abs(rect.current.y - rect.start.y),
   }
 }
-
-/**
- * 1MP-targeted native resolution preserving the bbox aspect ratio.
- * The longer axis is rounded to 1024; the shorter axis is scaled to keep
- * aspect and rounded. Result is in native pixels — transform.scaleX/Y
- * carries the on-canvas size separately.
- */
-export function nativeSizeForBbox(
-  width: number,
-  height: number,
-): { width: number; height: number } {
-  const safeW = Math.max(1, width)
-  const safeH = Math.max(1, height)
-  if (safeW >= safeH) {
-    const nw = 1024
-    const nh = Math.max(1, Math.round((safeH / safeW) * 1024))
-    return { width: nw, height: nh }
-  }
-  const nh = 1024
-  const nw = Math.max(1, Math.round((safeW / safeH) * 1024))
-  return { width: nw, height: nh }
-}

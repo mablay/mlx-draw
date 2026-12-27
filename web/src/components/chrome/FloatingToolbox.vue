@@ -70,6 +70,7 @@ const DIVIDER_BEFORE: ReadonlySet<string> = new Set(['entity-mask', 'brush-paint
 const tools: ToolDef[] = [
   toolButton('empty-sprite', 'empty-sprite-tool', 'Empty Sprite', 'tool.empty-sprite'),
   toolButton('select', 'select-tool', 'Select', 'tool.select'),
+  toolButton('crop', 'crop-tool', 'Crop', 'tool.crop'),
   toolButton('entity-mask', 'entity-mask-tool', 'Magic Mask', 'tool.magic-mask'),
   toolButton('turn-3d', 'turn-3d-tool', '3D Turn', 'tool.turn-3d'),
   toolButton('generate', 'generate-tool', 'Generate', 'tool.generate'),

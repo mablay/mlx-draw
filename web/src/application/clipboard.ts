@@ -40,6 +40,7 @@ import { useLiquify } from '@/composables/useLiquify'
 import { useMagicMask } from '@/composables/useMagicMask'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToastStore } from '@/composables/useToastStore'
+import { useCrop } from '@/composables/useCrop'
 import { useTurn3d } from '@/composables/useTurn3d'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { useViewport } from '@/composables/useViewport'
@@ -196,9 +197,14 @@ export function cutSprites(ids: readonly SpriteId[]): {
 // Paste
 // ---------------------------------------------------------------------------
 
-/** True while a session that owns the canvas (Magic Mask, 3D Turn, Liquify) runs. */
+/** True while a session that owns the canvas (Magic Mask, 3D Turn, Liquify, Crop) runs. */
 function sessionBlocksPaste(): boolean {
-  return useMagicMask().active.value || useTurn3d().active.value || useLiquify().active.value
+  return (
+    useMagicMask().active.value ||
+    useTurn3d().active.value ||
+    useLiquify().active.value ||
+    useCrop().active.value
+  )
 }
 
 /** The world point at the center of the visible canvas. */

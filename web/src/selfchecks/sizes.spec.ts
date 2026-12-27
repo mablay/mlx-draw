@@ -15,6 +15,7 @@ import {
   MIN_AREA_MP,
   computeDims,
   fitSpriteDims,
+  newSpriteDims,
   isValidDims,
   validateDims,
   InvalidDimensionsError,
@@ -205,6 +206,49 @@ function fixtures(): CheckResult[] {
         `${w}×${h}`,
       )
     }
+  }
+
+  // newSpriteDims: 1 MP at the exact aspect, whatever the shape.
+  for (const [w, h, expected] of [
+    [300, 300, '1024×1024'],
+    [200, 100, '1448×724'],
+    [100, 200, '724×1448'],
+    [4000, 1000, '2048×512'],
+  ] as const) {
+    const dims = newSpriteDims(w, h)
+    const actual = `${dims.width}×${dims.height}`
+    check(`a new ${w}×${h} sprite gets ${expected}`, actual === expected, actual, expected)
+  }
+  {
+    let worstArea = 0
+    let worstAspect = 0
+    let thinOk = true
+    for (let step = 0; step <= 400; step++) {
+      const ratio = 10 ** (step / 100)
+      for (const [w, h] of [
+        [ratio * 10, 10],
+        [10, ratio * 10],
+      ] as const) {
+        const dims = newSpriteDims(w, h)
+        if (ratio <= 64) {
+          worstArea = Math.max(worstArea, Math.abs((dims.width * dims.height) / MP - 1))
+          worstAspect = Math.max(worstAspect, Math.abs(dims.width / dims.height / (w / h) - 1))
+        } else if (
+          Math.max(dims.width, dims.height) !== 8192 ||
+          Math.min(dims.width, dims.height) < 1
+        ) {
+          thinOk = false
+        }
+      }
+    }
+    check(
+      'new sprites up to 64:1 are within 1 % of 1 MP',
+      worstArea < 0.01,
+      `${worstArea}`,
+      '< 0.01',
+    )
+    check('new sprites keep their aspect', worstAspect < 0.01, `${worstAspect}`, '< 0.01')
+    check('thinner new sprites stop at 8192 px', thinOk, String(thinOk), 'true')
   }
 
   check('every computeDims output satisfies the contract', allValid, String(allValid), 'true')

@@ -17,16 +17,15 @@
 import { nextTick } from 'vue'
 import type { CheckResult } from './sizes.spec'
 import { expandUnavailableReason } from '@/application/replaceAvailability'
+import { expandReadoutLines, expandTintPlacement } from '@/canvas/expandHandles'
 import {
   dragExtension,
-  expandFrameCorners,
-  expandHandleCursor,
-  expandHandlePoints,
-  expandReadoutLines,
-  expandTintPlacement,
+  frameCorners,
+  frameHandleCursor,
+  frameHandlePoints,
   worldToSpriteLocal,
-  type ExpandHandle,
-} from '@/canvas/expandHandles'
+  type FrameHandle,
+} from '@/canvas/frameHandles'
 import { reducedExpandMask } from '@/canvas/expandMask'
 import { planExpand, type ExpandPlan } from '@/canvas/expandPlan'
 import { spriteWorldTransform } from '@/canvas/geometry'
@@ -115,8 +114,8 @@ async function geometryChecks(check: Check): Promise<void> {
       const sprite = placed(200, 100, transform)
       const ext = margins({ left: 10, top: 20, right: 30, bottom: 40 })
       const world = spriteWorldTransform(sprite)
-      const points = new Map(expandHandlePoints(sprite, ext).map((h) => [h.handle, h.point]))
-      const expected: Record<ExpandHandle, Vector2> = {
+      const points = new Map(frameHandlePoints(sprite, ext).map((h) => [h.handle, h.point]))
+      const expected: Record<FrameHandle, Vector2> = {
         left: { x: -10, y: 60 },
         right: { x: 230, y: 60 },
         top: { x: 110, y: -20 },
@@ -127,9 +126,9 @@ async function geometryChecks(check: Check): Promise<void> {
         'bottom-right': { x: 230, y: 140 },
       }
       for (const [handle, local] of Object.entries(expected)) {
-        expectPointNear(points.get(handle as ExpandHandle)!, world.point(local), 1e-6, handle)
+        expectPointNear(points.get(handle as FrameHandle)!, world.point(local), 1e-6, handle)
       }
-      const corners = expandFrameCorners(sprite, ext)
+      const corners = frameCorners(sprite, ext)
       expectPointNear(corners[0]!, world.point({ x: -10, y: -20 }), 1e-6, 'outline top-left')
       expectPointNear(corners[2]!, world.point({ x: 230, y: 140 }), 1e-6, 'outline bottom-right')
     }
@@ -234,16 +233,16 @@ async function geometryChecks(check: Check): Promise<void> {
 
   await check('the resize cursor turns with the sprite', () => {
     const upright: Transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }
-    expectEq(expandHandleCursor('right', upright), 'ew-resize', 'right, upright')
-    expectEq(expandHandleCursor('bottom-right', upright), 'nwse-resize', 'corner, upright')
-    expectEq(expandHandleCursor('top-right', upright), 'nesw-resize', 'top-right, upright')
+    expectEq(frameHandleCursor('right', upright), 'ew-resize', 'right, upright')
+    expectEq(frameHandleCursor('bottom-right', upright), 'nwse-resize', 'corner, upright')
+    expectEq(frameHandleCursor('top-right', upright), 'nesw-resize', 'top-right, upright')
     expectEq(
-      expandHandleCursor('right', { ...upright, rotation: 90 }),
+      frameHandleCursor('right', { ...upright, rotation: 90 }),
       'ns-resize',
       'right, a quarter turn',
     )
     expectEq(
-      expandHandleCursor('right', { ...upright, rotation: 40 }),
+      frameHandleCursor('right', { ...upright, rotation: 40 }),
       'nwse-resize',
       'right, turned 40°',
     )
@@ -260,7 +259,7 @@ async function geometryChecks(check: Check): Promise<void> {
     expectTrue(tint.crop.x + tint.crop.width <= maskW + 1e-9, 'crop ends inside the mask (x)')
     expectTrue(tint.crop.y + tint.crop.height <= maskH + 1e-9, 'crop ends inside the mask (y)')
     const placedTint = spriteWorldTransform({ transform: tint.transform } as CanvasSprite)
-    const corners = expandFrameCorners(sprite, p.extension)
+    const corners = frameCorners(sprite, p.extension)
     expectPointNear(placedTint.point({ x: 0, y: 0 }), corners[0]!, 1e-6, 'tint top-left')
     expectPointNear(
       placedTint.point({ x: tint.crop.width, y: tint.crop.height }),
@@ -338,7 +337,7 @@ async function previewChecks(check: Check): Promise<void> {
       const second = preview.tint.value
       if (!second) throw new Error('no tint after the frame grew')
       expectTrue(second.surface !== first.surface, 'the tint is rebuilt as the frame changes')
-      const corners = expandFrameCorners(
+      const corners = frameCorners(
         solidSprite(id, 320, 240, ROTATED),
         margins({ left: -100, right: 160 }),
       )

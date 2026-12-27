@@ -66,6 +66,14 @@ export function onSpriteRastersTurned(listener: RastersTurnedListener): void {
   rastersTurnedListeners.push(listener)
 }
 
+type RastersReplacedListener = (id: SpriteId) => void
+const rastersReplacedListeners: RastersReplacedListener[] = []
+
+/** Calls `listener` after a sprite's pixel grid was replaced: session state held in its pixels is void. */
+export function onSpriteRastersReplaced(listener: RastersReplacedListener): void {
+  rastersReplacedListeners.push(listener)
+}
+
 export function useDocumentStore() {
   function addSprite(sprite: CanvasSprite): void {
     state.document.sprites.push(sprite)
@@ -472,6 +480,21 @@ export function useDocumentStore() {
   }
 
   /**
+   * Replace a sprite's content and mask with rasters of another size and
+   * build a new composite for them; all three replace the old surfaces by
+   * identity. The caller applies the transform that goes with the new size.
+   */
+  function replaceSpriteRasters(id: SpriteId, content: RasterSurface, mask: RasterSurface): void {
+    const sprite = state.document.sprites.find((o) => o.id === id)
+    if (!sprite) return
+    sprite.content = content
+    sprite.mask = mask
+    sprite.composite = compositeThroughMask(content, mask)
+    clearSpriteImageCache(useStageBridge().activeStage(), id)
+    for (const listener of rastersReplacedListeners) listener(id)
+  }
+
+  /**
    * The single recomposite path. Rebuilds `sprite.composite` from
    * `sprite.content` filtered through `sprite.mask`'s alpha via the shared
    * compositing primitive (canvas/raster `compositeThroughMask`). Mutates
@@ -584,6 +607,7 @@ export function useDocumentStore() {
     setStatusIdle,
     applyTransforms,
     turnSpriteRasters,
+    replaceSpriteRasters,
     setSpriteContent,
     setSpriteText,
     setSpriteMask,

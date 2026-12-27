@@ -19,7 +19,8 @@ editing one never changes the other.
 - **Results** of Patch and Replace start with nothing selected.
 
 The area is session state. It is not saved in the project and is gone after a
-reload or when another document is opened. Submitting keeps it on the source,
+reload, when another document is opened, or when the sprite is
+[cropped](./crop.md#the-result). Submitting keeps it on the source,
 so undo or selecting the source again brings it back.
 
 ## Selecting an area

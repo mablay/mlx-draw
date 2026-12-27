@@ -75,6 +75,9 @@ import { createPaintStrokeCommand } from '@/composables/usePaintStrokeCommand'
 import { useBrushEngine } from '@/composables/useBrushEngine'
 import { createDeleteSpritesCommand } from '@/composables/useDeleteSpritesCommand'
 import { createDuplicateSpritesCommand } from '@/composables/useDuplicateSpritesCommand'
+import { createCropSpriteCommand } from '@/composables/useCropSpriteCommand'
+import { useCrop } from '@/composables/useCrop'
+import { isCutPossible } from '@/canvas/crop'
 import { createFlattenSpriteCommand } from '@/composables/useFlattenSpriteCommand'
 import { createMergeSpritesCommand, mergeableSpriteIds } from '@/composables/useMergeSpritesCommand'
 import { createInvertSpriteMaskCommand } from '@/composables/useInvertSpriteMaskCommand'
@@ -94,7 +97,7 @@ import { createTransformSpritesCommand } from '@/composables/useTransformCommand
 import { createEmptySpriteCommand } from '@/composables/useCreateEmptySpriteCommand'
 import { createSetSpriteTextCommand, createTextSpriteCommand } from '@/composables/useTextCommands'
 import { commitTextDraft } from '@/composables/useTextDraft'
-import { nativeSizeForBbox } from '@/composables/useEmptySpriteBbox'
+import { newSpriteDims } from '@/backend/sizes'
 import { moveSpriteToSlot, nudgeSelectedZOrder } from '@/composables/useReorderSpritesCommand'
 import { applySpriteRename, applyGroupRename } from './rename'
 import { newProject, openFolderProject } from './adoption'
@@ -306,13 +309,13 @@ function objectRemovalSchema<T extends 'object-remove' | 'object-isolate'>(type:
 
 /**
  * The gates `object-remove` and `object-isolate` share: the LaMa weights
- * are ready, no Magic Mask, 3D Turn or Liquify session is live, no other
+ * are ready, no Magic Mask, 3D Turn, Liquify or Crop session is live, no other
  * removal runs, no generation is busy (as for a dragged frame), and a
  * sprite scope names a visible idle sprite.
  */
 function objectRemovalIsAvailable(action: { spriteId?: SpriteId | undefined }): boolean {
   if (!objectRemovalActionIsAvailable()) return false
-  if (useTurn3d().active.value || useLiquify().active.value) return false
+  if (useTurn3d().active.value || useLiquify().active.value || useCrop().active.value) return false
   if (workIsBusy()) return false
   if (action.spriteId === undefined) return true
   const sprite = spriteById(action.spriteId)
@@ -325,7 +328,7 @@ const OBJECT_REMOVAL_SCOPE =
   `\`grow\` and \`fade\` (0–${REDRAW_BAND_MAX_PERCENT} % of the object's longer side) shape the removal band, as the grow step's sliders do, and default to their persisted values. ` +
   "The fill is LaMa's continuation of the picture around the object, computed by the backend on a crop around it; the patch sprite holds it, masked by the band's fade. "
 const OBJECT_REMOVAL_GATES =
-  'Availability requires the LaMa support asset to be ready, no Magic Mask, 3D Turn or Liquify session to be live, no other removal to be running and no generation to be busy; a `spriteId` must name a visible idle sprite. ' +
+  'Availability requires the LaMa support asset to be ready, no Magic Mask, 3D Turn, Liquify or Crop session to be live, no other removal to be running and no generation to be busy; a `spriteId` must name a visible idle sprite. ' +
   'Rejected when no include point lies on painted pixels, when nothing painted lies inside the mask, or when segmentation or the fill fails. Resolves after the command is committed; one undo removes the new sprites. '
 
 const zStrokeTarget = z.union([
@@ -770,6 +773,44 @@ const registry: Registry = {
     handle: (action) => runTurnAction(action),
   },
 
+  'sprite-crop': {
+    summary: 'Cut whole pixels off the sides of one sprite; the rest looks unchanged.',
+    describe:
+      "Cuts `left`, `top`, `right` and `bottom` whole pixels (in the sprite's own raster, each 0 or more) off the sprite, content and mask alike, as one undoable command. " +
+      'What is kept stays exactly where and as it was on the canvas; id, name, z-order, group, opacity, effects and provenance stay. ' +
+      'A result of at least 0.8 MP keeps its exact pixels; a smaller one is stored in a finer raster of about one megapixel shaped to its area on the canvas, so its native size can grow. ' +
+      'Availability requires the sprite to exist, be visible and idle, not be a text box (rasterize it first), and at least 64 sprite pixels (or all of a smaller side) to stay on each axis. ' +
+      'Cutting nothing is a no-op. Reports the modified sprite id.',
+    schema: z.strictObject({
+      type: z.literal('sprite-crop'),
+      spriteId: zSpriteId,
+      left: z.number().int().min(0),
+      top: z.number().int().min(0),
+      right: z.number().int().min(0),
+      bottom: z.number().int().min(0),
+    }),
+    available: ({ spriteId, left, top, right, bottom }) => {
+      const sprite = spriteById(spriteId)
+      return (
+        sprite !== undefined &&
+        isShown(sprite) &&
+        sprite.status.kind === 'idle' &&
+        !isTextSprite(sprite) &&
+        !pointerStrokeInFlightOn(spriteId) &&
+        isCutPossible(sprite, { left, top, right, bottom })
+      )
+    },
+    handle({ spriteId, left, top, right, bottom }) {
+      const command = createCropSpriteCommand(spriteId, { left, top, right, bottom })
+      if (!command) return ACTION_NO_OP
+      const crop = useCrop()
+      const session = crop.sprite.value?.id === spriteId
+      const committed = commitPreparedCommand(command)
+      if (session) crop.cancel()
+      return actionApplied({ affectedSpriteIds: committed?.modifiedSpriteIds })
+    },
+  },
+
   liquify: {
     summary: 'Liquify one sprite in place, or the picture inside a rect into a new sprite on top.',
     describe:
@@ -902,7 +943,7 @@ const registry: Registry = {
     summary: 'Create a new blank sprite covering a world-space rectangle.',
     describe:
       'Creates one new blank sprite covering the world rectangle at `x`,`y` (top-left) with world `width`×`height`, both positive. ' +
-      'The native raster size is derived from the rectangle: about one megapixel, longer axis 1024, aspect preserved, exactly as for the empty-sprite tool. ' +
+      'The native raster size is derived from the rectangle: about one megapixel, aspect preserved, exactly as for the empty-sprite tool. ' +
       'Provenance is null and the sprite is idle immediately. Reports the created sprite id; selection switches to it.',
     schema: z.strictObject({
       type: z.literal('sprite-create-empty'),
@@ -913,7 +954,7 @@ const registry: Registry = {
     }),
     available: () => true,
     handle(action) {
-      const native = nativeSizeForBbox(action.width, action.height)
+      const native = newSpriteDims(action.width, action.height)
       const sprite = createEmptySprite(native.width, native.height, {
         x: action.x,
         y: action.y,
@@ -941,7 +982,7 @@ const registry: Registry = {
     handle(action) {
       const source = spriteById(action.spriteId)
       if (!source) return ACTION_NO_OP
-      const native = nativeSizeForBbox(
+      const native = newSpriteDims(
         source.content.width * Math.abs(source.transform.scaleX),
         source.content.height * Math.abs(source.transform.scaleY),
       )
@@ -969,7 +1010,7 @@ const registry: Registry = {
     }),
     available: () => true,
     async handle(action) {
-      const native = nativeSizeForBbox(action.width, action.height)
+      const native = newSpriteDims(action.width, action.height)
       const text = applyTextPatch(defaultSpriteText(native.width, native.height), action.text ?? {})
       await ensureFontLoaded(text)
       const sprite = createTextSprite(
@@ -1554,7 +1595,7 @@ const registry: Registry = {
     summary: 'Undo the top command.',
     describe:
       "Pops the most recent command and restores the document to its pre-exec state (selection follows the command's declared undo policy). " +
-      'Blocked while a Magic Mask, 3D Turn or Liquify session is live (the session state is not on the command stack). ' +
+      'Blocked while a Magic Mask, 3D Turn, Liquify or Crop session is live (the session state is not on the command stack). ' +
       "Reports the undone transition's affected sprite ids; an empty stack is a structured rejection at availability, and a `null` undo is a no-op. " +
       'An active submission undo consumes the command (non-redoable) and detaches its live effect; the result stays pending until that detached effect settles, reporting its `job` terminal outcome.',
     schema: z.strictObject({ type: z.literal('history-undo') }),
@@ -1565,7 +1606,8 @@ const registry: Registry = {
       useCommandStack().canUndo.value &&
       !useMagicMask().active.value &&
       !useTurn3d().active.value &&
-      !useLiquify().active.value,
+      !useLiquify().active.value &&
+      !useCrop().active.value,
     handle() {
       const committed = useCommandStack().undo()
       if (!committed) return ACTION_NO_OP
@@ -1578,14 +1620,15 @@ const registry: Registry = {
     summary: 'Redo the most recently undone command.',
     describe:
       'Re-runs the top redoable command (deterministically — a settled generation redo replays the document with zero transport calls). ' +
-      'Blocked while a Magic Mask, 3D Turn or Liquify session is live. ' +
+      'Blocked while a Magic Mask, 3D Turn, Liquify or Crop session is live. ' +
       "Reports the redone transition's affected sprite ids; an empty redo branch is a structured rejection at availability, and a `null` redo is a no-op.",
     schema: z.strictObject({ type: z.literal('history-redo') }),
     available: () =>
       useCommandStack().canRedo.value &&
       !useMagicMask().active.value &&
       !useTurn3d().active.value &&
-      !useLiquify().active.value,
+      !useLiquify().active.value &&
+      !useCrop().active.value,
     handle() {
       const committed = useCommandStack().redo()
       if (!committed) return ACTION_NO_OP

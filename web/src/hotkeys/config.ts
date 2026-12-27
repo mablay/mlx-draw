@@ -195,6 +195,7 @@ const BROADER_SCOPES: Record<HotkeyScope, readonly HotkeyScope[]> = {
   'magic-mask': ['global'],
   'turn-3d': ['global'],
   liquify: ['global'],
+  crop: ['global'],
   'replace-area': ['global'],
   brush: ['global'],
   global: [],

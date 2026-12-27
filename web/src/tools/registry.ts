@@ -6,6 +6,7 @@
 import type { Tool, ToolId } from '@/types/tool'
 import { selectTool } from './select-tool'
 import { brushTool } from './brush-tool'
+import { cropTool } from './crop-tool'
 import { emptySpriteTool } from './empty-sprite-tool'
 import { entityMaskTool } from './entity-mask-tool'
 import { turn3dTool } from './turn-3d-tool'
@@ -17,6 +18,7 @@ export const toolRegistry: Record<ToolId, Tool> = {
   select: selectTool,
   brush: brushTool,
   'empty-sprite': emptySpriteTool,
+  crop: cropTool,
   'entity-mask': entityMaskTool,
   'turn-3d': turn3dTool,
   liquify: liquifyTool,

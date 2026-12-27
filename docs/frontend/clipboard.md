@@ -69,7 +69,7 @@ the file's bytes change, so the pixels are what identifies a copy.
 event. It is not an entry in the shortcut table and cannot be rebound. It
 does nothing while the destructive confirm dialog or the shortcuts dialog
 is open, and a focused text field keeps its own text paste. While a Magic
-Mask, 3D Turn or Liquify session runs, a paste is refused with a notice.
+Mask, 3D Turn, Liquify or Crop session runs, a paste is refused with a notice.
 
 The paste looks at what the clipboard item carries, in this order:
 

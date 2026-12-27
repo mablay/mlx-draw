@@ -2,9 +2,9 @@
   OverlayLayer.vue — z1 inside the Konva Stage per @doc docs/ux-layout.md#layering-model.
 
   Renders the marquee select rect and the empty-sprite tool's bbox preview
-  during a drag, and Expand's frame with its handles (ExpandFrameHandles);
-  while that frame shows, the Transformer is detached from its nodes, so
-  the frame's handles are the only ones on the sprite. While a Replace area
+  during a drag, and the frames of Expand (ExpandFrameHandles) and Crop
+  (CropOverlay) with their handles; while one shows, the Transformer is detached from its nodes, so
+  its handles are the only ones on the sprite. While a Replace area
   is edited, the Transformer keeps its thin border, so the selection stays
   readable, and loses its handles: a press there draws on the area. Stacked below the mask view (z2), magic-mask overlay (z3),
   and brush cursor (z4) layers. The Konva.Transformer is
@@ -46,6 +46,7 @@
       }"
     />
     <ExpandFrameHandles />
+    <CropOverlay />
   </v-layer>
 </template>
 
@@ -61,6 +62,8 @@ import { withTopEdgeRotation } from '@/canvas/orientation'
 import { dispatchAction } from '@/application/actions'
 import { useExpandPreview } from '@/composables/useExpandPreview'
 import { useReplaceArea } from '@/composables/useReplaceArea'
+import { useCrop } from '@/composables/useCrop'
+import CropOverlay from './CropOverlay.vue'
 import ExpandFrameHandles from './ExpandFrameHandles.vue'
 import type { SpriteId, Transform } from '@/types/canvas'
 
@@ -70,6 +73,10 @@ const marquee = useMarquee()
 const emptySpriteBbox = useEmptySpriteBbox()
 const expandPreview = useExpandPreview()
 const replaceArea = useReplaceArea()
+const crop = useCrop()
+
+/** Whether Expand or Crop shows a frame with handles of its own. */
+const frameShown = computed(() => expandPreview.frameShown.value || crop.sprite.value !== null)
 
 // The overlay draws in world coordinates, so the stage zoom multiplies any
 // stroke width on screen. Dividing by the zoom keeps the dashed previews at
@@ -157,7 +164,7 @@ function refreshTransformer(): void {
     transformer.forceUpdate()
     return
   }
-  const ids = expandPreview.frameShown.value ? [] : Array.from(session.selectedSpriteIds.value)
+  const ids = frameShown.value ? [] : Array.from(session.selectedSpriteIds.value)
   const nodes: Konva.Node[] = []
   for (const id of ids) {
     // Konva selectors only support '#id', '.name' and 'Type' — attribute
@@ -243,7 +250,7 @@ const selectedFrames = computed(() =>
 watch(
   () =>
     Array.from(session.selectedSpriteIds.value).join(',') +
-    `|${expandPreview.frameShown.value}|${replaceArea.editing.value !== null}|${selectedFrames.value}`,
+    `|${frameShown.value}|${replaceArea.editing.value !== null}|${selectedFrames.value}`,
   async () => {
     await nextTick()
     refreshTransformer()

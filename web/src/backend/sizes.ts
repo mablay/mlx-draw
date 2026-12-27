@@ -113,6 +113,52 @@ export function fitSpriteDims(width: number, height: number): Dimensions {
 }
 
 /**
+ * The longest side of a new sprite's raster: the most the app's WebGL
+ * renderers draw, and well inside what a WebP frame can hold.
+ */
+const NEW_SPRITE_MAX_SIDE = 8192
+
+/**
+ * The raster size for a new sprite covering `width`×`height` world units:
+ * about one megapixel at that aspect, in whole pixels. Not on the /64 grid
+ * of `computeDims`, whose rounding changes the aspect of thin shapes: text
+ * and brush strokes drawn on the raster would show it. A shape thinner than
+ * 64:1 gets shorter at the side limit instead of longer
+ * (@doc docs/backend/size-contract.md#sprite-size).
+ */
+export function newSpriteDims(width: number, height: number): Dimensions {
+  const w = Math.max(1, width)
+  const h = Math.max(1, height)
+  const scale = Math.min(
+    Math.sqrt((SPRITE_AREA_MP * MP) / (w * h)),
+    NEW_SPRITE_MAX_SIDE / Math.max(w, h),
+  )
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+  }
+}
+
+/** Below this area a cropped sprite gets a finer raster. */
+const CROP_MIN_AREA_MP = 0.8
+
+/**
+ * The raster size for a sprite cropped to `kept` raster pixels that cover
+ * `onCanvas` world units. From 0.8 MP up the kept pixels stay as they are;
+ * a smaller crop gets about one megapixel, shaped to its area on the canvas
+ * like any new sprite. A raster that would be coarser on one axis (a
+ * strongly stretched or very thin sprite) is refused in favour of the kept
+ * pixels, so a crop never loses detail
+ * (@doc docs/backend/size-contract.md#sprite-size).
+ */
+export function croppedSpriteDims(kept: Dimensions, onCanvas: Dimensions): Dimensions {
+  const { width, height } = kept
+  if ((width * height) / MP >= CROP_MIN_AREA_MP) return { width, height }
+  const finer = computeDims(onCanvas.width, onCanvas.height)
+  return finer.width < width || finer.height < height ? { width, height } : finer
+}
+
+/**
  * Source content's aspect ratio yields best quality between `[0.5, 2]`.
  */
 export function withinAspectBound(width: number, height: number): boolean {

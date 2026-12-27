@@ -46,6 +46,7 @@ import { featureStatus, requireFeature } from '@/composables/useFeatures'
 import { useHotkeysDialog } from '@/composables/useHotkeysDialog'
 import { useProjectBrowser } from '@/composables/useProjectBrowser'
 import { useMagicMask } from '@/composables/useMagicMask'
+import { useCrop } from '@/composables/useCrop'
 import { useTurn3d } from '@/composables/useTurn3d'
 import { selectBrushMode, toggleBrushMask } from '@/composables/useBrushMode'
 import { useLiquify } from '@/composables/useLiquify'
@@ -508,6 +509,37 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
   // Tool switching, brush settings, and panel toggles are
   // preference/session state — direct handlers, not document intents.
   {
+    id: 'crop-reset',
+    scope: 'crop',
+    group: 'Crop',
+    defaultCombo: { key: 'backspace', modifiers: [] },
+    description: 'Crop: back to the whole sprite',
+    // Live for the whole tool: ⌫ must not delete the sprite being cropped.
+    available: () => useCrop().active.value,
+    run: () => useCrop().reset(),
+  },
+  {
+    id: 'crop-apply',
+    scope: 'crop',
+    group: 'Crop',
+    defaultCombo: { key: 'enter', modifiers: [] },
+    description: 'Apply the crop',
+    available: () => useCrop().plan.value !== null,
+    run: () => {
+      const action = useCrop().currentAction()
+      if (action) void dispatchAction(action)
+    },
+  },
+  {
+    id: 'crop-cancel',
+    scope: 'crop',
+    group: 'Crop',
+    defaultCombo: { key: 'escape', modifiers: [] },
+    description: 'Leave the Crop tool without cropping',
+    available: () => useCrop().active.value,
+    run: () => useCrop().cancel(),
+  },
+  {
     id: 'select-tool',
     scope: 'global',
     group: 'Tools',
@@ -555,6 +587,16 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     description: 'Switch to the empty-sprite tool',
     available: () => true,
     run: () => useSessionState().setActiveTool('empty-sprite'),
+  },
+  {
+    // Plain `c` composites the clip space into an empty sprite.
+    id: 'crop-tool',
+    scope: 'global',
+    group: 'Tools',
+    defaultCombo: { key: 'c', modifiers: ['shift'] },
+    description: 'Crop the selected sprite (Crop tool)',
+    available: () => !useCrop().active.value,
+    run: () => useSessionState().setActiveTool('crop'),
   },
   {
     id: 'entity-mask-tool',

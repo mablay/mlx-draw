@@ -374,7 +374,7 @@ export function extractFlattenedClipSized(
  * same scene-source composite pass rendered in the SOURCE sprite's
  * local space, but sized exactly `source.content.width ×
  * source.content.height` — the sprite's own native resolution, no
- * `nativeSizeForBbox` resample. The output is in the source's local space
+ * `computeDims` resample. The output is in the source's local space
  * and the source's rect maps exactly onto the surface bounds (scale 1:1),
  * so the sprite's transform needs no adjustment after its content is
  * swapped for this extract.

@@ -42,6 +42,7 @@ export type ToolId =
   | 'select'
   | 'brush'
   | 'empty-sprite'
+  | 'crop'
   | 'entity-mask'
   | 'turn-3d'
   | 'liquify'

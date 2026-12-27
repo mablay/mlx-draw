@@ -25,6 +25,7 @@
     :class="{
       'entity-mask-mode': session.activeTool.value === 'entity-mask',
       'turn-3d-mode': session.activeTool.value === 'turn-3d',
+      'crop-mode': crop.picking.value,
       'liquify-mode': session.activeTool.value === 'liquify',
     }"
     @dragenter="onDragEnter"
@@ -52,11 +53,12 @@ import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useStageBridge } from '@/composables/useStageBridge'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToolDispatch } from '@/composables/useToolDispatch'
+import { useCrop } from '@/composables/useCrop'
 import { useViewport } from '@/composables/useViewport'
 import { importImageFile } from '@/composables/useImageDrop'
 import { dispatchAction } from '@/application/actions'
 import { screenToWorld } from '@/tools/brush-coords'
-import { EXPAND_HANDLE_NAME } from '@/canvas/expandHandles'
+import { FRAME_HANDLE_NAME } from '@/canvas/frameHandles'
 import WorldLayer from './WorldLayer.vue'
 import OverlayLayer from './OverlayLayer.vue'
 import MaskViewLayer from './MaskViewLayer.vue'
@@ -73,6 +75,7 @@ const doc = useDocumentReader()
 const stageBridge = useStageBridge()
 const session = useSessionState()
 const dispatch = useToolDispatch()
+const crop = useCrop()
 // Viewport size is module-singleton session state (useViewport) so the
 // zoom-to-fit / zoom-fit-selection hotkeys outside this component can use it.
 const { viewport, setSize } = useViewport()
@@ -281,10 +284,10 @@ const panState = ref<{
 function onPointerDown(event: KonvaEventObject<PointerEvent>): void {
   const stage = stageRef.value?.getStage()
   if (!stage) return
-  // Presses on the Transformer's anchors and Expand's frame handles belong
+  // Presses on the Transformer's anchors and on Expand's or Crop's frame handles belong
   // to those controls, not to the active tool.
   if (event.target.getParent()?.className === 'Transformer') return
-  if (event.target.name() === EXPAND_HANDLE_NAME) return
+  if (event.target.name() === FRAME_HANDLE_NAME) return
   dispatch.dispatch(null, event.evt, stage)
 }
 
@@ -313,6 +316,10 @@ function onPointerUp(): void {
    press is a frame drag or a prompt point wherever it lands. */
 .canvas-stage.entity-mask-mode {
   cursor: crosshair;
+}
+
+.canvas-stage.crop-mode {
+  cursor: pointer;
 }
 
 .canvas-stage.turn-3d-mode {

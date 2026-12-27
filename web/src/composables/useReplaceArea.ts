@@ -16,8 +16,8 @@
 // 3. for an empty sprite that was never edited: its mask, the whole rect
 //    unless the user painted it.
 //
-// A quarter turn of a sprite's rasters turns its area along; loading another
-// document drops everything. Module singleton.
+// A quarter turn of a sprite's rasters turns its area along; a crop replaces
+// its pixel grid and drops the area; loading another document drops everything. Module singleton.
 
 import { computed, effectScope, ref, shallowReactive, watch, type Ref } from 'vue'
 import { isCompositeEmpty } from '@/canvas/bounds'
@@ -25,7 +25,11 @@ import { turnRaster, type QuarterTurns } from '@/canvas/orientation'
 import { createRasterSurface } from '@/canvas/raster'
 import { invertArea } from '@/canvas/replaceArea'
 import { maskSelection } from '@/canvas/replaceMask'
-import { onSpriteRastersTurned, useDocumentStore } from '@/composables/useDocumentStore'
+import {
+  onSpriteRastersReplaced,
+  onSpriteRastersTurned,
+  useDocumentStore,
+} from '@/composables/useDocumentStore'
 import { useSessionState } from '@/composables/useSessionState'
 import { useUiPrefs, type GenerationPanelMode } from '@/composables/useUiPrefs'
 import type { CanvasSprite, Document, RasterSurface, SpriteId } from '@/types/canvas'
@@ -71,6 +75,7 @@ function start(): void {
   if (started) return
   started = true
   onSpriteRastersTurned(turnAreas)
+  onSpriteRastersReplaced(dropAreas)
   const doc = useDocumentStore()
   effectScope(true).run(() => {
     mode = useUiPrefs().lastGenerationMode
@@ -238,6 +243,17 @@ function turnAreas(spriteId: SpriteId, turns: QuarterTurns): void {
   }
   for (const [id, attempt] of attempts) {
     if (attempt.sourceId === spriteId) attempts.set(id, { ...attempt, area: turn(attempt.area) })
+  }
+}
+
+/**
+ * Drops a sprite's area and the reruns made from it. A new raster can have
+ * the old one's size and still show another part of the picture.
+ */
+function dropAreas(spriteId: SpriteId): void {
+  areas.delete(spriteId)
+  for (const [id, attempt] of attempts) {
+    if (attempt.sourceId === spriteId) attempts.delete(id)
   }
 }
 

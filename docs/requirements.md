@@ -11,7 +11,7 @@ not exist yet are not documented here as current.
 
 - **Document / Project**: top-level saveable unit. List of Sprites + canvas settings (pan, zoom, snapping, canvas frame). Persisted to IndexedDB; explicitly saved (button or ⌘/Ctrl+S); downloadable/uploadable as a project file (upload replaces current project).
 - **Sprite**: an image stack (three same-resolution `RasterSurface` instances) with:
-  - native resolution (never resized — generation results and imports are new sprites; only a [quarter turn](frontend/canvas-operations.md#geometry-and-spaces) swaps width and height)
+  - native resolution (generation results and imports are new sprites; only a [quarter turn](frontend/canvas-operations.md#geometry-and-spaces), which swaps width and height, and a [crop](frontend/crop.md) change it)
   - transform: position, scale, rotation (canvas/world space). Non-destructive.
   - **`content`** — RGBA pixels, the surface the brush paints into and erases from (Paint and Erase modes) and imports/generation results populate.
   - **`mask`** — real-alpha surface (RGB can be anything; white is the natural choice). The brush's mask modes reveal by painting white into mask alpha and hide by painting with destination-out to subtract mask alpha. Soft edges accumulate naturally in both directions.
@@ -118,6 +118,7 @@ The user wants some part of the canvas redrawn. Fits well, if the user drafted o
 - With exactly one selected sprite, hotkey **"⇧D"** creates an empty sprite exactly over it: the same rect on the canvas (position, size, rotation, flip) at the ~1MP native size for its aspect, directly above it inside its group, and selected. This is the sketch-then-redraw workflow: sketch on the empty sprite, then redraw it — the redraw extract is the flattened canvas within its bounds, so the image and the sketch are redrawn together while both stay untouched. Undoable.
 - **Magic Mask (entity segmentation):** the entity-mask tool runs one visible, refinable segmentation session over the flattened sprite stack — frame, point prompts, live mask, and three actions (Remove, the default, and Isolate, both with a grow step and filled by the LaMa inpainting model; Copy). Its full feature contract is specified in [magic-mask](magic-mask.md) and [object-removal](object-removal.md); requirements here do not restate it.
 - **Text boxes:** the text tool (`k`) draws text boxes that stay editable in the Text panel — multi-line text, bundled font, size, colour, bold/italic, horizontal and vertical alignment — until rasterized. A box transforms like a sprite, its text wraps at the box width and is cut off at its edges. Its full feature contract is specified in [text boxes](frontend/text-boxes.md).
+- **Crop:** the Crop tool cuts one selected sprite down to a rectangle laid out with handles; what is kept looks unchanged. Undoable ([Crop](frontend/crop.md)).
 - **Liquify:** the Liquify tool warps one selected sprite in place, or the flattened picture inside a dragged rect into a new sprite on top, by moving the vertices of a grid with warp, bloat, pucker, twirl, smooth and restore brushes. Strokes undo inside the session; the apply is one undoable command. Its full feature contract is specified in [liquify](liquify.md).
 - Color picker sampling from canvas.
 - Multi-select + group transform, snapping/alignment guides, zoom/pan.

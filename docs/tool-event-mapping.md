@@ -66,6 +66,10 @@ edited, its plain and alt presses paint, pick objects and adjust the brush
 size instead (see
 [selecting an area](frontend/replace-area.md#selecting-an-area)).
 
+**The Crop tool** binds only a click on a sprite, which picks the one to crop
+while none is. Its frame's handles take their own presses, and a press anywhere
+else does nothing. Its session keys sit in the hotkey table.
+
 **The Liquify tool** binds a plain drag and an alt drag on both canvas and
 sprites. The plain drag pulls out the rect while framing and paints a stroke
 while editing, branching on session state as the magic-mask tool does; the

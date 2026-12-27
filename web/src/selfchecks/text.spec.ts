@@ -258,6 +258,11 @@ export async function runTextSelfCheck(): Promise<CheckResult[]> {
         400,
         'raster maps onto the drawn world width',
       )
+      expectEq(
+        [sprite.content.width, sprite.content.height],
+        [1448, 724],
+        'about one megapixel at the drawn aspect',
+      )
       expectEq(stack.stack.value.undoable.at(-1)?.kind, 'createTextSprite', 'one create command')
     })
 
