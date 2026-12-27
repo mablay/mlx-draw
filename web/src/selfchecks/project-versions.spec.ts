@@ -22,6 +22,7 @@ interface CheckResult {
 }
 
 const SAMPLE_V4 = new URL('./samples/project-v4.webp', import.meta.url).href
+const SAMPLE_V5 = new URL('./samples/project-v5.webp', import.meta.url).href
 
 function expectEq(actual: unknown, expected: unknown, label: string): void {
   const a = JSON.stringify(actual)
@@ -33,8 +34,9 @@ function pixel(surface: RasterSurface, x: number, y: number): number[] {
   return Array.from(surface.ctx.getImageData(x, y, 1, 1).data)
 }
 
-function checkSampleV4(doc: Document): void {
-  expectEq([doc.id, doc.name], ['sample-v4', 'Sample version 4'], 'identity')
+/** Every sample holds the same scene; version 5 adds the square's hue. */
+function checkSample(doc: Document, version: number, hue: number): void {
+  expectEq([doc.id, doc.name], [`sample-v${version}`, `Sample version ${version}`], 'identity')
   expectEq(
     doc.canvasSettings,
     { panX: 10, panY: -20, zoom: 1.5, snapEnabled: false, canvasWidth: 512, canvasHeight: 384 },
@@ -56,8 +58,16 @@ function checkSampleV4(doc: Document): void {
     { x: 12.5, y: -3.25, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
     'transform',
   )
-  expectEq(square.effects, { exposure: 0.5, contrast: 1.2, saturation: 0.5, blur: 2 }, 'effects')
-  expectEq(circle.effects, { exposure: 0, contrast: 1, saturation: 1, blur: 0 }, 'neutral effects')
+  expectEq(
+    square.effects,
+    { exposure: 0.5, contrast: 1.2, saturation: 0.5, hue, blur: 2 },
+    'effects',
+  )
+  expectEq(
+    circle.effects,
+    { exposure: 0, contrast: 1, saturation: 1, hue: 0, blur: 0 },
+    'neutral effects',
+  )
   expectEq(
     square.provenance,
     {
@@ -163,7 +173,14 @@ export async function runProjectVersionsSelfCheck(): Promise<CheckResult[]> {
 
   await check('the stored version 4 sample opens completely', async () => {
     const { document, warning } = await openProject(sample)
-    checkSampleV4(document)
+    checkSample(document, 4, 0)
+    expectEq(warning, null, 'warning')
+  })
+
+  await check('the stored version 5 sample opens completely', async () => {
+    const buffer = await (await fetch(SAMPLE_V5)).arrayBuffer()
+    const { document, warning } = await openProject(buffer)
+    checkSample(document, 5, -30)
     expectEq(warning, null, 'warning')
   })
 
@@ -181,7 +198,7 @@ export async function runProjectVersionsSelfCheck(): Promise<CheckResult[]> {
     )
     expectEq(isNewerProjectFile(file), true, 'newer')
     const { document, warning } = await openProject(file)
-    checkSampleV4(document)
+    checkSample(document, 4, 0)
     if (!warning?.includes('newer version')) throw new Error(`warning: ${warning}`)
     expectEq(
       await readProjectMeta(new Blob([file])),

@@ -55,7 +55,7 @@ export const PROJECT_MAGIC = 'CDPJ'
 /** FourCC of a sprite raster chunk: one standalone still WebP. */
 export const SPRITE_CHUNK = 'CDPF'
 /** Raised with every change to the format, additions included. */
-export const PROJECT_FORMAT_VERSION = 4
+export const PROJECT_FORMAT_VERSION = 5
 /** The oldest version that can be opened. It never rises. */
 const OLDEST_FORMAT_VERSION = 4
 const META_HEADER_BYTES = 1

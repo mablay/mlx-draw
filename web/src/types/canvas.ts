@@ -223,13 +223,14 @@ export interface CanvasSpriteTriplet {
  */
 /**
  * A sprite's non-destructive effects. Neutral values: exposure 0 (stops),
- * contrast 1, saturation 1, blur 0 (sprite-local pixels)
+ * contrast 1, saturation 1, hue 0 (degrees), blur 0 (sprite-local pixels)
  * (@doc docs/frontend/sprite-effects.md#model).
  */
 export interface SpriteEffects {
   exposure: number
   contrast: number
   saturation: number
+  hue: number
   blur: number
 }
 

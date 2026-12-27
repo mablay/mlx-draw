@@ -32,6 +32,7 @@ import {
   Minus,
   Mic,
   MousePointer2,
+  Palette,
   Pin,
   PinOff,
   RefreshCw,
@@ -90,6 +91,7 @@ export const ICONS = {
   'effect.exposure': Sun,
   'effect.contrast': Contrast,
   'effect.saturation': Droplet,
+  'effect.hue': Palette,
   'effect.blur': Droplets,
   // State
   'state.visible': Eye,

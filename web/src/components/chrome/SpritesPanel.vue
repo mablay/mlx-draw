@@ -13,7 +13,7 @@
   toggle, name label (double-click to rename inline — commit on
   Enter/blur, Escape cancels), a caption button (local VLM), the
   appearance buttons (EffectButtons.vue: opacity, exposure, contrast,
-  saturation, blur — each opens one slider, EffectSlider.vue, that extends
+  saturation, hue, blur — each opens one slider, EffectSlider.vue, that extends
   the card downward under its tab-styled button, and edits the whole
   selection when the row is selected), and delete button.
   Group header rows carry a collapse chevron, name (double-click inline
@@ -769,7 +769,7 @@ function onDropOutside(): void {
   position: fixed;
   top: 24px;
   right: 24px;
-  width: 264px;
+  width: 300px;
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;

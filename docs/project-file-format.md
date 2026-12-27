@@ -40,7 +40,7 @@ The `CDPJ` chunk payload is a version byte followed by the JSON, UTF-8, to the e
 
 ### Sprite effects
 
-A sparse `effects` object lists only a sprite's non-neutral effect values: `exposure` (stops, −3..3, neutral 0), `contrast` (0..2, neutral 1), `saturation` (0..2, neutral 1), and `blur` (sprite-local pixels, 0..64, neutral 0). A sprite with only neutral effects has no key. On decode a missing key or value is neutral and an out-of-range value is clamped into its range (see [sprite effects](frontend/sprite-effects.md#model)).
+A sparse `effects` object lists only a sprite's non-neutral effect values: `exposure` (stops, −3..3, neutral 0), `contrast` (0..2, neutral 1), `saturation` (0..2, neutral 1), `hue` (degrees, −180..180, neutral 0), and `blur` (sprite-local pixels, 0..64, neutral 0). A sprite with only neutral effects has no key. On decode a missing key or value is neutral and an out-of-range value is clamped into its range (see [sprite effects](frontend/sprite-effects.md#model)).
 
 ### Text boxes
 
@@ -56,7 +56,7 @@ Decode: find the single `CDPJ` chunk, check its version byte, parse and validate
 
 ### Versions
 
-The writer always writes the current version, **4**. Every project saved with version 4 or later opens in all later versions of the app; versions before 4 are rejected.
+The writer always writes the current version, **5**. Every project saved with version 4 or later opens in all later versions of the app; versions before 4 are rejected.
 
 A file with a **newer** version than the app knows is opened as far as the app understands it, with a warning that stays until closed: parts may be missing, saving here loses them, and the app should be updated. When such a file cannot be read at all, the error asks for the update.
 

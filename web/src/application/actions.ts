@@ -662,17 +662,17 @@ const registry: Registry = {
 
   'sprite-set-effect': {
     summary:
-      "Set one of a sprite's effects: exposure, contrast, saturation, or blur (one undoable command).",
+      "Set one of a sprite's effects: exposure, contrast, saturation, hue, or blur (one undoable command).",
     describe:
       'Sets one non-destructive effect on the named sprite through the shared appearance command; the rasters are never written — effects apply at render and bake time, and the project file stores the values. ' +
-      'Effects and ranges (neutral in brackets): `exposure` −3..3 stops [0], `contrast` 0..2 [1], `saturation` 0..2 [1], `blur` 0..64 sprite-local pixels [0]. ' +
+      'Effects and ranges (neutral in brackets): `exposure` −3..3 stops [0], `contrast` 0..2 [1], `saturation` 0..2 [1], `hue` −180..180 degrees around the colour wheel [0], `blur` 0..64 sprite-local pixels [0]. ' +
       'The value is clamped into its range and an unchanged clamped value builds nothing — a no-op with no history entry and no revision advance. ' +
       'Availability validates the named spriteId against live state: it must exist and be non-pending — no selection is consulted. ' +
       'Reports the modified sprite id.',
     schema: z.strictObject({
       type: z.literal('sprite-set-effect'),
       spriteId: zSpriteId,
-      effect: z.enum(['exposure', 'contrast', 'saturation', 'blur']),
+      effect: z.enum(['exposure', 'contrast', 'saturation', 'hue', 'blur']),
       value: z.number(),
     }),
     available: (action) => {

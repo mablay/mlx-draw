@@ -1,6 +1,6 @@
 <!--
   EffectButtons.vue — a sprite row's appearance buttons: opacity, then each
-  non-destructive effect (exposure, contrast, saturation, blur).
+  non-destructive effect (exposure, contrast, saturation, hue, blur).
 
   A button's icon is highlighted while its value differs from neutral
   (`aria-pressed` follows the same state). The button whose slider is open

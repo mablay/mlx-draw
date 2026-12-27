@@ -107,7 +107,7 @@ thumbnail of the sprite's composite raster, aspect-fit into the square.
 The thumbnail refreshes lazily (debounced redraw rather than per-frame),
 triggered by the write funnel's by-identity surface swaps, and shows the
 sprite's opacity and effects. Each row's appearance buttons — opacity,
-exposure, contrast, saturation, blur — open one slider at a time inside
+exposure, contrast, saturation, hue, blur — open one slider at a time inside
 the row's card and edit the whole selection when the row is selected (see
 [sprite effects](./sprite-effects.md#sprites-panel)). Every appearance
 slider shares one draft-session pattern: pointer-down captures the

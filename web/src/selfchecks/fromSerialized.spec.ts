@@ -196,7 +196,7 @@ export async function runFromSerializedSelfCheck(): Promise<CheckResult[]> {
         expectEq(spriteA.opacity, 0.8, 'A opacity')
         expectEq(
           spriteA.effects,
-          { exposure: 1, contrast: 1, saturation: 0.25, blur: 2 },
+          { exposure: 1, contrast: 1, saturation: 0.25, hue: -30, blur: 2 },
           'A effects (sparse key, neutral contrast filled in)',
         )
         expectEq(spriteA.visible, true, 'A visible')
@@ -340,7 +340,12 @@ export async function runFromSerializedSelfCheck(): Promise<CheckResult[]> {
     )
 
     await assert('out-of-range and non-numeric effect values decode clamped or neutral', () => {
-      const tamperedEffects = { exposure: 99, contrast: 'x', blur: -5 } as unknown as SpriteEffects
+      const tamperedEffects = {
+        exposure: 99,
+        contrast: 'x',
+        hue: 270,
+        blur: -5,
+      } as unknown as SpriteEffects
       const sprites = decoded.meta.sprites.map((sprite, index) =>
         index === 0 ? { ...sprite, effects: tamperedEffects } : sprite,
       )
@@ -350,7 +355,7 @@ export async function runFromSerializedSelfCheck(): Promise<CheckResult[]> {
       })
       expectEq(
         tampered.sprites[0]?.effects,
-        { exposure: 3, contrast: 1, saturation: 1, blur: 0 },
+        { exposure: 3, contrast: 1, saturation: 1, hue: 180, blur: 0 },
         'clamped / neutral effects',
       )
     })

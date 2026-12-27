@@ -266,7 +266,7 @@ test.describe('agent bridge integration', () => {
           composite,
           transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
           opacity: 1,
-          effects: { exposure: 0, contrast: 1, saturation: 1, blur: 0 },
+          effects: { exposure: 0, contrast: 1, saturation: 1, hue: 0, blur: 0 },
           visible: true,
           status: { kind: 'idle' },
           provenance: null,

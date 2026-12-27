@@ -63,6 +63,18 @@ export const APPEARANCE_CONTROLS: readonly AppearanceControl[] = [
     format: percent,
   },
   {
+    property: 'hue',
+    icon: 'effect.hue',
+    label: 'Hue',
+    ...EFFECT_RANGES.hue,
+    step: 1,
+    neutral: NEUTRAL_EFFECTS.hue,
+    format: (value) => {
+      const degrees = Math.round(value)
+      return `${degrees > 0 ? '+' : degrees < 0 ? '−' : ''}${Math.abs(degrees)}°`
+    },
+  },
+  {
     property: 'blur',
     icon: 'effect.blur',
     label: 'Blur',

@@ -8,14 +8,19 @@ time, survives save and reload, and costs nothing to undo.
 
 ## Model
 
-Each sprite carries four effect values next to its opacity:
+Each sprite carries five effect values next to its opacity:
 
 | Effect     | Range       | Neutral | Meaning                                              |
 | ---------- | ----------- | ------- | ---------------------------------------------------- |
 | exposure   | −3 … +3     | 0       | Brightness in stops: each stop doubles or halves it. |
 | contrast   | 0 … 2       | 1       | 0 is flat mid grey, 2 is twice the contrast.         |
 | saturation | 0 … 2       | 1       | 0 is greyscale, 2 is twice the colour.               |
+| hue        | −180 … +180 | 0       | Shift around the colour wheel, in degrees.           |
 | blur       | 0 … 64      | 0       | Gaussian blur radius in the sprite's own pixels.     |
+
+A hue shift moves every colour by the same angle; greys, black and white
+stay as they are. It keeps the perceived brightness roughly constant rather
+than the vividness: pure red shifted by 120 degrees becomes a dark green.
 
 A value is clamped into its range wherever it is written: the store, the
 commands, the slider previews, and the project-file decoder. New sprites,
@@ -36,7 +41,7 @@ download, and the Sprites Panel thumbnail. So every bake shows exactly
 what the stage shows.
 
 - The effects become one canvas filter in a fixed order: exposure, then
-  contrast, then saturation, then blur. Neutral effects set no filter, so
+  contrast, then saturation, then hue, then blur. Neutral effects set no filter, so
   an unchanged sprite draws byte-identically to a plain draw.
 - Canvas filter lengths are output pixels, not the drawing's own units.
   The blur radius is therefore multiplied by the scale of the current
@@ -64,8 +69,8 @@ looks the same before and after; undo restores the effects.
 
 ## Sprites Panel
 
-Each sprite row has five appearance buttons in a row: opacity, exposure,
-contrast, saturation, and blur.
+Each sprite row has six appearance buttons in a row: opacity, exposure,
+contrast, saturation, hue, and blur.
 
 - A button's icon is highlighted while its value is not neutral, so the
   row shows at a glance which effects are active.

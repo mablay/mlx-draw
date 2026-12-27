@@ -114,7 +114,7 @@ export function buildFixtureDocument(): FixtureDocument {
       rotation: 12,
     },
     {
-      effects: { exposure: 0.5, contrast: 1, saturation: 0.5, blur: 0 },
+      effects: { exposure: 0.5, contrast: 1, saturation: 0.5, hue: 0, blur: 0 },
       paint(content, mask) {
         content.ctx.fillStyle = 'rgb(230, 40, 40)'
         content.ctx.fillRect(0, 0, 128, 96)

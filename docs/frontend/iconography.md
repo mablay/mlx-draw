@@ -15,7 +15,7 @@ vocabulary has six groups:
   same icon as its toolbox button.
 - **action** — something a button does (save, delete, download, close, …).
 - **effect** — one per sprite appearance button in the Sprites Panel
-  (opacity, exposure, contrast, saturation, blur). A non-neutral effect
+  (opacity, exposure, contrast, saturation, hue, blur). A non-neutral effect
   highlights its icon in the accent tint.
 - **state** — a condition a control shows (visible or hidden, pinned,
   ok, warning, busy, unknown).

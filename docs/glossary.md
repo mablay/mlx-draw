@@ -133,8 +133,8 @@ behavior; vocabulary for unimplemented features is not defined here.
 - **group visibility** — a group's one render semantic: a sprite is
   *effectively visible* when its flag is on and its group is visible;
   hiding a group never changes member flags. Undoable.
-- **sprite effects** — non-destructive exposure, contrast, saturation, and
-  blur, applied at render and bake time and stored as values.
+- **sprite effects** — non-destructive exposure, contrast, saturation, hue,
+  and blur, applied at render and bake time and stored as values.
 - **selection-bbox redraw** — redraw of the combined world bounds of 2+ selected
   sprites, as if a fresh empty sprite covered them, at its own ~1MP size.
 - **change mask** — how much each pixel of a single-sprite redraw may change:

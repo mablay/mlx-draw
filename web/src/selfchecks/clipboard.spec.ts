@@ -91,7 +91,7 @@ function makeEditedSprite(): CanvasSprite {
     name: 'clip source',
     transform: { x: 100, y: 60, scaleX: 2, scaleY: 2, rotation: 15 },
     opacity: 0.8,
-    effects: { exposure: 0.5, contrast: 1.2, saturation: 0.7, blur: 0 },
+    effects: { exposure: 0.5, contrast: 1.2, saturation: 0.7, hue: 0, blur: 0 },
     visible: true,
     status: { kind: 'idle' },
     provenance: null,

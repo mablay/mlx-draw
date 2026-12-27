@@ -114,7 +114,7 @@ export function buildFixture(): {
     name: null,
     transform: { x: 12.5, y: -3.25, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
     opacity: 0.8,
-    effects: { exposure: 1, contrast: 1, saturation: 0.25, blur: 2 },
+    effects: { exposure: 1, contrast: 1, saturation: 0.25, hue: -30, blur: 2 },
     text: null,
     visible: true,
     status: { kind: 'idle' },
@@ -299,7 +299,7 @@ function buildExpectedMeta(spriteA: CanvasSprite, spriteB: CanvasSprite): unknow
         transform: { ...spriteA.transform },
         opacity: spriteA.opacity,
         // Sparse: only the non-neutral values.
-        effects: { exposure: 1, saturation: 0.25, blur: 2 },
+        effects: { exposure: 1, saturation: 0.25, hue: -30, blur: 2 },
         visible: spriteA.visible,
         provenance: spriteA.provenance ? { ...spriteA.provenance } : null,
       },
@@ -461,7 +461,7 @@ async function roundTripFixtures(blob: Blob, assert: CheckAssert): Promise<void>
         name: null,
         transform: { x: 12.5, y: -3.25, scaleX: 1.5, scaleY: 0.75, rotation: 30 },
         opacity: 0.8,
-        effects: { exposure: 1, saturation: 0.25, blur: 2 },
+        effects: { exposure: 1, saturation: 0.25, hue: -30, blur: 2 },
         visible: true,
         provenance: {
           mode: 'redraw',
@@ -608,12 +608,12 @@ async function corruptionFixtures(blob: Blob, assert: CheckAssert): Promise<void
     )
   })
 
-  await assert('decode rejects an older version byte', async () => {
+  await assert('decode rejects a version before the oldest supported one', async () => {
     const payload = meta.payload.slice()
-    payload[0] = PROJECT_FORMAT_VERSION - 1
+    payload[0] = 3
     await expectThrows(
       () => decode(withMetaPayload(bytes, payload).buffer),
-      `unsupported project format version ${PROJECT_FORMAT_VERSION - 1}`,
+      'unsupported project format version 3',
     )
   })
 

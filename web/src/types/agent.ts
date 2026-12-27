@@ -166,7 +166,7 @@ export interface AgentSnapshotSprite {
   nativeWidth: number
   nativeHeight: number
   opacity: number
-  /** Non-destructive effect values (neutral: exposure 0, contrast 1, saturation 1, blur 0). */
+  /** Non-destructive effect values (neutral: exposure 0, contrast 1, saturation 1, hue 0, blur 0). */
   effects: SpriteEffects
   /** A text box's editable text record (sizes in raster pixels); null for every other sprite. */
   text: SpriteText | null

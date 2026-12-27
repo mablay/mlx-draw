@@ -2,7 +2,7 @@
 //
 // Self-check for the non-destructive sprite effects: the filter string and
 // its fixed order, bake pixel samples through the shared scene renderer
-// (exposure, contrast, saturation, blur), blur radius following the sprite
+// (exposure, contrast, saturation, hue, blur), blur radius following the sprite
 // transform (sprite-local), neutral effects drawing byte-identically, the
 // single-sprite export applying effects, the stage scene function drawing
 // the same pixels as the bake, and the rasters never being written.
@@ -135,9 +135,9 @@ export function runSpriteEffectsSelfCheck(): CheckResult[] {
   assert('filter string: neutral is none, fixed order, blur scaled to output pixels', () => {
     expectEq(effectsFilter(neutralEffects()), 'none', 'neutral')
     expectEq(
-      effectsFilter({ exposure: 1, contrast: 1.5, saturation: 0, blur: 3 }, 2),
-      'brightness(2) contrast(1.5) saturate(0) blur(6px)',
-      'all four, blur × pixel scale',
+      effectsFilter({ exposure: 1, contrast: 1.5, saturation: 0, hue: -45, blur: 3 }, 2),
+      'brightness(2) contrast(1.5) saturate(0) hue-rotate(-45deg) blur(6px)',
+      'all five, blur × pixel scale',
     )
     expectEq(transformPixelScale({ a: 2, b: 0, c: 0, d: 2 }), 2, 'uniform scale')
     expectEq(transformPixelScale({ a: 0, b: 3, c: -3, d: 0 }), 3, 'rotated scale')
@@ -167,6 +167,18 @@ export function runSpriteEffectsSelfCheck(): CheckResult[] {
     ] as const) {
       expectNear(value!, 128, 2, `contrast 0 ${channel}`)
     }
+  })
+
+  assert('hue +120 turns red into an equally bright green and leaves grey alone', () => {
+    const shifted = paintedSprite('fx-hue', 32, 32, solid('rgb(255, 0, 0)'), { hue: 120 })
+    const [r, g, b, a] = bakeSample(shifted, 16, 16)
+    expectNear(r!, 0, 2, 'red')
+    expectNear(g!, 113, 3, 'green')
+    expectNear(b!, 0, 2, 'blue')
+    expectEq(a, 255, 'alpha untouched')
+
+    const grey = paintedSprite('fx-hue-grey', 32, 32, solid('rgb(90, 90, 90)'), { hue: 120 })
+    for (const value of bakeSample(grey, 16, 16).slice(0, 3)) expectNear(value, 90, 2, 'grey')
   })
 
   assert('blur leaks alpha past a hard edge and the radius follows the sprite scale', () => {
@@ -228,7 +240,13 @@ export function runSpriteEffectsSelfCheck(): CheckResult[] {
   })
 
   assert('the stage scene function draws the same pixels as the bake', () => {
-    const effects: SpriteEffects = { exposure: 0.5, contrast: 1.2, saturation: 0.4, blur: 2 }
+    const effects: SpriteEffects = {
+      exposure: 0.5,
+      contrast: 1.2,
+      saturation: 0.4,
+      hue: 60,
+      blur: 2,
+    }
     const sprite = paintedSprite(
       'fx-stage',
       48,

@@ -15,6 +15,7 @@ export const NEUTRAL_EFFECTS: Readonly<SpriteEffects> = Object.freeze({
   exposure: 0,
   contrast: 1,
   saturation: 1,
+  hue: 0,
   blur: 0,
 })
 
@@ -23,15 +24,17 @@ export const EFFECT_KEYS: readonly SpriteEffectKey[] = [
   'exposure',
   'contrast',
   'saturation',
+  'hue',
   'blur',
 ]
 
-/** Inclusive value range per effect (exposure in stops, blur in sprite-local pixels). */
+/** Inclusive value range per effect (exposure in stops, hue in degrees, blur in sprite-local pixels). */
 export const EFFECT_RANGES: Readonly<Record<SpriteEffectKey, { min: number; max: number }>> =
   Object.freeze({
     exposure: { min: -3, max: 3 },
     contrast: { min: 0, max: 2 },
     saturation: { min: 0, max: 2 },
+    hue: { min: -180, max: 180 },
     blur: { min: 0, max: 64 },
   })
 
@@ -58,7 +61,7 @@ function isNeutral(effects: SpriteEffects): boolean {
 /**
  * The canvas `filter` string for a sprite's effects, `'none'` when all are
  * neutral. Fixed order: brightness (exposure, 2^stops) → contrast →
- * saturate → blur. Canvas filter lengths are output pixels and ignore the
+ * saturate → hue-rotate → blur. Canvas filter lengths are output pixels and ignore the
  * context transform, so `pixelScale` (output pixels per sprite-local
  * pixel, see `transformPixelScale`) turns the sprite-local blur radius
  * into the output radius.
@@ -72,6 +75,7 @@ export function effectsFilter(effects: SpriteEffects, pixelScale = 1): string {
   if (!isNeutralEffect('saturation', effects.saturation)) {
     parts.push(`saturate(${effects.saturation})`)
   }
+  if (!isNeutralEffect('hue', effects.hue)) parts.push(`hue-rotate(${effects.hue}deg)`)
   if (!isNeutralEffect('blur', effects.blur)) parts.push(`blur(${effects.blur * pixelScale}px)`)
   return parts.length === 0 ? 'none' : parts.join(' ')
 }
