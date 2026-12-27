@@ -91,19 +91,22 @@ export function extendedSize(
  * so the source's rect with signed `margins` applied fills the target: the
  * mask lands at the margins' offset, area outside the source's rect stays
  * transparent and mask outside the target is cut off. The redraw's change
- * mask and its result sprite both receive the mask this way.
+ * mask and its result sprite both receive the mask this way. `mask`
+ * replaces the source's own mask: another surface of the source's size, such
+ * as its Replace area.
  */
 export function drawSourceMask(
   target: RasterSurface,
   source: CanvasSprite,
   margins: SpriteMargins = NO_MARGINS,
+  mask: RasterSurface = source.mask,
 ): void {
   const full = extendedSize(source, margins)
   const sx = target.width / full.width
   const sy = target.height / full.height
   target.ctx.clearRect(0, 0, target.width, target.height)
   target.ctx.drawImage(
-    source.mask.canvas,
+    mask.canvas,
     margins.left * sx,
     margins.top * sy,
     source.content.width * sx,

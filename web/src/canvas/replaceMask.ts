@@ -1,8 +1,9 @@
 // canvas/replaceMask.ts
 //
-// The change mask and the crop of a Replace or Blend redraw, both from the
-// source sprite's alpha mask (never its content alpha). The backend reads
-// the mask as is: every pixel above 0 is drawn anew as one solid area, the
+// The change mask and the crop of a Replace or Blend redraw, both from a
+// selection surface in the source sprite's own pixels: the sprite's Replace
+// area (@doc docs/frontend/replace-area.md#the-area), or for Blend its alpha
+// mask, the default. The backend reads the mask as is: every pixel above 0 is drawn anew as one solid area, the
 // value is the paste weight (@doc docs/backend/replace.md#reading-the-change-mask).
 // So the shapes the backend's tests established are built here completely
 // (@doc docs/backend/replace.md#shapes-that-work):
@@ -154,23 +155,23 @@ export interface MaskSelection {
 }
 
 /**
- * The scan per mask surface. A mask edit always replaces the sprite's mask
- * surface (brush stroke commit, undo, redo, invert), so a surface's scan
+ * The scan per surface. An edit of a mask or of a Replace area always
+ * replaces its surface (brush stroke commit, undo, redo, invert), so a surface's scan
  * never goes stale; the panel's availability, the tint and the submission
  * share one scan per mask.
  */
 const selectionCache = new WeakMap<RasterSurface, MaskSelection>()
 
 /**
- * The selection box of `source`'s mask (pixels above 1 %) and whether the
- * mask is fully set everywhere; null box when nothing is selected. Scanned
+ * The selection box of a mask or area (pixels above 1 %) and whether it
+ * is fully set everywhere; null box when nothing is selected. Scanned
  * once per mask surface.
  */
-export function maskSelection(source: CanvasSprite): MaskSelection {
-  const cached = selectionCache.get(source.mask)
+export function maskSelection(surface: RasterSurface): MaskSelection {
+  const cached = selectionCache.get(surface)
   if (cached) return cached
-  const selection = scanSelection(source.mask)
-  selectionCache.set(source.mask, selection)
+  const selection = scanSelection(surface)
+  selectionCache.set(surface, selection)
   return selection
 }
 
@@ -338,8 +339,9 @@ export function planReplaceCrop(
   source: CanvasSprite,
   kind: ReplaceShapeKind,
   scene: SelectionBox | null,
+  selection: RasterSurface = source.mask,
 ): ReplaceCropPlan {
-  const { box, allFull } = maskSelection(source)
+  const { box, allFull } = maskSelection(selection)
   if (!box) return { ok: false, reason: 'empty-mask' }
   if (kind === 'blend' && allFull) return { ok: false, reason: 'no-edge' }
   const longer = Math.max(box.x1 - box.x0, box.y1 - box.y0)
@@ -448,12 +450,13 @@ function ramp(d: number, solid: number, fade: number): number {
 /** The shape of a planned crop at `width`×`height` (render size or reduced). */
 function shapeAt(
   source: CanvasSprite,
+  selection: RasterSurface,
   crop: ReplaceCrop,
   width: number,
   height: number,
 ): ReplaceShape {
   const surface = createRasterSurface(width, height)
-  drawSourceMask(surface, source, crop.margins)
+  drawSourceMask(surface, source, crop.margins, selection)
   const rgba = surface.ctx.getImageData(0, 0, width, height).data
   const user = new Float32Array(width * height)
   for (let i = 0; i < user.length; i++) user[i] = (rgba[i * 4 + 3] ?? 0) / 255
@@ -479,10 +482,12 @@ export function replaceShape(
   source: CanvasSprite,
   kind: ReplaceShapeKind,
   scene: SelectionBox | null,
+  selection: RasterSurface = source.mask,
 ): ReplaceShapeResult {
-  const plan = planReplaceCrop(source, kind, scene)
+  const plan = planReplaceCrop(source, kind, scene, selection)
   if (!plan.ok) return plan
-  return { ok: true, shape: shapeAt(source, plan.crop, plan.crop.width, plan.crop.height) }
+  const { width, height } = plan.crop
+  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height) }
 }
 
 /**
@@ -494,14 +499,15 @@ export function reducedReplaceShape(
   source: CanvasSprite,
   kind: ReplaceShapeKind,
   scene: SelectionBox | null,
+  selection: RasterSurface = source.mask,
 ): ReplaceShapeResult {
-  const plan = planReplaceCrop(source, kind, scene)
+  const plan = planReplaceCrop(source, kind, scene, selection)
   if (!plan.ok) return plan
   const { localWidth, localHeight } = plan.crop
   const scale = Math.min(1, REDUCED_MAX_SIDE / Math.max(localWidth, localHeight))
   const width = Math.max(1, Math.round(localWidth * scale))
   const height = Math.max(1, Math.round(localHeight * scale))
-  return { ok: true, shape: shapeAt(source, plan.crop, width, height) }
+  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height) }
 }
 
 /**

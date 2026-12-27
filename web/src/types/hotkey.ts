@@ -44,6 +44,16 @@ export type HotkeyId =
   | 'liquify-cancel'
   | 'liquify-size-smaller'
   | 'liquify-size-larger'
+  | 'replace-area-brush'
+  | 'replace-area-brush-alt'
+  | 'replace-area-object'
+  | 'replace-area-flip'
+  | 'replace-area-cycle-object'
+  | 'replace-area-undo'
+  | 'replace-area-redo'
+  | 'replace-area-size-smaller'
+  | 'replace-area-size-larger'
+  | 'replace-area-patch'
   | 'magic-mask-cycle-candidate'
   | 'magic-mask-remove-point'
   | 'magic-mask-apply-default'
@@ -92,6 +102,7 @@ export type HotkeyScope =
   | 'magic-mask'
   | 'turn-3d'
   | 'liquify'
+  | 'replace-area'
   | 'brush'
   | 'global'
 
@@ -101,6 +112,7 @@ export const HOTKEY_SCOPE_PRECEDENCE: readonly HotkeyScope[] = [
   'magic-mask',
   'turn-3d',
   'liquify',
+  'replace-area',
   'brush',
   'global',
 ]
@@ -112,6 +124,7 @@ export const HOTKEY_SCOPE_LABELS: Record<HotkeyScope, string> = {
   'magic-mask': 'a Magic Mask session',
   'turn-3d': 'a 3D Turn session',
   liquify: 'a Liquify session',
+  'replace-area': 'selecting a Replace area',
   brush: 'the brush tool',
   global: 'everywhere',
 }
@@ -122,6 +135,7 @@ export type HotkeyGroup =
   | 'Brush'
   | 'Selection & sprites'
   | 'Generation'
+  | 'Replace area'
   | 'View'
   | 'History & project'
   | 'Magic Mask'
@@ -134,6 +148,7 @@ export const HOTKEY_GROUP_ORDER: readonly HotkeyGroup[] = [
   'Brush',
   'Selection & sprites',
   'Generation',
+  'Replace area',
   'View',
   'History & project',
   'Magic Mask',

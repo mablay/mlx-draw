@@ -60,6 +60,12 @@ as the [brush live preview](frontend/brush-live-preview.md#which-sprite-the-brus
 describes, so a press on empty canvas beside the one selected sprite still
 starts a stroke on it.
 
+**The Generate tool** adds to the select tool's bindings a plain drag that
+places an empty sprite while nothing is selected. While a Replace area is
+edited, its plain and alt presses paint, pick objects and adjust the brush
+size instead (see
+[selecting an area](frontend/replace-area.md#selecting-an-area)).
+
 **The Liquify tool** binds a plain drag and an alt drag on both canvas and
 sprites. The plain drag pulls out the rect while framing and paints a stroke
 while editing, branching on session state as the magic-mask tool does; the

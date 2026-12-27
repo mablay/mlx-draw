@@ -125,6 +125,10 @@ import { useRedrawExtension } from '@/composables/useRedrawExtension'
 import { useCheckpoints } from '@/composables/useCheckpoints'
 import { redrawVariantForMode } from './generationModes'
 import { expandUnavailableReason, replaceUnavailableReason } from './replaceAvailability'
+import { useAreaBrush } from '@/composables/useAreaBrush'
+import { useAreaPatch } from '@/composables/useAreaPatch'
+import { useObjectPick } from '@/composables/useObjectPick'
+import { useReplaceArea, type ReplaceTarget } from '@/composables/useReplaceArea'
 import { useExpandPreview } from '@/composables/useExpandPreview'
 import { useExpandFrame } from '@/composables/useExpandFrame'
 
@@ -309,7 +313,7 @@ function objectRemovalSchema<T extends 'object-remove' | 'object-isolate'>(type:
 function objectRemovalIsAvailable(action: { spriteId?: SpriteId | undefined }): boolean {
   if (!objectRemovalActionIsAvailable()) return false
   if (useTurn3d().active.value || useLiquify().active.value) return false
-  if (useJobsStore().generationBusy.value) return false
+  if (workIsBusy()) return false
   if (action.spriteId === undefined) return true
   const sprite = spriteById(action.spriteId)
   return sprite !== undefined && isShown(sprite) && sprite.status.kind === 'idle'
@@ -432,8 +436,20 @@ function redrawRefusal(action: RedrawAction): string | null {
       action.spriteIds,
       useDocumentStore().document.value,
       controlnet,
+      variant === 'replace' ? replaceTargetOf(action) : undefined,
     )?.message ?? null
   )
+}
+
+/** What a Replace job-redraw works on; null while its sprite has no area. */
+function replaceTargetOf(action: RedrawAction): ReplaceTarget | null {
+  const [only] = action.spriteIds
+  return only === undefined ? null : useReplaceArea().targetFor(only)
+}
+
+/** Whether heavy work runs that a new generation or patch must wait for. */
+function workIsBusy(): boolean {
+  return useJobsStore().generationBusy.value || useAreaPatch().busy.value
 }
 
 type Registry = {
@@ -1375,8 +1391,7 @@ const registry: Registry = {
       spriteId: zSpriteId,
       params: zGenerationParams,
     }),
-    available: (action) =>
-      spriteById(action.spriteId) !== undefined && !useJobsStore().generationBusy.value,
+    available: (action) => spriteById(action.spriteId) !== undefined && !workIsBusy(),
     async handle(action) {
       const submission = useJobsStore().submitGenerate(action.spriteId, action.params)
       return generationActionResult(
@@ -1390,11 +1405,11 @@ const registry: Registry = {
     summary:
       'Redraw: Refine (one named sprite refines itself, 2+ refine the selection bounding box), or Replace / Blend / Expand of one sprite.',
     describe:
-      "Submits a redraw job. `variant` picks the redraw: `refine` keeps the content and improves it; `replace` draws the sprite's mask area anew with the scene as context; `blend` redraws only the edge band of the sprite's mask; `expand` makes the sprite larger: the sprite's rect plus `expand` (integer sprite pixels per side: positive adds area, negative crops into the sprite so the model does not see that part; at least one side positive; omitted, the Generation Panel's session frame for that sprite) is the target frame, the area past the picture is drawn anew with the scene as context, and the result covers the frame directly above the source, which is never changed. Omitted, `variant` follows the Generation Panel's mode (Refine while the panel shows Generate), as the redraw hotkey does. Replace, Blend and Expand take exactly one id and no `extend`; `expand` applies to Expand only. " +
+      "Submits a redraw job. `variant` picks the redraw: `refine` keeps the content and improves it; `replace` draws the sprite's Replace area anew with the scene as context (`replace-area-edit` selects it; an empty sprite starts with its whole rect, and a Patch or Replace result without an area of its own runs the area it came from again, hiding the earlier results); `blend` redraws only the edge band of the sprite's mask; `expand` makes the sprite larger: the sprite's rect plus `expand` (integer sprite pixels per side: positive adds area, negative crops into the sprite so the model does not see that part; at least one side positive; omitted, the Generation Panel's session frame for that sprite) is the target frame, the area past the picture is drawn anew with the scene as context, and the result covers the frame directly above the source, which is never changed. Omitted, `variant` follows the Generation Panel's mode (Refine while the panel shows Generate), as the redraw hotkey does. Replace, Blend and Expand take exactly one id and no `extend`; `expand` applies to Expand only. " +
       "Refine with exactly one id redraws that sprite's flattened local rect into a new pending sprite directly above its source; with 2+, the selection bbox is redrawn instead. " +
       "`extend` (one id only) redraws the sprite's rect grown by the transparent margins its change-mask band needs, so a band clipped at the rect fits: the extract, the change mask and the result cover the larger rect, the result's rect is that larger rect, and the source itself is never changed. Omitted, it follows the Generation Panel's Extend to fit band toggle for that sprite, which this redraw ends whatever its outcome. " +
       'Availability validates every named id against live state and refuses while a generation is busy (an active job or in-flight preparation, including the extract encode). ' +
-      "Replace and Blend are also unavailable, with the reason reported by a refused dispatch and by `describeAction`, when: more than one sprite is named; the sprite is still rendering; the Union ControlNet support asset is downloading or not available; the sprite's mask is empty; for Blend, the mask has no edge (fully set everywhere) or no other visible sprite lies beneath the band. Expand shares the first three reasons, then refuses a frame that adds no area, one that keeps too little of the picture (under 64 sprite px on an axis, or under the whole side of a smaller sprite), one too narrow to render (a shorter render side under 256 px), and one whose new area is already covered by the picture. " +
+      "Replace and Blend are also unavailable, with the reason reported by a refused dispatch and by `describeAction`, when: more than one sprite is named; the sprite is still rendering; the Union ControlNet support asset is downloading or not available; for Replace, no area is selected; for Blend, the sprite's mask is empty, has no edge (fully set everywhere) or no other visible sprite lies beneath the band. Expand shares the first three reasons, then refuses a frame that adds no area, one that keeps too little of the picture (under 64 sprite px on an axis, or under the whole side of a smaller sprite), one too narrow to render (a shorter render side under 256 px), and one whose new area is already covered by the picture. " +
       'Completion: preparation (encode failure, a source vanishing mid-encode) and refusals resolve `rejected` before any job exists. Once submitted, the result stays pending until the effect settles and reports `applied` with `job` — the job/sprite ids, `terminal` (`completed | failed | cancelled`), and the `detached` flag — plus the separate `caption` outcome for an attached auto-caption; a caption failure never fails the job.',
     schema: z.strictObject({
       type: z.literal('job-redraw'),
@@ -1414,7 +1429,7 @@ const registry: Registry = {
     available: (action) =>
       action.spriteIds.length >= 1 &&
       action.spriteIds.every((id) => spriteById(id) !== undefined) &&
-      !useJobsStore().generationBusy.value &&
+      !workIsBusy() &&
       redrawRefusal(action) === null,
     unavailableReason: (action) => redrawRefusal(action),
     async handle(action) {
@@ -1425,6 +1440,19 @@ const registry: Registry = {
         return generationActionResult(
           await jobs.submitExpand(only, action.params, expandExtensionOf(action)),
         )
+      }
+      const target = variant === 'replace' ? replaceTargetOf(action) : null
+      if (target && only !== undefined) {
+        const { source, area, hide } = target
+        const submission = await jobs.submitReplace(source.id, action.params, 'replace', {
+          area,
+          above: only,
+          hide,
+        })
+        if (submission.submitted) {
+          useReplaceArea().recordAttempt(submission.spriteId, target, 'replace')
+        }
+        return generationActionResult(submission)
       }
       if (variant !== 'refine' && variant !== 'expand' && only !== undefined) {
         return generationActionResult(await jobs.submitReplace(only, action.params, variant))
@@ -1439,6 +1467,67 @@ const registry: Registry = {
         generationActionResult(await jobs.submitRedraw(only, action.params, { extend })),
       )
     },
+  },
+
+  'replace-area-edit': {
+    summary: "Edit one sprite's Replace area: stroke, object at a point, clear, invert, undo.",
+    describe:
+      "Changes which part of the sprite Replace and Patch work on. The area is session state: it is not saved, never changes the sprite's mask, and has its own undo (`undo`, `redo`), apart from the document's. " +
+      "`clear` empties it, `invert` flips it, `sprite-shape` selects what the sprite's mask shows. `stroke` adds or erases one hard-edged brush stroke through `points` in the sprite's own pixels, `sizeRatio` (0.02–1) being the brush diameter as a share of the shorter side. `object` segments the object at `point` (sprite pixels, on painted picture) and adds or subtracts it, grown by 2 % of its longer side. " +
+      'An empty sprite starts with its whole rect, which the first addition replaces. Availability requires an idle sprite. An edit that changes nothing is a no-op; a failed segmentation is rejected with its reason. The snapshot reports the area as `replaceArea`.',
+    schema: z.strictObject({
+      type: z.literal('replace-area-edit'),
+      spriteId: zSpriteId,
+      edit: z.union([
+        z.strictObject({ op: z.enum(['clear', 'invert', 'sprite-shape', 'undo', 'redo']) }),
+        z.strictObject({
+          op: z.literal('stroke'),
+          mode: z.enum(['add', 'erase']),
+          sizeRatio: z.number(),
+          points: z.array(zPoint).min(1).max(4096),
+        }),
+        z.strictObject({
+          op: z.literal('object'),
+          mode: z.enum(['add', 'subtract']),
+          point: zPoint,
+        }),
+      ]),
+    }),
+    available: (action) => spriteById(action.spriteId)?.status.kind === 'idle',
+    async handle({ spriteId, edit }) {
+      const sprite = spriteById(spriteId)
+      if (!sprite) return ACTION_NO_OP
+      const area = useReplaceArea()
+      const before = area.ownArea(sprite)
+      if (edit.op === 'object') {
+        const reason = await useObjectPick().pick(sprite, edit.point, edit.mode)
+        if (reason !== null) return actionRejected(reason)
+      } else if (edit.op === 'stroke') {
+        useAreaBrush().stroke(sprite, edit.points, edit.mode === 'erase', edit.sizeRatio)
+      } else if (edit.op === 'clear') area.clear(spriteId)
+      else if (edit.op === 'invert') area.invert(spriteId)
+      else if (edit.op === 'sprite-shape') area.selectSpriteShape(spriteId)
+      else if (edit.op === 'undo') area.undo(spriteId)
+      else area.redo(spriteId)
+      return area.ownArea(sprite) === before
+        ? ACTION_NO_OP
+        : actionApplied({ affectedSpriteIds: [spriteId] })
+    },
+  },
+
+  'replace-area-patch': {
+    summary: "Fill the sprite's Replace area with the surrounding picture, without a prompt.",
+    describe:
+      "The Generation Panel's Patch: continues the picture around the area across it, in a new patch sprite directly above the named sprite, visible only where it was filled. The fill reaches 1 % past the area and fades over 3 %. " +
+      'Works on the same area as a Replace, including running the area of an earlier Replace result again. ' +
+      'Availability requires one idle sprite with an area, the LaMa support asset, and no generation or other patch running; an unpainted Patch result is refused, because the fill would be identical. Rejected when no picture surrounds the area. Resolves after the command is committed; reports the created patch id, which becomes the selection.',
+    schema: z.strictObject({ type: z.literal('replace-area-patch'), spriteId: zSpriteId }),
+    available: (action) =>
+      spriteById(action.spriteId) !== undefined &&
+      !workIsBusy() &&
+      useAreaPatch().unavailableReason([action.spriteId]) === null,
+    unavailableReason: (action) => useAreaPatch().unavailableReason([action.spriteId]),
+    handle: (action) => useAreaPatch().run(action.spriteId),
   },
 
   'job-cancel-active': {

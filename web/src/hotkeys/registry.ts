@@ -50,9 +50,12 @@ import { useTurn3d } from '@/composables/useTurn3d'
 import { selectBrushMode, toggleBrushMask } from '@/composables/useBrushMode'
 import { useLiquify } from '@/composables/useLiquify'
 import type { LiquifyMode } from '@/types/liquify'
+import { useAreaPatch } from '@/composables/useAreaPatch'
+import { useObjectPick } from '@/composables/useObjectPick'
+import { useReplaceArea } from '@/composables/useReplaceArea'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useSessionState } from '@/composables/useSessionState'
-import { useUiPrefs } from '@/composables/useUiPrefs'
+import { useUiPrefs, type ReplaceAreaTool } from '@/composables/useUiPrefs'
 
 // Brush size nudge (`, / .`): multiplicative steps over the persisted
 // sizeRatio, clamped to the Brush Settings Panel slider range.
@@ -112,6 +115,118 @@ function liquifyModeBindings(): HotkeyBinding[] {
     run: () => useLiquify().setMode(mode),
   }))
 }
+
+/** One key of the Replace area scope, live while a sprite's area is edited. */
+function areaBinding(
+  id: HotkeyBinding['id'],
+  defaultCombo: HotkeyBinding['defaultCombo'],
+  description: string,
+  run: (spriteId: SpriteId) => void,
+  available: (spriteId: SpriteId) => boolean = () => true,
+): HotkeyBinding {
+  const edited = () => useReplaceArea().editing.value?.id
+  return {
+    id,
+    defaultCombo,
+    scope: 'replace-area',
+    group: 'Replace area',
+    description,
+    available: () => {
+      const spriteId = edited()
+      return spriteId !== undefined && available(spriteId)
+    },
+    run: () => {
+      const spriteId = edited()
+      if (spriteId !== undefined) run(spriteId)
+    },
+  }
+}
+
+function chooseAreaTool(tool: ReplaceAreaTool): void {
+  useUiPrefs().replaceAreaTool.value = tool
+}
+
+const areaBrushChosen = (): boolean => useUiPrefs().replaceAreaTool.value === 'brush'
+
+/**
+ * Replace area keys (@doc docs/frontend/replace-area.md#keys): the brush
+ * tool's letters stay in Replace, and undo takes back area edits before it
+ * falls through to the document.
+ */
+const replaceAreaBindings: readonly HotkeyBinding[] = [
+  areaBinding(
+    'replace-area-brush',
+    { key: 'b', modifiers: [] },
+    'Replace area: select with the brush',
+    () => chooseAreaTool('brush'),
+  ),
+  areaBinding(
+    'replace-area-brush-alt',
+    { key: 'v', modifiers: [] },
+    'Replace area: select with the brush (the mask key)',
+    () => chooseAreaTool('brush'),
+  ),
+  areaBinding(
+    'replace-area-object',
+    { key: 'o', modifiers: [] },
+    'Replace area: pick objects (click adds, alt-click takes out)',
+    () => chooseAreaTool('object'),
+  ),
+  areaBinding(
+    'replace-area-flip',
+    { key: 'x', modifiers: [] },
+    'Replace area: switch the brush between Add and Erase',
+    () => {
+      const { erasing } = useReplaceArea()
+      erasing.value = areaBrushChosen() ? !erasing.value : true
+      chooseAreaTool('brush')
+    },
+  ),
+  areaBinding(
+    'replace-area-cycle-object',
+    { key: 'tab', modifiers: [] },
+    'Replace area: next size of the object under the pointer',
+    () => useObjectPick().cycle(),
+    () => useObjectPick().canCycle(),
+  ),
+  areaBinding(
+    'replace-area-undo',
+    { key: 'z', modifiers: ['meta'] },
+    'Replace area: undo the last change of the area',
+    (id) => useReplaceArea().undo(id),
+    (id) => useReplaceArea().canUndo(id),
+  ),
+  areaBinding(
+    'replace-area-redo',
+    { key: 'z', modifiers: ['meta', 'shift'] },
+    'Replace area: redo the next change of the area',
+    (id) => useReplaceArea().redo(id),
+    (id) => useReplaceArea().canRedo(id),
+  ),
+  areaBinding(
+    'replace-area-size-smaller',
+    { key: ',', modifiers: [] },
+    'Replace area: make the brush smaller',
+    () => nudgeBrushSize(1 / BRUSH_SIZE_NUDGE_FACTOR),
+    areaBrushChosen,
+  ),
+  areaBinding(
+    'replace-area-size-larger',
+    { key: '.', modifiers: [] },
+    'Replace area: make the brush larger',
+    () => nudgeBrushSize(BRUSH_SIZE_NUDGE_FACTOR),
+    areaBrushChosen,
+  ),
+  ignoringRepeat(
+    areaBinding(
+      'replace-area-patch',
+      { key: 'p', modifiers: [] },
+      'Patch the area: continue the surrounding picture over it, without a prompt',
+      (spriteId) => void dispatchAction({ type: 'replace-area-patch', spriteId }),
+      (spriteId) => isAvailable({ type: 'replace-area-patch', spriteId }),
+    ),
+  ),
+]
 
 /** Selection ids in array (= z) order — the order hotkey payloads carry. */
 function selectedIdsInZOrder(): SpriteId[] {
@@ -183,9 +298,10 @@ function redrawBinding(...args: Parameters<typeof bindingFor>): HotkeyBinding {
   }
 }
 
-/** Stop whatever heavy work runs: the generation, the Describe request, or both. */
+/** Stop whatever heavy work runs: the generation, a patch, the Describe request. */
 export function cancelRunningWork(): void {
   useDescribe().cancelDescribe()
+  useAreaPatch().cancel()
   const cancel: Action = { type: 'job-cancel-active' }
   if (isAvailable(cancel)) void dispatchAction(cancel)
 }
@@ -388,6 +504,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     available: () => useLiquify().active.value,
     run: () => useLiquify().nudgeSize(BRUSH_SIZE_NUDGE_FACTOR),
   },
+  ...replaceAreaBindings,
   // Tool switching, brush settings, and panel toggles are
   // preference/session state — direct handlers, not document intents.
   {
@@ -762,11 +879,13 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     scope: 'global',
     group: 'Generation',
     defaultCombo: { key: 'escape', modifiers: [] },
-    description: 'Cancel the running generation or Describe',
+    description: 'Cancel the running generation, patch or Describe',
     // The Models dialog handles its own Esc.
     available: () =>
       !useModelsDialog().open.value &&
-      (useDescribe().describing.value || useJobsStore().generationBusy.value),
+      (useDescribe().describing.value ||
+        useAreaPatch().busy.value ||
+        useJobsStore().generationBusy.value),
     run: cancelRunningWork,
   }),
   // ⌘G / ⌘⇧G hijack Chromium's ⌘G find-again / ⌘⇧G find-previous (the

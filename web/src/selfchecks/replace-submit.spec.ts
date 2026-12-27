@@ -4,8 +4,8 @@
 // (variant replace, the change mask always uploaded, the full schedule,
 // never feather, start sigma, auto-colour or grow), the extract and the mask
 // at the crop's render size, the result sprite (the crop's rect in the
-// world, opaque wherever the change mask is above 0, at least the source's
-// mask elsewhere), its provenance (the variant, no band, retain or padding),
+// world, opaque wherever the change mask is above 0; elsewhere transparent for
+// Replace, at least the source's mask for Blend), its provenance (the variant, no band, retain or padding),
 // the refusals that send nothing (an empty mask, Blend without an edge), and
 // undo removing the result. The job transport is stubbed (fetch +
 // WebSocket); no backend needed.
@@ -262,25 +262,28 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
         corners.map(([a]) => a),
       )
 
-      // Its mask: opaque wherever the change mask is above 0, at least the
-      // source's mask over the crop elsewhere.
+      // Its mask: opaque wherever the change mask is above 0. Elsewhere a
+      // Replace is transparent (a patch) and a Blend keeps at least the
+      // source's mask over the crop.
       const resultAlpha = result.mask.ctx.getImageData(0, 0, mask.width, mask.height).data
       const sourceOverCrop = createRasterSurface(mask.width, mask.height)
       drawSourceMask(sourceOverCrop, source, crop.margins)
       const sourceAlpha = sourceOverCrop.ctx.getImageData(0, 0, mask.width, mask.height).data
       let changedNotOpaque = 0
-      let belowSource = 0
+      let wrongElsewhere = 0
       for (let i = 0; i < mask.values.length; i++) {
         const a = resultAlpha[i * 4 + 3] ?? 0
         if ((mask.values[i] ?? 0) > 0) {
           if (a !== 255) changedNotOpaque++
-        } else if (a < (sourceAlpha[i * 4 + 3] ?? 0)) belowSource++
+        } else if (c.kind === 'replace' ? a !== 0 : a < (sourceAlpha[i * 4 + 3] ?? 0)) {
+          wrongElsewhere++
+        }
       }
       check(
-        `${c.label}: result mask opaque where changed, ≥ source elsewhere`,
-        changedNotOpaque === 0 && belowSource === 0,
-        { changedNotOpaque, belowSource },
-        { changedNotOpaque: 0, belowSource: 0 },
+        `${c.label}: result mask opaque where changed, right elsewhere`,
+        changedNotOpaque === 0 && wrongElsewhere === 0,
+        { changedNotOpaque, wrongElsewhere },
+        { changedNotOpaque: 0, wrongElsewhere: 0 },
       )
 
       const prov = result.provenance

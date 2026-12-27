@@ -91,9 +91,11 @@ import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useToastStore } from '@/composables/useToastStore'
 import { useSfwNotice } from '@/composables/useSfwNotice'
 import { useCommandStack } from '@/composables/useCommandStack'
+import { documentWithout } from '@/composables/useReplaceArea'
 import { useSessionState } from '@/composables/useSessionState'
 import { captionSpriteName } from '@/composables/useSpriteName'
 import {
+  type AnyCommand,
   createCommandId,
   type SubmitRedrawCommand,
   type SubmitTextToImageCommand,
@@ -426,6 +428,22 @@ export function detachGenerationEffect(spriteId: SpriteId): UndoOutcome | void {
   return 'nonRedoable'
 }
 
+/** The live submission command of `spriteId`, while it is on the undo stack. */
+function submissionCommandOf(spriteId: SpriteId): AnyCommand | undefined {
+  return useCommandStack().stack.value.undoable.find(
+    (c) => c.kind === 'submitRedraw' && c.sprite.id === spriteId,
+  )
+}
+
+/**
+ * Show the earlier results a repeated Replace hid when it brings no result
+ * of its own: its command's undo does not run then.
+ */
+function showHiddenBy(command: AnyCommand | undefined): void {
+  if (command?.kind !== 'submitRedraw') return
+  for (const id of command.hiddenSpriteIds) useDocumentStore().setVisible(id, true)
+}
+
 /**
  * Remove the pending sprite of a cancelled or `blocked` submission, together
  * with its submission command — there is no result to redo. Selection
@@ -439,6 +457,7 @@ function retractSubmission(spriteId: SpriteId): void {
   )
   const command = index >= 0 ? undoable[index] : undefined
   if (index >= 0) undoable.splice(index, 1)
+  showHiddenBy(command)
   const session = useSessionState()
   const wasSelected = session.selectedSpriteIds.value.has(spriteId)
   useDocumentStore().removeSprite(spriteId)
@@ -498,26 +517,31 @@ function createSubmitTextToImageCommand(
  * the descendant rule: directly above the single source, or above the
  * shared block's topmost member, else top of the stack — and joins the
  * source's group block through `insertSpriteAbove` (contiguity invariant).
- * `undo` mirrors the text-to-image command.
+ * `undo` mirrors the text-to-image command. A Replace that runs an area
+ * again passes the selected earlier result as its one source and the earlier
+ * results it takes the place of as `hiddenSpriteIds`.
  */
 function createSubmitRedrawCommand(
   sprite: CanvasSprite,
   params: GenerationParams,
   sourceIds: SpriteId[],
+  hiddenSpriteIds: SpriteId[] = [],
 ): SubmitRedrawCommand {
   return {
     id: createCommandId(),
     kind: 'submitRedraw',
     createdSpriteIds: [sprite.id],
     deletedSpriteIds: [],
-    modifiedSpriteIds: [],
+    modifiedSpriteIds: [...hiddenSpriteIds],
     sprite,
     params,
     sourceIds,
+    hiddenSpriteIds,
     selectionOnExec: { replace: [sprite.id] },
     selectionOnUndo: { replace: sourceIds },
     exec() {
       const doc = useDocumentStore()
+      for (const id of hiddenSpriteIds) doc.setVisible(id, false)
       const exists = (id: SpriteId): boolean => doc.sprites.value.some((o) => o.id === id)
       if (sourceIds.length === 1) {
         const parentId = sourceIds[0]!
@@ -538,7 +562,9 @@ function createSubmitRedrawCommand(
       doc.addSprite(sprite)
     },
     undo() {
-      useDocumentStore().removeSprite(sprite.id)
+      const doc = useDocumentStore()
+      doc.removeSprite(sprite.id)
+      for (const id of hiddenSpriteIds) doc.setVisible(id, true)
       return detachGenerationEffect(sprite.id)
     },
   }
@@ -735,6 +761,7 @@ function startGenerationEffect(
       // Attached failure keeps the latest frame idle; the error toast
       // carries the message and a re-check keeps the burger marker current.
       doc.setStatusIdle(spriteId)
+      showHiddenBy(submissionCommandOf(spriteId))
       toast.push(formatJobFailure(err), 'error')
       void setupCheck.recheck()
     },
@@ -938,10 +965,20 @@ async function submitRedraw(
   return { submitted: true, jobId, spriteId: sprite.id, settled: settlement.settled }
 }
 
+/** What a Replace works on besides its source (@doc docs/frontend/replace-area.md#running-again). */
+interface ReplaceSubmitOptions {
+  /** The area to draw anew, in the source's pixels; its alpha mask when omitted. */
+  area?: RasterSurface
+  /** The selected earlier result a repeated run goes above. */
+  above?: SpriteId
+  /** Visible earlier results of the area: left out of the context and hidden. */
+  hide?: SpriteId[]
+}
+
 /**
  * Single-sprite Replace or Blend (@doc docs/backend/replace.md): the
- * sprite's mask decides what is drawn anew (`kind`), over a crop around it
- * in the sprite's own frame. The extract is the flattened scene over the
+ * selection (Replace's area, Blend's alpha mask) decides what is drawn anew
+ * (`kind`), over a crop around it in the sprite's own frame. The extract is the flattened scene over the
  * crop, the change mask is built completely here and always uploaded, and
  * the job runs the backend's fixed replace recipe on the full schedule.
  * The result covers the crop, directly above the source, which is never
@@ -951,6 +988,7 @@ async function submitReplace(
   sourceSpriteId: SpriteId,
   params: GenerationParams,
   kind: ReplaceShapeKind,
+  options: ReplaceSubmitOptions = {},
 ): Promise<GenerationSubmission> {
   if (refuseBusy()) return { submitted: false, reason: 'A generation is already running' }
   const doc = useDocumentStore()
@@ -960,7 +998,10 @@ async function submitReplace(
     return { submitted: false, reason: 'Source sprite not found' }
   }
 
-  const built = replaceShape(source, kind, sceneBoundsInSource(doc.document.value, source))
+  const hide = options.hide ?? []
+  const above = options.above ?? sourceSpriteId
+  const scene = documentWithout(doc.document.value, hide)
+  const built = replaceShape(source, kind, sceneBoundsInSource(scene, source), options.area)
   if (!built.ok) {
     const reason = replaceRefusalMessage(built.reason)
     useToastStore().push(reason, 'error')
@@ -971,7 +1012,7 @@ async function submitReplace(
   // The extract and the crop's render size both come from the size
   // contract on the crop's size in the source's pixels, so they agree by
   // construction; a disagreement would misplace the mask, so it refuses.
-  const extract = extractFlattenedClip(doc.document.value, sourceSpriteId, crop.margins)
+  const extract = extractFlattenedClip(scene, sourceSpriteId, crop.margins)
   const { width, height } = extract
   if (width !== built.shape.mask.width || height !== built.shape.mask.height) {
     const reason = 'The crop and its change mask disagree in size'
@@ -1021,10 +1062,12 @@ async function submitReplace(
     },
     mask,
     crop.margins,
+    kind,
   )
   preparing.value = false
   const settlement = deferredSettlement()
-  commitPreparedCommand(createSubmitRedrawCommand(sprite, params, [sourceSpriteId]))
+  const target = doc.sprites.value.some((o) => o.id === above) ? above : sourceSpriteId
+  commitPreparedCommand(createSubmitRedrawCommand(sprite, params, [target], hide))
   startGenerationEffect(
     {
       jobId,

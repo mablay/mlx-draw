@@ -9,9 +9,9 @@
   - Refine (@doc docs/frontend/redraw-change-mask.md#seeing-the-mask): while
     the user adjusts a redraw control or points at the redraw controls.
   - Replace and Blend (@doc docs/backend/replace.md#shapes-that-work):
-    always, with a dashed outline of the crop the backend renders
+    while the pointer is over the panel, with a dashed outline of the crop the backend renders
     (@doc docs/backend/replace.md#the-extract), at a constant width and dash
-    on screen.
+    on screen; over the Patch button, what a patch would fill, without it.
   - Expand: while the frame shows, the hole a submission would send, cut to
     the frame; no crop outline, since the frame's own outline (drawn by
     ExpandFrameHandles) is the outline.
@@ -70,7 +70,7 @@ const nodes = computed(() => {
       globalCompositeOperation: 'source-in' as GlobalCompositeOperation,
       listening: false,
     },
-    outline: replace
+    outline: replace?.outline
       ? {
           points: replace.outline.flatMap((p) => [p.x, p.y]),
           closed: true,

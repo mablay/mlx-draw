@@ -4,7 +4,9 @@
   Renders the marquee select rect and the empty-sprite tool's bbox preview
   during a drag, and Expand's frame with its handles (ExpandFrameHandles);
   while that frame shows, the Transformer is detached from its nodes, so
-  the frame's handles are the only ones on the sprite. Stacked below the mask view (z2), magic-mask overlay (z3),
+  the frame's handles are the only ones on the sprite. While a Replace area
+  is edited, the Transformer keeps its thin border, so the selection stays
+  readable, and loses its handles: a press there draws on the area. Stacked below the mask view (z2), magic-mask overlay (z3),
   and brush cursor (z4) layers. The Konva.Transformer is
   created imperatively in onMounted (rather than via <v-transformer>) so
   we can fully control when its `nodes(...)` is set and when its event
@@ -58,6 +60,7 @@ import { snapshotTransform, type TransformSnapshot } from '@/canvas/geometry'
 import { withTopEdgeRotation } from '@/canvas/orientation'
 import { dispatchAction } from '@/application/actions'
 import { useExpandPreview } from '@/composables/useExpandPreview'
+import { useReplaceArea } from '@/composables/useReplaceArea'
 import ExpandFrameHandles from './ExpandFrameHandles.vue'
 import type { SpriteId, Transform } from '@/types/canvas'
 
@@ -66,6 +69,7 @@ const doc = useDocumentReader()
 const marquee = useMarquee()
 const emptySpriteBbox = useEmptySpriteBbox()
 const expandPreview = useExpandPreview()
+const replaceArea = useReplaceArea()
 
 // The overlay draws in world coordinates, so the stage zoom multiplies any
 // stroke width on screen. Dividing by the zoom keeps the dashed previews at
@@ -76,6 +80,17 @@ const screenScale = computed(() => {
 })
 
 const layerRef = ref<{ getNode: () => Konva.Layer } | null>(null)
+
+const ANCHORS = [
+  'top-left',
+  'top-right',
+  'bottom-left',
+  'bottom-right',
+  'middle-left',
+  'middle-right',
+  'top-center',
+  'bottom-center',
+]
 
 let transformer: Konva.Transformer | null = null
 
@@ -151,6 +166,10 @@ function refreshTransformer(): void {
     const node = stage.findOne<Konva.Group>(`.sprite-${id}`)
     if (node) nodes.push(node)
   }
+  const handles = replaceArea.editing.value === null
+  transformer.enabledAnchors(handles ? ANCHORS : [])
+  transformer.rotateEnabled(handles)
+  transformer.listening(handles)
   transformer.nodes(nodes)
   // The frame's rotation puts the rotate handle on the sprite's own top edge.
   const [only] = nodes
@@ -194,16 +213,7 @@ onMounted(() => {
     // would move the rotate handle to the bottom; refreshTransformer sets the
     // rotation instead.
     useSingleNodeRotation: false,
-    enabledAnchors: [
-      'top-left',
-      'top-right',
-      'bottom-left',
-      'bottom-right',
-      'middle-left',
-      'middle-right',
-      'top-center',
-      'bottom-center',
-    ],
+    enabledAnchors: ANCHORS,
     borderStroke: '#4f8cff',
     anchorStroke: '#4f8cff',
     anchorFill: '#ffffff',
@@ -233,7 +243,7 @@ const selectedFrames = computed(() =>
 watch(
   () =>
     Array.from(session.selectedSpriteIds.value).join(',') +
-    `|${expandPreview.frameShown.value}|${selectedFrames.value}`,
+    `|${expandPreview.frameShown.value}|${replaceArea.editing.value !== null}|${selectedFrames.value}`,
   async () => {
     await nextTick()
     refreshTransformer()

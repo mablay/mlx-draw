@@ -16,7 +16,12 @@
   paintable sprite, never over empty canvas (a stroke does nothing
   there) or chrome — and replaces the native cursor while visible.
 
-  The same hover feeds the brush live preview (composables/useBrushPreview.ts):
+  While a Replace area is edited with the brush, the ring shows its
+  footprint in blue, dashed while it erases
+  (@doc docs/frontend/replace-area.md#the-brush); with Object chosen, the
+  native crosshair marks where a click picks.
+
+  The brush tool's hover also feeds the brush live preview (composables/useBrushPreview.ts):
   the hovered sprite shows how it would look after a click at the
   pointer. This layer only reports the hover; the preview renders in the
   sprite's own node, below every sprite stacked above it.
@@ -38,12 +43,15 @@ import { useStagePointerHover } from '@/composables/useStagePointerHover'
 import { brushTargetFor, isMaskMode } from '@/types/brush'
 import { localCircleToWorldEllipse } from '@/tools/brush-coords'
 import { resolveBrushHover } from '@/tools/brush-hover'
-import { CONTENT_STROKE, ERASE_STROKE, RUBYLITH_STROKE } from '@/tools/mode-colors'
+import { resolveAreaHover } from '@/tools/replace-area-tool'
+import { useReplaceArea } from '@/composables/useReplaceArea'
+import { AREA_STROKE, CONTENT_STROKE, ERASE_STROKE, RUBYLITH_STROKE } from '@/tools/mode-colors'
 
 const session = useSessionState()
 const doc = useDocumentReader()
 const prefs = useUiPrefs()
 const preview = useBrushPreview()
+const replaceArea = useReplaceArea()
 
 const layerRef = ref<{ getNode: () => Konva.Layer } | null>(null)
 
@@ -83,25 +91,43 @@ const hover = computed(() => {
   )
 })
 
+// The edited Replace area's sprite under the pointer.
+const areaHover = computed(() => {
+  if (!replaceArea.editing.value) return null
+  const screen = pointerScreen.value
+  const stage = layerRef.value?.getNode()?.getStage() ?? null
+  if (!pointerOverCanvas.value || !screen || !stage) return null
+  void doc.canvasSettings.value
+  return resolveAreaHover(stage, screen, prefs.lastBrushSettings.value)
+})
+const picksObject = computed(
+  () => areaHover.value?.inside === true && prefs.replaceAreaTool.value === 'object',
+)
+
 // The stamp is a circle in the target's local raster space (radius from
 // the same helper the engine stamps with); the ring is that circle mapped
 // to world space through the target's transform.
 const ring = computed(() => {
-  const h = hover.value
+  const area = areaHover.value
+  const paintsArea = area?.paints === true && prefs.replaceAreaTool.value === 'brush'
+  const h = paintsArea ? area : hover.value
   if (!h) return null
   const zoom = doc.canvasSettings.value.zoom
   const screenScale = zoom > 0 ? 1 / zoom : 1
   const ellipse = localCircleToWorldEllipse(h.node, h.local, h.radius)
   const mode = prefs.lastBrushMode.value
   const alphaMode = isMaskMode(mode)
-  const subtracting = mode === 'erase' || mode === 'mask-hide'
+  const subtracting = paintsArea
+    ? replaceArea.erasing.value
+    : mode === 'erase' || mode === 'mask-hide'
+  const modeStroke = alphaMode ? (subtracting ? ERASE_STROKE : RUBYLITH_STROKE) : CONTENT_STROKE
   return {
     x: ellipse.x,
     y: ellipse.y,
     radiusX: ellipse.radiusX,
     radiusY: ellipse.radiusY,
     rotation: ellipse.rotationDegrees,
-    stroke: alphaMode ? (subtracting ? ERASE_STROKE : RUBYLITH_STROKE) : CONTENT_STROKE,
+    stroke: paintsArea ? AREA_STROKE : modeStroke,
     strokeWidth: screenScale,
     ...(subtracting ? { dash: [4 * screenScale, 3 * screenScale] } : {}),
   }
@@ -135,10 +161,11 @@ watch(
   () =>
     [
       ring.value !== null || (session.eyedropperActive.value && pointerOverCanvas.value),
+      picksObject.value,
       stageContainer.value,
     ] as const,
-  ([visible, container]) => {
-    if (container) container.style.cursor = visible ? 'none' : ''
+  ([visible, picks, container]) => {
+    if (container) container.style.cursor = visible ? 'none' : picks ? 'crosshair' : ''
   },
 )
 

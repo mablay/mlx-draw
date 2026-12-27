@@ -41,6 +41,7 @@ import {
 } from '@/canvas/changeMask'
 import { spriteWorldTransform } from '@/canvas/geometry'
 import type { ExpandPlan } from '@/canvas/expandPlan'
+import type { ReplaceShapeKind } from '@/canvas/replaceMask'
 import { randomUuid } from '@/lib/uuid'
 import { neutralEffects } from '@/canvas/effects'
 import { renderTextInto } from '@/canvas/text'
@@ -355,10 +356,11 @@ export function buildRedrawPendingSprite(
  * Pending triplet for a Replace or Blend result
  * (@doc docs/backend/replace.md#the-extract): it covers the crop, given as
  * signed margins around the source's rect, in the source's own frame
- * (position, rotation and scale from its transform). Its mask is the
- * source's mask over the crop, raised to opaque wherever the change mask is
- * above 0: the backend's output is already blended there, and the result
- * is the complete object (a Blend result keeps the core it did not redraw).
+ * (position, rotation and scale from its transform). Its mask is opaque
+ * wherever the change mask is above 0, because the backend's output is
+ * already blended there. A Replace result shows nothing else: it is a patch
+ * over the scene. A Blend result also shows the source's own mask, so it is
+ * the complete cut-out with the core that was not redrawn.
  */
 export function buildReplacePendingSprite(
   source: CanvasSprite,
@@ -367,12 +369,15 @@ export function buildReplacePendingSprite(
   provenance: GenerationProvenance,
   changeMask: ChangeMask,
   margins: SpriteMargins,
+  kind: ReplaceShapeKind,
 ): CanvasSprite {
   const { width, height } = extract
   const triplet = createCanvasSpriteTriplet(width, height)
   triplet.content.ctx.drawImage(createPlaceholderRaster(extract).canvas, 0, 0)
   triplet.content.markDirty()
-  drawSourceMask(triplet.mask, source, margins)
+  // The factory's opaque white is cleared first, for either kind.
+  if (kind === 'blend') drawSourceMask(triplet.mask, source, margins)
+  else triplet.mask.ctx.clearRect(0, 0, width, height)
   triplet.mask.markDirty()
   raiseAlphaToOpaqueWhereChanged(triplet.mask, changeMask)
   return buildPendingSpriteFromTriplet(

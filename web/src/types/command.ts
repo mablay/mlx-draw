@@ -593,7 +593,8 @@ export interface ImportImageCommand extends Command {
 interface WithinMaskCommand extends Command {
   created: CanvasSprite[]
   sourceSpriteId: SpriteId | null
-  frameSpriteId: SpriteId
+  /** Null for a patch made without a Magic Mask session (@doc docs/frontend/replace-area.md#patch). */
+  frameSpriteId: SpriteId | null
 }
 
 /** Magic Mask **Copy**: one cut-out of the flattened picture inside the mask, selected. */
@@ -608,6 +609,8 @@ export interface CopyWithinMaskCommand extends WithinMaskCommand {
  */
 export interface RemoveWithinMaskCommand extends WithinMaskCommand {
   kind: 'removeWithinMask'
+  /** Earlier results of the same area: hidden by exec, shown again by undo. */
+  hiddenSpriteIds: SpriteId[]
 }
 
 /**
@@ -664,6 +667,11 @@ export interface SubmitRedrawCommand extends Command {
   sprite: CanvasSprite
   params: GenerationParams
   sourceIds: SpriteId[]
+  /**
+   * Earlier results of the same Replace area, visible at submission: hidden
+   * by exec, shown again by undo and when the job is retracted or fails.
+   */
+  hiddenSpriteIds: SpriteId[]
 }
 
 /**

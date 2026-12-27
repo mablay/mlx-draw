@@ -14,11 +14,7 @@
 import { nextTick } from 'vue'
 import { actionDescription, dispatchAction, isAvailable } from '@/application/actions'
 import { snapshot } from '@/application/agentBridge'
-import {
-  disablesBlendCell,
-  replaceUnavailableReason,
-  replacesWholeRect,
-} from '@/application/replaceAvailability'
+import { disablesBlendCell, replaceUnavailableReason } from '@/application/replaceAvailability'
 import type { ModelsInfo, SupportAssetInfo, SupportAssetState } from '@/backend/base'
 import { createRasterSurface } from '@/canvas/raster'
 import { createEmptySprite } from '@/canvas/sprite'
@@ -218,8 +214,12 @@ export async function runReplaceAvailabilitySelfCheck(): Promise<CheckResult[]> 
       false,
     )
     check('replace of a fully set mask is allowed', reason('replace', [plain]), null)
-    check('a fully set mask redraws the whole rect', replacesWholeRect(plain), true)
-    check('a soft disc does not redraw the whole rect', replacesWholeRect(blendable), false)
+    check(
+      'replace without an area asks for one',
+      replaceUnavailableReason('replace', [plain.id], doc.document.value, asset('ready'), null)
+        ?.code,
+      'no-area',
+    )
 
     // -- the setup check: listed, labelled, never blocking ----------------
     const setup = useSetupCheck()

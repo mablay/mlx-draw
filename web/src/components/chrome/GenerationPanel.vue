@@ -30,14 +30,17 @@
   the currently selected sprite's provenance pre-populates the form (and
   the mode) on selection change so the user can iterate. Generate is
   text-to-image; Refine is a flattened-clip repaint of the selected sprite
-  (with padding % and retain % fields); Replace draws the sprite's mask
-  area anew with the scene as context, Blend only the edge band of its
-  mask, both with a fixed recipe; Expand makes the sprite larger: the
+  (with padding % and retain % fields); Replace draws an area the user
+  selects on the canvas anew with the scene as context, Blend only the edge
+  band of the sprite's mask, both with a fixed recipe; Expand makes the sprite larger: the
   sprite's session frame is drawn anew past the picture's edges, with the
   same fixed recipe. Effort left blank is auto: the remaining
   steps at the retain start point in Refine, the whole schedule otherwise.
   Submit dispatches the job-generate / job-redraw actions (the MLX backend
-  through the generation effect runtime). The
+  through the generation effect runtime). Replace shows the area's controls
+  in the band's place and two buttons instead of one: Patch fills the area
+  without a prompt, Replace draws what the prompt describes
+  (@doc docs/frontend/replace-area.md#patch-and-replace). The
   describe button flattens the selected
   sprite and asks the VLM to replace
   the prompt field with a description of it — it is offered whenever the
@@ -54,6 +57,8 @@
     class="generation-panel"
     :class="{ 'session-panel-waiting': awaitingSprite }"
     @keydown="onPanelKeydown"
+    @pointerenter="replacePreview.setHover('panel')"
+    @pointerleave="replacePreview.setHover(null)"
   >
     <p v-if="awaitingSprite" class="hint-line">
       Click a sprite to generate from or refine it, or drag a rect to start with a new empty sprite
@@ -262,6 +267,50 @@
                 Reset frame
               </button>
             </div>
+            <!-- Replace's area controls in the band's place. -->
+            <div class="area" :class="{ hidden: !showArea }" :inert="!showArea">
+              <div class="segments" role="group" aria-label="Select the area with">
+                <button
+                  v-for="cell in AREA_TOOLS"
+                  :key="cell.tool"
+                  :class="{ active: prefs.replaceAreaTool.value === cell.tool }"
+                  :aria-pressed="prefs.replaceAreaTool.value === cell.tool"
+                  :title="cell.title()"
+                  @click="prefs.replaceAreaTool.value = cell.tool"
+                >
+                  <AppIcon :name="cell.icon" :size="14" />
+                  {{ cell.label }}
+                </button>
+              </div>
+              <div
+                v-if="prefs.replaceAreaTool.value === 'brush'"
+                class="segments"
+                role="group"
+                aria-label="Brush direction"
+              >
+                <button
+                  v-for="cell in AREA_DIRECTIONS"
+                  :key="cell.label"
+                  :class="{ active: replaceArea.erasing.value === cell.erasing }"
+                  :aria-pressed="replaceArea.erasing.value === cell.erasing"
+                  :title="areaFlipTitle"
+                  @click="replaceArea.erasing.value = cell.erasing"
+                >
+                  {{ cell.label }}
+                </button>
+              </div>
+              <span v-else class="area-note">Click adds, alt-click takes out</span>
+              <div class="area-edits">
+                <button title="Select nothing" @click="editArea('clear')">Clear</button>
+                <button title="Select everything else" @click="editArea('invert')">Invert</button>
+              </div>
+              <button
+                title="Select what the sprite's mask shows: a cut-out's shape, a picture's whole rect"
+                @click="editArea('sprite-shape')"
+              >
+                Use sprite shape
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -339,7 +388,33 @@
             <span>Auto-color</span>
           </label>
         </div>
-        <button class="submit" :disabled="submitDisabled" @click="() => onSubmit()">
+        <!-- Each button has its own reason to be off, as its tooltip. The
+             wrapper takes the pointer, which a disabled button does not
+             report. -->
+        <div v-if="mode === 'replace' && !jobsActive" class="submit-pair">
+          <span
+            @pointerenter="replacePreview.setHover('patch')"
+            @pointerleave="replacePreview.setHover('panel')"
+          >
+            <button
+              class="patch"
+              :disabled="patchReason !== null || patching"
+              :title="patchReason ?? patchTitle"
+              @click="onPatch"
+            >
+              {{ patching ? 'Patching…' : 'Patch' }}
+            </button>
+          </span>
+          <button
+            class="submit"
+            :disabled="submitDisabled"
+            :title="replaceReason?.message ?? 'Draw what the prompt describes over the area'"
+            @click="() => onSubmit()"
+          >
+            Replace
+          </button>
+        </div>
+        <button v-else class="submit" :disabled="submitDisabled" @click="() => onSubmit()">
           {{ submitLabel }}
         </button>
 
@@ -354,20 +429,19 @@
     </div>
 
     <!-- Replace / Blend / Expand: why this mode cannot run now (the same reason a
-         dispatched action is refused with), else the whole-rect hint, which
-         does not block. A frame that adds nothing yet shows Expand's
-         guidance in the hint line instead of its reason. -->
+         dispatched action is refused with), else Replace's guidance about its
+         area, which does not block. A frame that adds nothing yet shows
+         Expand's guidance in the hint line instead of its reason. -->
     <div v-if="replaceBlocker !== null && setupReady && !jobsActive" class="blockers">
       <span>{{ replaceBlocker }}</span>
       <button v-if="replaceNotEnabled" class="open-setup" @click="requireFeature('replace')">
         {{ replaceReason?.code === 'asset-downloading' ? 'Progress' : 'Enable…' }}
       </button>
     </div>
-    <div v-else-if="wholeRectHint && setupReady && !jobsActive" class="hint">
-      <span
-        >Replace redraws the whole rect. For a new subject, paint its shape with the mask
-        brush.</span
-      >
+    <!-- The line keeps its place while an area is edited, so the panel does
+         not move under the pointer when the first stroke lands. -->
+    <div v-else-if="showArea && !jobsActive" class="hint" :class="{ hidden: areaHint === null }">
+      <span>{{ areaHint ?? '\u00a0' }}</span>
     </div>
     <!-- Expand: the zero-frame guidance, else the frame's soft warnings
          (never blocking). -->
@@ -397,7 +471,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useSessionState } from '@/composables/useSessionState'
-import { useUiPrefs, type GenerationPanelMode } from '@/composables/useUiPrefs'
+import {
+  useUiPrefs,
+  type GenerationPanelMode,
+  type ReplaceAreaTool,
+} from '@/composables/useUiPrefs'
 import {
   REDRAW_VARIANT_LABEL,
   busyLabelForJob,
@@ -413,10 +491,12 @@ import {
   disablesBlendCell,
   expandUnavailableReason,
   replaceUnavailableReason,
-  replacesWholeRect,
 } from '@/application/replaceAvailability'
 import { featureStatus, requireFeature } from '@/composables/useFeatures'
 import { useToastStore } from '@/composables/useToastStore'
+import { useAreaPatch } from '@/composables/useAreaPatch'
+import { useReplaceArea } from '@/composables/useReplaceArea'
+import { useReplacePreview } from '@/composables/useReplacePreview'
 import { useExpandPreview } from '@/composables/useExpandPreview'
 import { extractFlattenedClip } from '@/canvas/render'
 import { expandReadoutLines } from '@/canvas/expandHandles'
@@ -448,6 +528,7 @@ import { useVoiceRecorder } from '@/composables/useVoiceRecorder'
 import { useSetupCheck } from '@/composables/useSetupCheck'
 import { matchesHotkey } from '@/hotkeys/config'
 import { hotkeyLabel } from '@/hotkeys/format'
+import type { HotkeyId } from '@/types/hotkey'
 import { cancelRunningWork } from '@/hotkeys/registry'
 
 const doc = useDocumentReader()
@@ -487,6 +568,9 @@ const maskPreview = useChangeMaskPreview()
 const redrawExtension = useRedrawExtension()
 const expandFrame = useExpandFrame()
 const expandPreview = useExpandPreview()
+const replaceArea = useReplaceArea()
+const replacePreview = useReplacePreview()
+const areaPatch = useAreaPatch()
 // The target exists only in Refine, so the band column shows only there.
 const showBand = computed(() => maskPreview.target.value !== null)
 // The band column keeps its space for any single selection, so the panel's
@@ -502,6 +586,10 @@ const maskEmpty = computed(() => maskPreview.strongest.value === 0)
 // Expand's reasons, for the session frame, show there too.
 const controlnetStatus = computed(() => checkpoints.modelsInfo.value?.support_assets.controlnet)
 const selectedIds = computed(() => Array.from(session.selectedSpriteIds.value))
+// What Patch and Replace work on for the selected sprite; null without an area.
+const areaTarget = computed(() =>
+  selectedIds.value.length === 1 ? replaceArea.targetFor(selectedIds.value[0]!) : null,
+)
 const replaceReason = computed(() => {
   const m = mode.value
   if (!visible.value || selectedIds.value.length === 0) return null
@@ -515,13 +603,20 @@ const replaceReason = computed(() => {
     )
   }
   if (m !== 'replace' && m !== 'blend') return null
-  return replaceUnavailableReason(m, selectedIds.value, doc.document.value, controlnetStatus.value)
+  return replaceUnavailableReason(
+    m,
+    selectedIds.value,
+    doc.document.value,
+    controlnetStatus.value,
+    m === 'replace' ? areaTarget.value : undefined,
+  )
 })
-// A frame that adds no area is the starting point, not a fault: its
-// guidance shows in the hint line instead (submit stays disabled).
+// A frame that adds no area, or no area selected yet, is the starting
+// point, not a fault: its guidance shows in the hint line instead (submit stays disabled).
 const replaceBlocker = computed(() => {
   const reason = replaceReason.value
-  return reason === null || reason.code === 'no-extension' ? null : reason.message
+  if (reason === null || reason.code === 'no-extension' || reason.code === 'no-area') return null
+  return reason.message
 })
 const blendCellReason = computed(() => {
   if (!visible.value || selectedIds.value.length !== 1) return undefined
@@ -534,13 +629,80 @@ const blendCellReason = computed(() => {
   return disablesBlendCell(reason) ? reason!.message : undefined
 })
 const blendCellDisabled = computed(() => blendCellReason.value !== undefined)
-// A fully set mask (a fresh empty sprite, a plain image) makes Replace
-// redraw the whole rect: allowed, with a hint towards painting a shape.
-const wholeRectHint = computed(() => {
-  if (!visible.value || mode.value !== 'replace' || replaceReason.value !== null) return false
-  if (selectedIds.value.length !== 1) return false
-  const sprite = doc.sprites.value.find((o) => o.id === selectedIds.value[0])
-  return sprite !== undefined && replacesWholeRect(sprite)
+
+// Replace's area: its controls, Patch, and the hint line about it.
+const AREA_TOOLS: readonly {
+  tool: ReplaceAreaTool
+  icon: IconName
+  label: string
+  title: () => string
+}[] = [
+  {
+    tool: 'brush',
+    icon: 'tool.brush',
+    label: 'Brush',
+    title: () => withKey('Draw the area on the sprite', 'replace-area-brush'),
+  },
+  {
+    tool: 'object',
+    icon: 'tool.magic-mask',
+    label: 'Object',
+    title: () => withKey('Click objects to select them', 'replace-area-object'),
+  },
+]
+const AREA_DIRECTIONS = [
+  { erasing: false, label: 'Add' },
+  { erasing: true, label: 'Erase' },
+] as const
+function withKey(text: string, id: HotkeyId): string {
+  const key = hotkeyLabel(id)
+  return key ? `${text} (${key})` : text
+}
+const areaFlipTitle = computed(() =>
+  withKey('Whether the brush adds area or takes it away', 'replace-area-flip'),
+)
+const showArea = computed(() => replaceArea.editing.value !== null)
+function editArea(op: 'clear' | 'invert' | 'sprite-shape'): void {
+  const sprite = replaceArea.editing.value
+  if (sprite) void dispatchAction({ type: 'replace-area-edit', spriteId: sprite.id, edit: { op } })
+}
+
+const patching = areaPatch.busy
+const patchReason = computed(() =>
+  jobs.generationBusy.value
+    ? 'A generation is running'
+    : areaPatch.unavailableReason(selectedIds.value),
+)
+const patchTitle = computed(() =>
+  withKey(
+    'Continue the surrounding picture over the area, without the prompt',
+    'replace-area-patch',
+  ),
+)
+function onPatch(): void {
+  const [spriteId] = selectedIds.value
+  if (spriteId) void dispatchAction({ type: 'replace-area-patch', spriteId })
+}
+
+const areaHint = computed<string | null>(() => {
+  const sprite = replaceArea.editing.value
+  if (!sprite) return null
+  const target = areaTarget.value
+  if (!target) return 'Paint an area or pick an object on the sprite, then Patch or Replace it.'
+  if (target.rerunOf === null) return null
+  const again = 'Same area as before. Paint to select a new one.'
+  const made = sprite.provenance
+  const { seedMode, seed, prompt, model } = prefs.lastGenerationParams.value
+  const samePicture =
+    target.rerunOf === 'replace' &&
+    seedMode === 'fixed' &&
+    made?.mode === 'redraw' &&
+    made.seed === seed &&
+    made.prompt === prompt &&
+    made.model === model
+  return samePicture
+    ? `${again} With the seed fixed and the same prompt, Replace gives the same picture.`
+    : again
 })
 // Without its model, submit stays clickable and opens the feature dialog.
 const replaceNotEnabled = computed(
@@ -551,6 +713,7 @@ const replaceNotEnabled = computed(
 const submitDisabled = computed(
   () =>
     jobsActive.value ||
+    patching.value ||
     !setupReady.value ||
     maskEmpty.value ||
     (replaceReason.value !== null && !replaceNotEnabled.value),
@@ -608,6 +771,8 @@ watch(
   () => nextTick(resizeTextarea),
 )
 watch(visible, (v) => v && nextTick(resizeTextarea))
+// A panel that disappears under the pointer reports no leave.
+watch(visible, (v) => v || replacePreview.setHover(null))
 onMounted(resizeTextarea)
 
 // Setup Check gating: submit stays disabled with a readable reason until
@@ -948,7 +1113,7 @@ async function onDescribe(): Promise<void> {
 // answers the cancel binding for them.
 function onPanelKeydown(event: KeyboardEvent): void {
   if (!isEditableTarget(event) || !matchesHotkey(event, 'cancel-work')) return
-  if (event.repeat || !(describing.value || jobs.generationBusy.value)) return
+  if (event.repeat || !(describing.value || patching.value || jobs.generationBusy.value)) return
   event.preventDefault()
   cancelRunningWork()
 }
@@ -1099,8 +1264,14 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   justify-content: space-between;
   gap: 8px;
 }
-.submit {
+.submit,
+.patch {
   width: 100%;
+}
+.submit-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
 }
 /* Under the model picker: the vertical mode cells, the
    labeled effort/retain/padding rows, and the change-mask band, all
@@ -1188,6 +1359,52 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   color: #bbb;
   font-size: 11px;
   white-space: nowrap;
+}
+.area {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid #2c2c2c;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.area button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.area > button {
+  flex: none;
+}
+.segments,
+.area-edits {
+  display: flex;
+  gap: 4px;
+}
+.segments {
+  gap: 0;
+}
+.segments button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.segments button:last-child {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+.segments button.active {
+  background: #2f5cff;
+  color: white;
+}
+.area-note {
+  color: #bbb;
+  text-align: center;
 }
 .reset-frame {
   margin-top: auto;
@@ -1321,6 +1538,14 @@ textarea {
 .submit:disabled {
   opacity: 0.6;
   cursor: progress;
+}
+.patch {
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.patch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .hint-line {

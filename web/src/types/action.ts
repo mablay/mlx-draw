@@ -99,6 +99,12 @@ interface TransformUpdate {
   after: Transform
 }
 
+/** One edit of a Replace area; points are in the sprite's own pixels. */
+type ReplaceAreaEdit =
+  | { op: 'clear' | 'invert' | 'sprite-shape' | 'undo' | 'redo' }
+  | { op: 'stroke'; mode: 'add' | 'erase'; sizeRatio: number; points: SemanticStrokePoint[] }
+  | { op: 'object'; mode: 'add' | 'subtract'; point: SemanticStrokePoint }
+
 /** The shared payload of `object-remove` and `object-isolate`. */
 interface ObjectRemovalActionPayload<T extends 'object-remove' | 'object-isolate'> {
   type: T
@@ -259,6 +265,13 @@ export type Action =
       /** Expand only: the frame past each side of the sprite's rect, in its own pixels (negative crops); omitted = the session frame. */
       expand?: SpriteMargins | undefined
     }
+  /**
+   * Edits the Replace area of one sprite (session state, not undoable through
+   * the document's history; @doc docs/frontend/replace-area.md#automation).
+   */
+  | { type: 'replace-area-edit'; spriteId: SpriteId; edit: ReplaceAreaEdit }
+  /** Fills the sprite's Replace area with the picture's own continuation. */
+  | { type: 'replace-area-patch'; spriteId: SpriteId }
   /** Cancel the active submission: its unfinished sprite and history entry are removed. */
   | { type: 'job-cancel-active' }
 

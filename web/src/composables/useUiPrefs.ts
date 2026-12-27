@@ -18,6 +18,9 @@ import { DEFAULT_REMOVAL_SETTINGS } from '@/tools/removal'
  */
 export type GenerationPanelMode = 'generate' | RedrawVariant
 
+/** How the pointer selects a Replace area (@doc docs/frontend/replace-area.md#selecting-an-area). */
+export type ReplaceAreaTool = 'brush' | 'object'
+
 export interface ToolboxPosition {
   x: number
   y: number
@@ -118,6 +121,7 @@ export function useUiPrefs() {
   )
   const knownMode = readGenerationPanelMode(lastGenerationMode.value)
   if (knownMode !== lastGenerationMode.value) lastGenerationMode.value = knownMode
+  const replaceAreaTool = useLocalStorage<ReplaceAreaTool>('mlxdraw-replace-area-tool', 'brush')
   // SFW mode: screen generations with the NSFW detector (@doc docs/frontend/panels.md#safe-mode).
   // A UI preference — never saved in the project file. On by default.
   const sfwMode = useLocalStorage<boolean>('mlxdraw-sfw-mode', true)
@@ -162,6 +166,7 @@ export function useUiPrefs() {
     lastBrushColor,
     lastGenerationParams,
     lastGenerationMode,
+    replaceAreaTool,
     sfwMode,
     turnCutMode,
     setupCheckSeen,

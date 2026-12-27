@@ -27,6 +27,7 @@ import {
   replaceTintTarget,
   useReplacePreview,
 } from '@/composables/useReplacePreview'
+import { useReplaceArea } from '@/composables/useReplaceArea'
 import { useSessionState } from '@/composables/useSessionState'
 import { useUiPrefs, type GenerationPanelMode } from '@/composables/useUiPrefs'
 import type { CanvasSprite, SpriteId, Transform, Vector2 } from '@/types/canvas'
@@ -230,6 +231,7 @@ function placementChecks(results: CheckResult[]): void {
         },
         full.shape.mask,
         crop.margins,
+        kind,
       )
       const resultCorners = worldCorners(result.transform, crop.width, crop.height)
 
@@ -313,8 +315,11 @@ async function recomputeChecks(results: CheckResult[]): Promise<void> {
         session.setActiveTool('generate')
         prefs.lastGenerationMode.value = 'replace'
         session.replaceSelection([id])
+        useReplaceArea().setArea(id, doc.sprites.value.find((o) => o.id === id)!.mask)
         await settle()
         const preview = useReplacePreview()
+        expectEq(preview.tint.value, null, 'nothing shows while the pointer is off the panel')
+        preview.setHover('panel')
 
         const first = preview.tint.value
         if (!first) throw new Error('no tint in Replace mode')
@@ -347,11 +352,12 @@ async function recomputeChecks(results: CheckResult[]): Promise<void> {
 
         prefs.lastGenerationMode.value = 'refine'
         await settle()
-        expectEq(preview.tint.value, null, 'Refine shows no always-on tint')
+        expectEq(preview.tint.value, null, 'Refine shows no tint of its own here')
         prefs.lastGenerationMode.value = 'replace'
         session.setActiveTool('brush')
         await settle()
         expectEq(preview.tint.value, null, 'another tool shows no tint')
+        preview.setHover(null)
       },
     ),
   )
@@ -370,14 +376,21 @@ async function recomputeChecks(results: CheckResult[]): Promise<void> {
         prefs.lastGenerationMode.value = 'replace'
         session.replaceSelection(['tint-empty' as SpriteId])
         await settle()
-        expectEq(preview.tint.value, null, 'Replace on an empty mask')
+        preview.setHover('panel')
+        expectEq(preview.tint.value, null, 'Replace without an area')
         prefs.lastGenerationMode.value = 'blend'
         session.replaceSelection(['tint-full' as SpriteId])
         await settle()
+        expectEq(preview.tint.value, null, 'another selection ends the preview')
+        preview.setHover(null)
+        preview.setHover('panel')
+        await settle()
         expectEq(preview.tint.value, null, 'Blend on a mask with no edge')
         prefs.lastGenerationMode.value = 'replace'
+        useReplaceArea().selectSpriteShape('tint-full' as SpriteId)
         await settle()
-        expectTrue(preview.tint.value !== null, 'Replace on a fully set mask shows the whole rect')
+        expectTrue(preview.tint.value !== null, 'Replace on the sprite shape shows the whole rect')
+        preview.setHover(null)
       },
     ),
   )

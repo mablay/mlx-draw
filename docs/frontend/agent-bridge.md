@@ -79,19 +79,18 @@ automation can drive everything semantically:
 - **Selection** — replace the whole selection with named sprites (empty
   clears; unknown ids reject; an identical set is a no-op). Selection is
   session state, so it is not undoable and keeps the redo branch.
-  Selection-relative actions such as z-order nudges use it. There is no
-  active-tool action.
+  Z-order nudges use it. There is no active-tool action.
 - **Appearance** — set one sprite's opacity or one of its effects, or
   show or hide one group, through the same commands the panel uses.
 - **Fill** — replace an idle sprite's entire content with one opaque
   `#RRGGBB` color, preserving mask, opacity, transform, visibility, group,
   status, and provenance. An already-solid content raster is a no-op.
+- **Replace area** — edit it and run Patch ([Replace area](./replace-area.md#automation)).
 - **Paint stroke** — an explicit target (sprite content with a color,
   sprite content in erase mode without a color — the eraser — or the mask
   in reveal or erase mode, the latter being the UI's "hide"), brush
   settings, and 1–4096 finite points in the sprite's local raster space.
-  Out-of-bounds points are clipped. The active tool and selection are
-  irrelevant; pending sprites and a conflicting live pointer stroke reject.
+  Out-of-bounds points are clipped. Pending sprites and a conflicting live pointer stroke reject.
 
 Fill and paint stroke run through the same raster stamping and the same
 paint command that pointer strokes use, so the two paths are byte-equivalent
@@ -133,6 +132,7 @@ contains:
   reveal), and the viewport;
 - the Generation Panel mode, the active job (with its redraw variant) and busy state, and a Magic
   Mask session summary (state, point count, in-flight flag, live candidate size out of how many);
+- the selected sprite's Replace area (box, coverage) and whether a Patch runs;
 - the Expand session frame (sprite, extension per side in sprite pixels; absent while it changes nothing)
   with its render plan (render size, scale, the render-pixel window the result keeps) or its refusal;
 - a Liquify session summary (state, scope kind, the sprite showing the live

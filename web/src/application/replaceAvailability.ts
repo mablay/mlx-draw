@@ -12,8 +12,8 @@
 // 2. the sprite is still rendering;
 // 3. the ControlNet support asset is downloading, failed or missing (only
 //    Replace, Blend and Expand need it; Generate and Refine never wait for it);
-// 4. Replace and Blend: the sprite's mask refuses the shape: empty, or for
-//    Blend fully set everywhere (no edge to blend);
+// 4. Replace: nothing is selected in its area. Blend: the sprite's mask is
+//    empty, or fully set everywhere (no edge to blend);
 // 5. Blend only: no other visible sprite lies beneath the band's area.
 //
 // Expand checks the frame instead of 4 and 5: it must add area, must keep
@@ -28,7 +28,6 @@ import type { SupportAssetInfo } from '@/backend/base'
 import { isSceneSource } from '@/canvas/document'
 import { foldProjectedRect, newBoundsFold, spriteWorldRect } from '@/canvas/geometry'
 import {
-  maskSelection,
   planReplaceCrop,
   sceneBoundsInSource,
   replaceRefusalMessage,
@@ -38,6 +37,7 @@ import { expandRefusalMessage, planExpand } from '@/canvas/expandPlan'
 import { expandHoleRefusalMessage, reducedExpandMask } from '@/canvas/expandMask'
 import type { CanvasSprite, Document, RedrawVariant, SpriteId, SpriteMargins } from '@/types/canvas'
 import { REDRAW_VARIANT_LABEL } from '@/application/generationModes'
+import { documentWithout, type ReplaceTarget } from '@/composables/useReplaceArea'
 import { SUPPORT_ASSET_LABELS } from '@/composables/useModelsDialog'
 
 /** The ControlNet asset's name, as the setup check and the Models dialog show it. */
@@ -50,6 +50,7 @@ export interface ReplaceUnavailable {
     | 'pending'
     | 'asset-downloading'
     | 'asset-unavailable'
+    | 'no-area'
     | 'empty-mask'
     | 'no-edge'
     | 'nothing-beneath'
@@ -68,7 +69,10 @@ export function disablesBlendCell(reason: ReplaceUnavailable | null): boolean {
 
 /**
  * Null when a `kind` redraw of `spriteIds` can run now, else the first
- * reason it cannot. `controlnet` is the asset's status from the backend's
+ * reason it cannot. `target` is what Replace works on
+ * (@doc docs/frontend/replace-area.md#running-again), null when no area is
+ * selected; omitted, the sprite and its alpha mask, as Blend uses them.
+ * `controlnet` is the asset's status from the backend's
  * model list; unknown (no model list) does not block here, because the
  * setup check already blocks every generation without a backend. Busy
  * state and unknown ids stay the action's own checks.
@@ -78,12 +82,16 @@ export function replaceUnavailableReason(
   spriteIds: readonly SpriteId[],
   doc: Document,
   controlnet: SupportAssetInfo | undefined,
+  target?: ReplaceTarget | null,
 ): ReplaceUnavailable | null {
   const shared = sharedUnavailableReason(kind, spriteIds, doc, controlnet)
   if (shared !== null) return shared
-  const source = doc.sprites.find((o) => o.id === spriteIds[0])
-  if (!source) return null
-  const plan = planReplaceCrop(source, kind, sceneBoundsInSource(doc, source))
+  const sprite = doc.sprites.find((o) => o.id === spriteIds[0])
+  if (!sprite) return null
+  if (target === null) return { code: 'no-area', message: 'Select an area to replace first' }
+  const source = target?.source ?? sprite
+  const scene = documentWithout(doc, target?.hide ?? [])
+  const plan = planReplaceCrop(source, kind, sceneBoundsInSource(scene, source), target?.area)
   if (!plan.ok) return { code: plan.reason, message: replaceRefusalMessage(plan.reason) }
   if (kind === 'blend' && !hasSpriteBeneath(doc, source, plan.crop.shapeBox)) {
     return { code: 'nothing-beneath', message: 'Nothing beneath this sprite to blend into' }
@@ -152,15 +160,6 @@ function sharedUnavailableReason(
     }
   }
   return null
-}
-
-/**
- * Whether Replace on `source` redraws its whole rect: its mask is fully set
- * everywhere (a fresh empty sprite, a plain image). Not a refusal: a hint,
- * because a whole-rect Replace can be deliberate.
- */
-export function replacesWholeRect(source: CanvasSprite): boolean {
-  return maskSelection(source).allFull
 }
 
 /**

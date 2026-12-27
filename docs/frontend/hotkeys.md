@@ -31,6 +31,7 @@ Each entry belongs to one scope, the context in which it can be live:
 | Magic Mask                | a Magic Mask session runs                     |
 | 3D Turn                   | a 3D Turn session runs                        |
 | Liquify                   | a Liquify session runs                        |
+| Replace area              | a sprite's Replace area is edited             |
 | brush                     | the brush tool is active                      |
 | global                    | always (subject to each entry's availability) |
 
@@ -81,7 +82,8 @@ and does not appear in the shortcuts dialog (see
 ## Cancelling running work
 
 Esc cancels the running generation
-([job effects](./job-effects.md#cancellation)) and a running Describe, which
+([job effects](./job-effects.md#cancellation)), a running
+[Patch](./replace-area.md#patch) and a running Describe, which
 leaves the prompt as it was. The entry is global, so an open menu or a live
 Magic Mask, 3D Turn or Liquify session takes Esc first, and the next press
 cancels the work. The Models dialog and a voice recording also take their own
@@ -149,7 +151,7 @@ dialog.
   or the exact combo text), a summary of how many shortcuts differ from the
   defaults, **Reset all** (asks for confirmation first), and a close button.
 - **Body**: one section per group (Tools, Brush, Selection & sprites,
-  Generation, View, History & project, Magic Mask, Liquify, 3D Turn, Menu).
+  Generation, Replace area, View, History & project, Magic Mask, Liquify, 3D Turn, Menu).
   Each row shows the description, the scope when it is not global, any note
   about keys it takes from a broader scope, a dot when it differs from the
   default, and the current combo (a dash when unbound).

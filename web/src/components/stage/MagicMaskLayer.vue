@@ -4,8 +4,8 @@
 
   Also hosts the redraw's change-mask tint (RedrawMaskTint, drawn first:
   its 'source-in' rect erases what lies beneath it in the layer, and it
-  never coexists with this session's own tint), the 3D Turn pivot marker
-  (Turn3dMarker) and the Liquify overlay (LiquifyOverlay).
+  never coexists with this session's own tint), the Replace area
+  (ReplaceAreaOverlay), the 3D Turn pivot marker (Turn3dMarker) and the Liquify overlay (LiquifyOverlay).
 
   The Magic Mask session's canvas overlay: outside-frame dimming, the live
   entity-mask tint, point markers, the frame outline, and the cursor
@@ -32,6 +32,7 @@
 <template>
   <v-layer ref="layerRef" :config="{ name: 'magic-mask-layer', listening: false }">
     <RedrawMaskTint />
+    <ReplaceAreaOverlay />
     <template v-if="tint">
       <v-image :config="tint.image" />
       <v-rect :config="tint.rect" />
@@ -54,6 +55,7 @@ import type Konva from 'konva'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import Turn3dMarker from './Turn3dMarker.vue'
 import RedrawMaskTint from './RedrawMaskTint.vue'
+import ReplaceAreaOverlay from './ReplaceAreaOverlay.vue'
 import LiquifyOverlay from './LiquifyOverlay.vue'
 import { MAGIC_MASK_POINT_HIT_RADIUS_PX, useMagicMask } from '@/composables/useMagicMask'
 import { useStagePointerHover } from '@/composables/useStagePointerHover'

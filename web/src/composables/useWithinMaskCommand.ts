@@ -39,13 +39,40 @@ export function createCopyWithinMaskCommand(
   return withinMaskCommand('copyWithinMask', [cutout], cutout.id, frameSpriteId, sourceSpriteId)
 }
 
-/** Remove: the patch above the source (or on top), selected. */
+/**
+ * Remove: the patch above the source (or on top), selected. A patch of a
+ * Replace area has no frame, and hides the earlier results of its area
+ * (`hiddenSpriteIds`, visible ones only) while it is in the document.
+ */
 export function createRemoveWithinMaskCommand(
   patch: CanvasSprite,
-  frameSpriteId: SpriteId,
+  frameSpriteId: SpriteId | null,
   sourceSpriteId: SpriteId | null,
+  hiddenSpriteIds: SpriteId[] = [],
 ): RemoveWithinMaskCommand {
-  return withinMaskCommand('removeWithinMask', [patch], patch.id, frameSpriteId, sourceSpriteId)
+  const command = withinMaskCommand(
+    'removeWithinMask',
+    [patch],
+    patch.id,
+    frameSpriteId,
+    sourceSpriteId,
+  )
+  const show = (visible: boolean) => {
+    for (const id of hiddenSpriteIds) useDocumentStore().setVisible(id, visible)
+  }
+  return {
+    ...command,
+    hiddenSpriteIds,
+    modifiedSpriteIds: [...hiddenSpriteIds],
+    exec(doc) {
+      command.exec(doc)
+      show(false)
+    },
+    undo(doc) {
+      show(true)
+      return command.undo(doc)
+    },
+  }
 }
 
 /** Isolate: source, patch, cut-out from the bottom; the cut-out is selected. */
@@ -66,7 +93,7 @@ export function createIsolateWithinMaskCommand(
 
 interface WithinMaskCommands {
   copyWithinMask: CopyWithinMaskCommand
-  removeWithinMask: RemoveWithinMaskCommand
+  removeWithinMask: Omit<RemoveWithinMaskCommand, 'hiddenSpriteIds'>
   isolateWithinMask: IsolateWithinMaskCommand
 }
 
@@ -74,7 +101,7 @@ function withinMaskCommand<K extends keyof WithinMaskCommands>(
   kind: K,
   created: CanvasSprite[],
   selectedId: SpriteId,
-  frameSpriteId: SpriteId,
+  frameSpriteId: SpriteId | null,
   sourceSpriteId: SpriteId | null,
 ): WithinMaskCommands[K] {
   const sourceId =

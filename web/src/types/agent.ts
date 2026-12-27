@@ -255,6 +255,18 @@ export interface AgentSnapshotExpandFrame {
   refusal: ExpandRefusal | null
 }
 
+/** What Patch and Replace would work on for the one selected sprite (session state). */
+export interface AgentSnapshotReplaceArea {
+  /** The sprite whose pixels the area is in: the selected one, or the source of a result that runs again. */
+  sourceSpriteId: SpriteId
+  /** The area's box in the source's pixels. */
+  box: { x: number; y: number; width: number; height: number }
+  /** The selected share of the source's rect, 0–1. */
+  coverage: number
+  /** How the selected result was made, when it would run its own area again. */
+  rerunOf: 'patch' | 'replace' | null
+}
+
 export interface AgentSnapshotHistory {
   undoableCount: number
   redoableCount: number
@@ -302,6 +314,10 @@ export interface AgentSnapshot {
   generationMode: 'generate' | RedrawVariant
   /** The session Expand frame and its render plan; null while the frame changes nothing. */
   expandFrame: AgentSnapshotExpandFrame | null
+  /** The selected sprite's Replace area; null while nothing is selected to work on. */
+  replaceArea: AgentSnapshotReplaceArea | null
+  /** A Patch is computing. */
+  patchBusy: boolean
   magicMask: AgentSnapshotMagicMask
   liquify: AgentSnapshotLiquify
   history: AgentSnapshotHistory

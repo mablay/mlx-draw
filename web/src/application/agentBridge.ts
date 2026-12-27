@@ -37,6 +37,7 @@ import type {
   AgentSnapshotLiquify,
   AgentSnapshotPointer,
   AgentSnapshotProjectsFolder,
+  AgentSnapshotReplaceArea,
   AgentSnapshotSettings,
   AgentSnapshotSprite,
 } from '@/types/agent'
@@ -57,6 +58,9 @@ import { useProjectsFolder } from '@/composables/useProjectsFolder'
 import { useSessionState } from '@/composables/useSessionState'
 import { useViewport } from '@/composables/useViewport'
 import { useExpandFrame } from '@/composables/useExpandFrame'
+import { useAreaPatch } from '@/composables/useAreaPatch'
+import { useReplaceArea } from '@/composables/useReplaceArea'
+import { maskSelection } from '@/canvas/replaceMask'
 import { planExpand } from '@/canvas/expandPlan'
 
 export const apiVersion = 1 as const
@@ -103,6 +107,25 @@ function expandFrameSummary(): AgentSnapshotExpandFrame | null {
     extension: { ...planned.plan.extension },
     plan: { render: { ...render }, scale, window: { ...window } },
     refusal: null,
+  }
+}
+
+/** The selected sprite's Replace area as a box and its coverage, or null. */
+function replaceAreaSummary(): AgentSnapshotReplaceArea | null {
+  const [only, ...others] = useSessionState().selectedSpriteIds.value
+  if (only === undefined || others.length > 0) return null
+  const target = useReplaceArea().targetFor(only)
+  const { box } = target ? maskSelection(target.area) : { box: null }
+  if (!target || !box) return null
+  const { width, height, ctx } = target.area
+  const { data } = ctx.getImageData(0, 0, width, height)
+  let selected = 0
+  for (let i = 3; i < data.length; i += 4) if (data[i]) selected++
+  return {
+    sourceSpriteId: target.source.id,
+    box: { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 },
+    coverage: selected / (width * height),
+    rerunOf: target.rerunOf,
   }
 }
 
@@ -214,6 +237,8 @@ export function snapshot(): AgentSnapshot {
     generationBusy: jobs.generationBusy.value,
     generationMode: useUiPrefs().lastGenerationMode.value,
     expandFrame: expandFrameSummary(),
+    replaceArea: replaceAreaSummary(),
+    patchBusy: useAreaPatch().busy.value,
     magicMask,
     liquify,
     history,

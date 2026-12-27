@@ -111,7 +111,7 @@ arms a negative point. The session contract is [magic-mask](magic-mask.md).
 
 **Generation Panel.** Appears while the Generate tool is active.
 Band layout and eligibility live in [panels](frontend/panels.md);
-it cannot be pinned.
+it cannot be pinned. Replace draws its [area](frontend/replace-area.md) on the canvas.
 
 ### Watch a generation in progress
 

@@ -58,6 +58,14 @@ interface State {
 
 const state = reactive<State>({ document: createEmptyDocument() })
 
+type RastersTurnedListener = (id: SpriteId, turns: QuarterTurns) => void
+const rastersTurnedListeners: RastersTurnedListener[] = []
+
+/** Calls `listener` after a sprite's rasters were turned: session state held in its pixels turns along. */
+export function onSpriteRastersTurned(listener: RastersTurnedListener): void {
+  rastersTurnedListeners.push(listener)
+}
+
 export function useDocumentStore() {
   function addSprite(sprite: CanvasSprite): void {
     state.document.sprites.push(sprite)
@@ -460,6 +468,7 @@ export function useDocumentStore() {
     sprite.mask = turnRaster(sprite.mask, turns)
     sprite.composite = turnRaster(sprite.composite, turns)
     clearSpriteImageCache(useStageBridge().activeStage(), id)
+    for (const listener of rastersTurnedListeners) listener(id, turns)
   }
 
   /**

@@ -6,7 +6,8 @@ object had never been there. **Isolate** does the same and also lifts the
 object onto its own sprite, so it can be moved, scaled or deleted while the
 picture behind it is already whole. Both start from a Magic Mask selection
 (see [Magic Mask](magic-mask.md)); this document covers what happens after
-it.
+it. The Generation Panel's Patch uses the same fill on a freely drawn area
+(see [Replace area](frontend/replace-area.md#patch)).
 
 The fill comes from Big-LaMa, a dedicated inpainting network that runs on
 the backend in well under a second (see
@@ -160,6 +161,7 @@ The agent bridge offers the same two actions as `object-remove` and
 world coordinates, and optional grow and fade values (the remembered
 values otherwise), and runs the whole session headlessly: segmentation with
 the soft matte, the fill and the same command. They are unavailable while
-a Magic Mask, 3D Turn or Liquify session is live, while a generation runs,
+a Magic Mask, 3D Turn or Liquify session is live, while a generation or a
+Patch runs,
 and while the LaMa weights are not ready (see
 [application actions](frontend/application-actions.md)).

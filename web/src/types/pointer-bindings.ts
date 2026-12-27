@@ -31,6 +31,7 @@ export type SessionKind =
   | 'liquify-frame'
   | 'liquify-stroke'
   | 'paint-stroke'
+  | 'replace-area'
   | 'adjust-brush-size'
   | 'adjust-brush-hardness'
   | 'adjust-brush-opacity'

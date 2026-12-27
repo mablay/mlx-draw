@@ -47,7 +47,7 @@ selected the panel holds only a highlighted line asking for a sprite, like
 the other tools' waiting panels. Clicking a sprite selects it and brings up
 the full form; dragging with nothing selected, over an existing sprite or empty canvas, places a new
 empty sprite over the dragged rect, selects it, and keeps the Generate tool
-active. With a selection, drags are the select tool's: a marquee on canvas, a move on a sprite.
+active. With a selection, drags are the select tool's, except in Replace mode, where they draw the area.
 
 The band reads as one horizontal strip, kept low by placing controls side
 by side rather than in extra rows: the prompt textarea (auto-growing from 3
@@ -65,8 +65,9 @@ padding. With exactly one sprite selected a further column holds the
 change mask's band controls in Refine: Grow and Fade sliders, a Protect
 interior switch (revealing Edge), and the Extend to fit band toggle when
 the band is cut off at the rect
-([redraw change mask](./redraw-change-mask.md)). Replace and Blend show
-none of these: their recipe is fixed. Expand shows in the band column's
+([redraw change mask](./redraw-change-mask.md)). Blend's recipe is fixed, so
+it shows none of these. Replace shows its area's controls there and has two
+submit buttons, Patch and Replace ([Replace area](./replace-area.md)). Expand shows in the band column's
 place its frame readout (size, length added or cropped per side, the new
 area's detail) and a Reset frame button; its hint line guides while the frame
 adds no area and warns of a soft or cramped result ([Expand](./expand.md#the-panel)).
@@ -78,18 +79,15 @@ right the seed mode/seed pair, the describe and mic prompt tools beside the
 accent submit button, and the token-count line stack. Refine adds an
 Auto-color switch (off by default, remembered with the other
 parameters; restores the source's light and colour after the redraw) in
-the tools row under the seed pair on the right, rather than swapping to a different panel per mode — the param surface is
-one shared shape with optional fields. The submit button is mode-neutral at
-rest. A shield icon beside the ✨/🎙 prompt tools shows SFW mode (filled while on,
+the tools row under the seed pair on the right, so all modes share one panel and one set of
+parameters. The single submit button is mode-neutral at rest. A shield icon beside the ✨/🎙 prompt tools shows SFW mode (filled while on,
 muted while off); its tooltip explains the current state. It is an indicator
 only — the switch lives in the burger menu. Those tools sit in one row above
 the submit button, left of the Auto-color switch, and the submit button spans
 the full width of the right column. Pointing at the Refine controls or
-changing one tints the change mask on the canvas; Replace and Blend tint
-theirs, with the crop's dashed outline, whenever one idle sprite is
-selected; Expand draws its frame with handles and tints the new area. A blocker line (the reason submit is disabled: the setup check,
-with a jump into the burger menu's Backend section, or why Replace, Blend
-or Expand cannot run now) sits below the band. The busy submit button names the
+changing one tints the change mask on the canvas; in Replace and Blend, pointing at the panel
+tints theirs with the crop's dashed outline; Expand draws its frame with handles and tints the new area. A blocker line (the reason submit is disabled: the setup check,
+with a jump into the menu's Backend section, or why the redraw cannot run) sits below the band. The busy submit button names the
 running job and its step ("Refining… 3 / 8"), or "Cancelling…"; the describe button shows a
 spinner while it runs. The sprite carries the [progress indicator](./job-effects.md#progress).
 
