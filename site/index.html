@@ -196,24 +196,20 @@
         <div class="wrap">
           <div>
             <h2>Install</h2>
-            <p>You need <a href="https://brew.sh">Homebrew</a> and a terminal.</p>
-            <pre><code>brew install git node pnpm uv
-git clone https://github.com/mablay/mlx-draw.git
-cd mlx-draw
-pnpm install</code></pre>
-            <p>Start the two parts in two terminals:</p>
-            <pre><code>pnpm serve
-pnpm dev</code></pre>
+            <p>Paste this into the Terminal app. It asks before it installs any missing tools.</p>
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/mablay/mlx-draw/main/install.sh | bash</code></pre>
+            <p>Then start the app, and stop it with Ctrl+C:</p>
+            <pre><code>~/mlx-draw/run.sh</code></pre>
             <p>
-              Open <code>http://localhost:5173</code>. The app asks which image model to download, and
-              you are ready to draw.
+              It opens in your browser at <code>http://localhost:5173</code> and asks which image model to
+              download. Then you are ready to draw.
             </p>
           </div>
           <dl>
             <dt>Mac</dt>
             <dd>Apple Silicon (M1 or later), macOS 14 or later</dd>
             <dt>Memory</dt>
-            <dd>Developed on 48 GB. Smaller sizes are not tested yet; 16 GB cannot hold all models at once.</dd>
+            <dd>16 GB or more. Developed on 48 GB and tried on 16 GB, where memory gets tight and models are loaded in turn.</dd>
             <dt>Disk</dt>
             <dd>About 10 GB to start, 20 GB with every feature</dd>
             <dt>Browser</dt>

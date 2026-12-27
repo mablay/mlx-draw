@@ -12,6 +12,11 @@ debugging failures — lives in `docs/gfx-test-harness.md`.
 
 ## Running
 
+The tests use Playwright's own Chromium. Install it once per computer, and
+again when an update of Playwright asks for it:
+
+    pnpm -C web exec playwright install chromium
+
 Both servers must be up first: the web dev server (`pnpm dev`) and the
 backend (`pnpm serve`). URLs default to `http://localhost:5173` and
 `http://127.0.0.1:8788`; override with `MLXDRAW_WEB_URL` /

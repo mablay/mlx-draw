@@ -20,10 +20,8 @@ models.
 
 - **Mac with Apple Silicon** (M1 or later) and macOS 14 or later. Intel Macs,
   Windows and Linux are not supported.
-- **Memory:** developed and measured on an M4 Pro with 48 GB. A 16 GB Mac
-  should work too, but is untested: models are then loaded and released in
-  turn, which takes a few extra seconds.
-- **Disk:** about 10 GB free for one image model, 20 GB with every optional
+- **Memory:** works with 16 GB or more.
+- **Disk:** about 16 GB free, 20 GB with every optional
   feature, plus 7 GB for each further image model.
 - **Browser:** Chrome, Edge or another Chromium-based browser.
 - **Tools:** Git, [Node.js](https://nodejs.org) 22.18+ or 24.12+,
@@ -58,14 +56,15 @@ takes longer, because it downloads the Python packages.
 1. The app asks you to choose an image model. Pick one and click
    **Download**:
 
-   | Model | Good at |
-   | --- | --- |
+   | Model                                                                          | Good at                                                                         |
+   | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
    | [Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok) | realistic pictures, and most other styles if you name them; a good first choice |
-   | [Nova Anime XL](https://civitai.com/models/376130) | colourful anime and illustration |
-   | [DynaVision XL](https://civitai.com/models/122606) | people and characters in the look of 3D animated films |
+   | [Nova Anime XL](https://civitai.com/models/376130)                             | colourful anime and illustration                                                |
+   | [DynaVision XL](https://civitai.com/models/122606)                             | people and characters in the look of 3D animated films                          |
 
    **Browse all models** opens the full catalog instead. You can paint and
    import pictures while the model downloads.
+
 2. When the model is ready, choose the **Generate** tool on the left and drag
    a rectangle on the canvas. Describe the picture in the panel at the bottom
    and click **Submit**.
@@ -75,21 +74,21 @@ while the Generate tool is active and a picture or frame is selected.
 
 ### What gets downloaded
 
-| What | When | Size |
-| --- | --- | --- |
-| Python packages | first start | about 0.3 GB |
-| Core models | automatically, on first backend start | 0.9 GB |
-| One SDXL image model | when you choose it | about 7 GB |
+| What                 | When                                  | Size         |
+| -------------------- | ------------------------------------- | ------------ |
+| Python packages      | first start                           | about 0.3 GB |
+| Core models          | automatically, on first backend start | 0.9 GB       |
+| One SDXL image model | when you choose it                    | about 7 GB   |
 
 That is **about 8.2 GB** to get started. These features are optional; enable
 them under **Models…**, one by one or all at once, or when you first use one:
 
-| Feature | Size |
-| --- | --- |
-| Captions and Describe | 1.7 GB |
-| Voice prompt | 1.0 GB |
+| Feature                   | Size   |
+| ------------------------- | ------ |
+| Captions and Describe     | 1.7 GB |
+| Voice prompt              | 1.0 GB |
 | Replace, Blend and Expand | 2.5 GB |
-| 3D Turn | 5.0 GB |
+| 3D Turn                   | 5.0 GB |
 
 If the backend stops during a download, that model starts again at the next
 start; models that are already complete are kept. Models go to the shared
@@ -123,7 +122,8 @@ pnpm dev
 ```
 
 - `pnpm qa` checks documentation and frontend; `pnpm pycheck` checks the
-  Python code.
+  Python code. The browser tests need Playwright's own Chromium, installed once
+  with `pnpm -C web exec playwright install chromium`.
 - [Requirements](docs/requirements.md) describes the app's behavior,
   [backend/README.md](backend/README.md) covers backend tests and options.
 
