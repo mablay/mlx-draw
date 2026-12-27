@@ -248,6 +248,16 @@ button {
   color: var(--ink);
 }
 
+.speed {
+  padding-bottom: 0;
+}
+.speed p:not(.lead) {
+  max-width: 34em;
+  margin-top: 16px;
+  font-size: clamp(1.2rem, 1.9vw, 1.55rem);
+  line-height: 1.45;
+}
+
 /* Before and after */
 .tool {
   display: grid;
