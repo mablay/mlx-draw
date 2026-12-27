@@ -26,33 +26,36 @@ models.
 - **Disk:** about 10 GB free for one image model, 20 GB with every optional
   feature, plus 7 GB for each further image model.
 - **Browser:** Chrome, Edge or another Chromium-based browser.
-- **Tools:** [Node.js](https://nodejs.org) 22.18+ or 24.12+,
-  [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). uv installs
-  the required Python 3.14 by itself.
-
-With Homebrew: `brew install node pnpm uv`
+- **Tools:** Git, [Node.js](https://nodejs.org) 22.18+ or 24.12+,
+  [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). The install
+  script checks for them and asks before it installs anything that is missing.
+  uv downloads Python 3.14 for the app by itself.
 
 ## Install and start
 
-Clone this repository, then run in its folder:
+Paste this into the Terminal app. It installs MLX Draw into the folder
+`mlx-draw` in your home folder:
 
 ```sh
-pnpm install
+curl -fsSL https://raw.githubusercontent.com/mablay/mlx-draw/main/install.sh | bash
 ```
 
-Start the backend and the frontend in two terminals:
+You can [read the script](install.sh) first. Then start the app:
 
 ```sh
-# terminal 1: backend
-pnpm serve
-# terminal 2: frontend
-pnpm dev
+~/mlx-draw/run.sh
 ```
 
-Then:
+It opens the app in your browser at <http://localhost:5173>. The first start
+takes longer, because it downloads the Python packages.
 
-1. Open <http://localhost:5173>.
-2. The app asks you to choose an image model. Pick one and click
+- **Stop:** press Ctrl+C in the terminal, or close its window. Closing only
+  the browser tab leaves the app running.
+- **Update:** stop the app and run the install command again.
+
+### First picture
+
+1. The app asks you to choose an image model. Pick one and click
    **Download**:
 
    | Model | Good at |
@@ -63,7 +66,7 @@ Then:
 
    **Browse all models** opens the full catalog instead. You can paint and
    import pictures while the model downloads.
-3. When the model is ready, choose the **Generate** tool on the left and drag
+2. When the model is ready, choose the **Generate** tool on the left and drag
    a rectangle on the canvas. Describe the picture in the panel at the bottom
    and click **Submit**.
 
@@ -74,7 +77,7 @@ while the Generate tool is active and a picture or frame is selected.
 
 | What | When | Size |
 | --- | --- | --- |
-| Python packages | first `pnpm serve` | about 0.3 GB |
+| Python packages | first start | about 0.3 GB |
 | Core models | automatically, on first backend start | 0.9 GB |
 | One SDXL image model | when you choose it | about 7 GB |
 
@@ -99,14 +102,25 @@ To use your own SDXL checkpoints, put the `.safetensors` files into
 ## Good to know
 
 - Only your own Mac can open the app. To use it from other devices on your
-  network, start both parts with `--host`: `pnpm serve --host` and
-  `pnpm dev --host`, which prints the address to open. If macOS asks whether
-  Python may accept incoming connections, allow it. There is no login, so do
-  this only in a network you trust. On such an address browsers switch off
-  the microphone, the projects folder and copying pictures.
+  network, start [both parts separately](#development) with `--host`:
+  `pnpm serve --host` and `pnpm dev --host`, which prints the address to open.
+  If macOS asks whether Python may accept incoming connections, allow it.
+  There is no login, so do this only in a network you trust. On such an
+  address browsers switch off the microphone, the projects folder and copying
+  pictures.
 - A content filter for generated images (SFW mode) is on by default.
 
 ## Development
+
+To run the two parts separately, clone the repository, run `pnpm install` in
+its folder and use two terminals:
+
+```sh
+# terminal 1: backend
+pnpm serve
+# terminal 2: frontend, with live reload
+pnpm dev
+```
 
 - `pnpm qa` checks documentation and frontend; `pnpm pycheck` checks the
   Python code.
