@@ -67,8 +67,9 @@ interface SemanticStrokePoint {
 
 /**
  * The plain-data pose of a 3D Turn: the object's rotation about its pivot in
- * degrees (yaw about the vertical axis, pitch about the horizontal axis,
- * roll in the picture plane), an in-plane move and a depth offset as
+ * degrees, composed as a camera orbit (yaw about the object's own vertical
+ * axis, then pitch about the view's horizontal axis, then roll in the picture
+ * plane), an in-plane move and a depth offset as
  * fractions of the pivot's depth (positive `dz` is toward the camera), the
  * focal-length multiplier, and the pivot as a pixel of the sprite's own
  * raster (null = the surface's median point).

@@ -44,9 +44,9 @@ bindings — one for the drag, one for the click — could not both be
 reachable, because the first match would permanently shadow the other; the
 state check inside the handler is the only reliable discriminator.
 
-**The 3D Turn tool** binds four drags on both canvas and sprites: a plain
-drag turns the mesh about its pivot, cmd-drag tilts it, shift-drag rolls it
-and alt-drag moves it. Its plain drag also carries the click that sets the pivot, decided by
+**The 3D Turn tool** binds three drags on both canvas and sprites: a plain
+drag orbits the mesh about its pivot, shift-drag rolls it and alt-drag moves
+it. Its plain drag also carries the click that sets the pivot, decided by
 screen-space travel at release, for the same reason the select tool decides
 click versus drag inside its session. Its session keys — backspace resets,
 Enter applies, Escape cancels — and the `r` key that enters the tool sit in

@@ -6,14 +6,14 @@
 // applies, are ignored — so the bindings stay a compact table.
 //
 // Gesture map (the trackpad pan and pinch stay the global canvas defaults):
-//  - drag        turn about the screen's vertical axis through the pivot,
-//                from horizontal travel only. A press that travels less
-//                than a click sets the pivot to the surface point under the
-//                cursor. A plain `drag` binding also matches the press that
-//                begins the gesture (see useToolDispatch), so click versus
-//                drag is decided at release, like the select tool does.
-//  - cmd-drag    tilt about the screen's horizontal axis through the pivot,
-//                from vertical travel only.
+//  - drag        orbit about the pivot, as if a camera circled the object:
+//                horizontal travel turns it, vertical travel tilts it, and
+//                returning to the press point returns to the starting pose. A
+//                press that travels less than a click sets the pivot to the
+//                surface point under the cursor. A plain `drag` binding also
+//                matches the press that begins the gesture (see
+//                useToolDispatch), so click versus drag is decided at
+//                release, like the select tool does.
 //  - shift-drag  roll within the screen plane, following the cursor's angle
 //                around the pivot marker.
 //  - alt-drag    move in the screen plane.
@@ -32,33 +32,17 @@ export const turn3dTool: Tool = {
       target: 'canvas',
       event: 'drag',
       modifiers: [],
-      session: 'turn-3d-turn',
-      description: 'Drag to turn the sprite about its pivot; a click sets the pivot',
-      handler: turnHandler,
+      session: 'turn-3d-orbit',
+      description: 'Drag to orbit the sprite about its pivot; a click sets the pivot',
+      handler: orbitHandler,
     },
     {
       target: 'sprite',
       event: 'drag',
       modifiers: [],
-      session: 'turn-3d-turn',
-      description: 'Drag to turn the sprite about its pivot; a click sets the pivot',
-      handler: turnHandler,
-    },
-    {
-      target: 'canvas',
-      event: 'drag',
-      modifiers: ['meta'],
-      session: 'turn-3d-tilt',
-      description: 'Cmd+drag to tilt the sprite back and forth about its pivot',
-      handler: tiltHandler,
-    },
-    {
-      target: 'sprite',
-      event: 'drag',
-      modifiers: ['meta'],
-      session: 'turn-3d-tilt',
-      description: 'Cmd+drag to tilt the sprite back and forth about its pivot',
-      handler: tiltHandler,
+      session: 'turn-3d-orbit',
+      description: 'Drag to orbit the sprite about its pivot; a click sets the pivot',
+      handler: orbitHandler,
     },
     {
       target: 'canvas',
@@ -101,19 +85,19 @@ export const turn3dTool: Tool = {
   },
 }
 
-function turnHandler(ctx: PointerSessionContext): ActivePointerSession | void {
+function orbitHandler(ctx: PointerSessionContext): ActivePointerSession | void {
   const turn = useTurn3d()
   if (turn.state.value === 'awaiting') return adoptHandler(ctx)
   if (turn.state.value !== 'turning') return
   const start = { x: ctx.event.clientX, y: ctx.event.clientY }
-  let last = start
+  const orbit = turn.startOrbit()
   let travelled = 0
   return {
     update(event) {
-      const now = { x: event.clientX, y: event.clientY }
-      travelled = Math.max(travelled, Math.hypot(now.x - start.x, now.y - start.y))
-      if (travelled > CLICK_TRAVEL_PX) turn.turnBy(now.x - last.x)
-      last = now
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
+      travelled = Math.max(travelled, Math.hypot(dx, dy))
+      if (travelled > CLICK_TRAVEL_PX) orbit(dx, dy)
     },
     end() {
       if (travelled <= CLICK_TRAVEL_PX) turn.setPivotAtWorld(ctx.worldPoint)
@@ -132,19 +116,6 @@ function adoptHandler(ctx: PointerSessionContext): ActivePointerSession {
     end() {
       if (travelled <= CLICK_TRAVEL_PX && ctx.targetId) useTurn3d().adoptSprite(ctx.targetId)
     },
-  }
-}
-
-function tiltHandler(ctx: PointerSessionContext): ActivePointerSession | void {
-  const turn = useTurn3d()
-  if (turn.state.value !== 'turning') return
-  let lastY = ctx.event.clientY
-  return {
-    update(event) {
-      turn.tiltBy(event.clientY - lastY)
-      lastY = event.clientY
-    },
-    end() {},
   }
 }
 

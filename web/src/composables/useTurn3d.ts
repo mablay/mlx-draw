@@ -25,7 +25,7 @@
 // and redo are gated off while a session is live, as during Magic Mask.
 
 import { computed, ref, shallowRef, watch, type WatchHandle } from 'vue'
-import { Quaternion, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { BackendError } from '@/backend/base'
 import { requestGeometry } from '@/backend/geometry'
 import { spriteWorldTransform } from '@/canvas/geometry'
@@ -35,12 +35,11 @@ import {
   identityPose,
   pickSurface,
   poseMatrix,
+  poseRotation,
   projectedFootprint,
   projectPoint,
-  quaternionToYawPitchRoll,
   sourcePixelOf,
   surfacePointAt,
-  yawPitchRollToQuaternion,
   indexFor,
   type LocalRect,
   type TurnCutMode,
@@ -79,6 +78,8 @@ interface Turn3dView {
 
 /** Degrees of turn per screen pixel of pointer travel. */
 const TURN_DEGREES_PER_PIXEL = 0.4
+/** An orbit stops straight above and straight below, in degrees of pitch. */
+const PITCH_LIMIT = 90
 /** Upper bound of the transient view's side, in pixels. */
 const VIEW_MAX_SIDE = 4096
 /** The perspective slider's range (a focal-length multiplier). */
@@ -114,9 +115,10 @@ let selectionBefore: SpriteId[] = []
 /** Sessionless `turn-sprite-3d` runs in flight (inference, render, commit). */
 let detachedRuns = 0
 
-const angles = computed(() =>
-  pose.value ? quaternionToYawPitchRoll(pose.value.quaternion) : { yaw: 0, pitch: 0, roll: 0 },
-)
+const angles = computed(() => {
+  const { yaw, pitch, roll } = pose.value ?? { yaw: 0, pitch: 0, roll: 0 }
+  return { yaw, pitch, roll }
+})
 
 export function useTurn3d() {
   return {
@@ -134,8 +136,7 @@ export function useTurn3d() {
     cancel,
     reset,
     currentAction,
-    turnBy,
-    tiltBy,
+    startOrbit,
     rollBy,
     moveBy,
     setPivotAtWorld,
@@ -362,44 +363,77 @@ function setPose(next: TurnPose): void {
   requestRender()
 }
 
-function rotated(current: TurnPose, delta: Quaternion): TurnPose {
-  const q = delta.multiply(new Quaternion(...current.quaternion)).normalize()
-  return { ...current, quaternion: [q.x, q.y, q.z, q.w] }
+/** An angle in degrees, wrapped into [-180, 180). */
+function wrapDegrees(degrees: number): number {
+  return ((((degrees + 180) % 360) + 360) % 360) - 180
 }
 
 /**
- * Turn about the screen's vertical axis from horizontal pointer travel in
- * screen pixels: right turns the front surface right. Locked to that axis the
- * way the roll gesture is locked to the view axis; vertical travel is ignored.
+ * The directions of the sprite's own x and y axes on screen, unit length: the
+ * sprite's rotation and flips on the canvas without its scale.
  */
-function turnBy(dxPixels: number): void {
-  const current = pose.value
-  if (!current || state.value !== 'turning') return
-  const radians = (TURN_DEGREES_PER_PIXEL * Math.PI) / 180
-  setPose(rotated(current, new Quaternion().setFromAxisAngle(SCREEN_UP, dxPixels * radians)))
+function spriteAxesOnScreen(sprite: CanvasSprite): { x: Vector2; y: Vector2 } {
+  const m = spriteWorldTransform(sprite).getMatrix()
+  const unit = (x: number, y: number): Vector2 => {
+    const length = Math.hypot(x, y) || 1
+    return { x: x / length, y: y / length }
+  }
+  return { x: unit(m[0]!, m[1]!), y: unit(m[2]!, m[3]!) }
 }
 
 /**
- * Tilt about the screen's horizontal axis, perpendicular to the vertical and
- * the view axis, from vertical pointer travel in screen pixels: down tips the
- * front surface down. Locked to that axis; horizontal travel is ignored.
+ * Starts an orbit gesture. The returned function takes the pointer's total
+ * travel since the press, in screen pixels, so the pose depends only on where
+ * the pointer is: back at the press point, the pose is the one it started from,
+ * even after the pitch ran into its limit. Right turns the front surface
+ * right on screen, down tips it down, however the sprite is rotated or flipped
+ * on the canvas. A pose set by something else during the gesture
+ * (a reset) becomes the new starting point.
  */
-function tiltBy(dyPixels: number): void {
-  const current = pose.value
-  if (!current || state.value !== 'turning') return
-  const radians = (TURN_DEGREES_PER_PIXEL * Math.PI) / 180
-  setPose(rotated(current, new Quaternion().setFromAxisAngle(SCREEN_RIGHT, dyPixels * radians)))
+function startOrbit(): (dxPixels: number, dyPixels: number) => void {
+  let base = pose.value
+  let expected = base
+  let origin = { x: 0, y: 0 }
+  let previous = origin
+  return (dxPixels, dyPixels) => {
+    const live = prepared
+    const current = pose.value
+    if (!live || !current || state.value !== 'turning') return
+    if (!base || current !== expected) {
+      base = current
+      origin = previous
+    }
+    previous = { x: dxPixels, y: dyPixels }
+    const screenX = (dxPixels - origin.x) * TURN_DEGREES_PER_PIXEL
+    const screenY = (dyPixels - origin.y) * TURN_DEGREES_PER_PIXEL
+    // The pose lives in the sprite's own raster space.
+    const axes = spriteAxesOnScreen(live.sprite)
+    const dx = screenX * axes.x.x + screenY * axes.x.y
+    const dy = screenX * axes.y.x + screenY * axes.y.y
+    // The orbit's axes are rolled with the view, so the travel is read in that
+    // rolled frame and the surface still follows the pointer.
+    const roll = (base.roll * Math.PI) / 180
+    const yaw = base.yaw + dx * Math.cos(roll) - dy * Math.sin(roll)
+    const pitch = base.pitch + dx * Math.sin(roll) + dy * Math.cos(roll)
+    expected = {
+      ...current,
+      yaw: wrapDegrees(yaw),
+      pitch: Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, pitch)),
+    }
+    setPose(expected)
+  }
 }
-
-const SCREEN_UP = new Vector3(0, 1, 0)
-const SCREEN_RIGHT = new Vector3(1, 0, 0)
-const SCREEN_NORMAL = new Vector3(0, 0, 1)
 
 /** Roll within the screen plane, counter-clockwise on screen for a positive angle. */
 function rollBy(radians: number): void {
+  const live = prepared
   const current = pose.value
-  if (!current || state.value !== 'turning') return
-  setPose(rotated(current, new Quaternion().setFromAxisAngle(SCREEN_NORMAL, radians)))
+  if (!live || !current || state.value !== 'turning') return
+  const { x, y } = spriteAxesOnScreen(live.sprite)
+  // A flipped sprite shows its own rotation mirrored.
+  const direction = x.x * y.y - x.y * y.x < 0 ? -1 : 1
+  const degrees = (direction * radians * 180) / Math.PI
+  setPose({ ...current, roll: wrapDegrees(current.roll + degrees) })
 }
 
 /** Moves the object in the screen plane by a world-space delta, at the pivot's depth. */
@@ -434,7 +468,7 @@ function setPivotAtWorld(world: Vector2): void {
   if (!hit) return
   const oldDepth = Math.max(1e-6, -current.pivot[2])
   const newDepth = Math.max(1e-6, -hit[2])
-  const rotation = new Quaternion(...current.quaternion).normalize()
+  const rotation = poseRotation(current)
   const shift = new Vector3(...current.pivot).sub(new Vector3(...hit))
   const absorbed = shift.clone().sub(shift.clone().applyQuaternion(rotation))
   const move = new Vector3(current.dx, current.dy, current.dz)
@@ -487,12 +521,11 @@ function currentAction(): Action | null {
 }
 
 function payloadFromPose(mesh: TurnMesh, current: TurnPose): TurnPosePayload {
-  const { yaw, pitch, roll } = quaternionToYawPitchRoll(current.quaternion)
   const isDefaultPivot = current.pivot.every((value, i) => value === mesh.pivot[i])
   return {
-    yaw,
-    pitch,
-    roll,
+    yaw: current.yaw,
+    pitch: current.pitch,
+    roll: current.roll,
     dx: current.dx,
     dy: current.dy,
     dz: current.dz,
@@ -503,7 +536,9 @@ function payloadFromPose(mesh: TurnMesh, current: TurnPose): TurnPosePayload {
 
 function poseFromPayload(mesh: TurnMesh, payload: TurnPosePayload): TurnPose {
   return {
-    quaternion: yawPitchRollToQuaternion(payload.yaw, payload.pitch, payload.roll),
+    yaw: payload.yaw,
+    pitch: payload.pitch,
+    roll: payload.roll,
     dx: payload.dx,
     dy: payload.dy,
     dz: payload.dz,

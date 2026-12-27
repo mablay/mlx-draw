@@ -76,9 +76,9 @@ rendered at screen resolution.
 
 The pose is plain data:
 
-- a rotation about the **pivot**, as a quaternion in camera-fixed axes, shown
-  as yaw (about the vertical axis), pitch (about the horizontal axis) and
-  roll (in the picture plane);
+- a rotation about the **pivot**, as three angles composed like a camera
+  orbit: yaw about the object's own vertical axis, then pitch about the
+  horizontal axis of the view, then roll in the picture plane;
 - an in-plane move and a depth offset, as fractions of the pivot's depth;
 - the **perspective**: a focal-length multiplier;
 - the pivot, a point on the surface.
@@ -98,8 +98,7 @@ At 1 the view is exactly the source.
 
 | Input       | Effect                                                    |
 | ----------- | --------------------------------------------------------- |
-| drag        | turn about the screen's vertical axis through the pivot   |
-| cmd-drag    | tilt about the screen's horizontal axis through the pivot |
+| drag        | orbit about the pivot: sideways turns, up and down tilts  |
 | shift-drag  | roll within the picture plane                             |
 | alt-drag    | move in the picture plane                                 |
 | click       | set the pivot to the surface point under the cursor       |
@@ -107,11 +106,19 @@ At 1 the view is exactly the source.
 | enter       | apply                                                     |
 | escape      | cancel                                                    |
 
-Each drag gesture is locked to one screen axis: a drag turns about the
-vertical axis from horizontal travel only, cmd-drag tilts back and forth
-about the horizontal axis (perpendicular to the vertical and the view axis)
-from vertical travel only, and shift-drag rolls about the view axis. All
-three rotate about the pivot, so its surface point stays in place.
+A drag moves the object the way it would appear to a camera orbiting the
+pivot. Horizontal travel sets the yaw and vertical travel the pitch, both
+measured from the press point, so the pose depends only on where the cursor
+is and not on the path it took: bringing the cursor back to the press point
+restores the pose the drag started from. A drag never changes the roll. The
+pitch stops at 90 degrees either way, straight above and straight below.
+
+Drags are read in screen directions, however the sprite is rotated or flipped
+on the canvas: the surface follows the cursor.
+
+Only shift-drag rolls the object. On a rolled object the orbit's axes are
+rolled too, so the surface still follows the cursor. Every rotation is about
+the pivot, so its surface point stays in place.
 
 Trackpad pan and pinch stay the global canvas defaults. The panel adds the
 perspective and depth sliders, the stretch/holes switch, the tint toggle and

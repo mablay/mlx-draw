@@ -15,14 +15,16 @@
 //  - undo restores the source byte-exactly with its order, group and selection,
 //  - the session reaches `turning`, renders a transient view, and Esc tears it
 //    down once,
-//  - a circular drag never rolls the object within the screen plane,
-//  - a tilt drag turns about the screen's horizontal axis only.
+//  - an orbit drag returns to its starting pose with the pointer, whatever its
+//    path, and never rolls the object within the screen plane,
+//  - drags follow the screen when the sprite is rotated or flipped on the canvas.
 
 import { nextTick } from 'vue'
+import { Vector3 } from 'three'
 import { createCanvasSpriteTriplet } from '@/canvas/sprite'
 import { identityTransform } from '@/canvas/geometry'
 import { decodeGeometry } from '@/backend/geometry'
-import { buildTurnMesh } from '@/canvas/turn-mesh'
+import { buildTurnMesh, poseRotation } from '@/canvas/turn-mesh'
 import type { CanvasSprite, SpriteId } from '@/types/canvas'
 import type { TurnPosePayload } from '@/types/action'
 import { dispatchAction } from '@/application/actions'
@@ -437,34 +439,47 @@ export async function runTurn3dSelfCheck(): Promise<CheckResult[]> {
         expectEq(turn.spriteId.value, source.id, 'the session holds the source')
         expectEq(stack.stack.value.undoable.length, 0, 'the session is not on the command stack')
 
-        turn.turnBy(40)
+        const angles = () => {
+          const { yaw, pitch, roll } = turn.angles.value
+          return [yaw, pitch, roll].map((value) => Math.round(value * 1e6) / 1e6 + 0)
+        }
+        const orbit = turn.startOrbit()
+        orbit(40, 25)
         await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
-        expectEq(Math.abs(turn.angles.value.yaw) > 10, true, 'a drag turns the object')
-        turn.reset()
-        expectEq(turn.angles.value.yaw, 0, 'reset returns to the identity pose')
+        expectEq(angles(), [16, 10, 0], 'a drag turns and tilts without rolling')
 
-        // A drag turns about the screen's vertical axis only.
-        turn.turnBy(25)
-        turn.turnBy(-60)
-        const { pitch, roll } = turn.angles.value
-        expectEq(
-          Math.abs(pitch) < 1e-6 && Math.abs(roll) < 1e-6,
-          true,
-          `a drag neither tilts nor rolls (pitch ${pitch}, roll ${roll})`,
-        )
-        turn.reset()
+        // Wide circles, past the pitch limit and through a full turn, end where they began.
+        for (let step = 0; step <= 72; step++) {
+          const at = (step / 36) * 2 * Math.PI
+          orbit(600 * Math.sin(at), 600 * (1 - Math.cos(at)))
+        }
+        expectEq(angles(), [0, 0, 0], 'a circular drag returns to the starting pose')
+        orbit(0, 1000)
+        expectEq(angles(), [0, 90, 0], 'the pitch stops at its limit')
+        orbit(0, 0)
+        expectEq(angles(), [0, 0, 0], 'returning from the limit restores the pose')
 
-        // A tilt drag turns about the screen's horizontal axis only.
-        turn.tiltBy(25)
-        turn.tiltBy(-60)
-        const tilted = turn.angles.value
-        expectEq(
-          Math.abs(tilted.pitch) > 10 &&
-            Math.abs(tilted.yaw) < 1e-6 &&
-            Math.abs(tilted.roll) < 1e-6,
-          true,
-          `a tilt neither turns nor rolls (yaw ${tilted.yaw}, pitch ${tilted.pitch}, roll ${tilted.roll})`,
+        // Yaw is about the object's own vertical axis: tilted by 90° towards the
+        // viewer that axis points at the camera, whatever the yaw.
+        const up = new Vector3(0, 1, 0).applyQuaternion(
+          poseRotation({ yaw: 50, pitch: 90, roll: 0 }),
         )
+        expectEq(up.z > 0.999, true, `the vertical axis tilts with the view (z ${up.z})`)
+
+        // On a rolled view the orbit follows the pointer, and keeps the roll.
+        turn.rollBy(Math.PI / 2)
+        const rolledOrbit = turn.startOrbit()
+        rolledOrbit(50, 0)
+        expectEq(angles(), [0, 20, 90], 'a drag follows the rolled view')
+        rolledOrbit(0, 0)
+        expectEq(angles(), [0, 0, 90], 'the rolled pose is restored')
+
+        // A reset during a drag starts the orbit afresh from there.
+        rolledOrbit(50, 0)
+        turn.reset()
+        expectEq(angles(), [0, 0, 0], 'reset returns to the identity pose')
+        rolledOrbit(60, 0)
+        expectEq(angles(), [4, 0, 0], 'the drag goes on from the reset pose')
         turn.reset()
 
         turn.cancel()
@@ -476,6 +491,46 @@ export async function runTurn3dSelfCheck(): Promise<CheckResult[]> {
         reset()
       },
     )
+
+    await assert('drags follow the screen on a rotated or flipped sprite', async () => {
+      answer = geometryPayload(planeScene)
+      const cases = [
+        // A quarter turn clockwise: the sprite's own x axis points down on screen.
+        { transform: { rotation: 90 }, right: [0, -20, 0], down: [20, 0, 0], roll: 90 },
+        { transform: { rotation: 180 }, right: [-20, 0, 0], down: [0, -20, 0], roll: 90 },
+        { transform: { scaleX: -2 }, right: [-20, 0, 0], down: [0, 20, 0], roll: -90 },
+      ]
+      for (const { transform, right, down, roll } of cases) {
+        const label = JSON.stringify(transform)
+        const source = gradientSprite('aligned', false)
+        source.transform = { ...source.transform, ...transform }
+        doc.addSprite(source)
+        session.replaceSelection([source.id])
+        session.setActiveTool('turn-3d')
+        await nextTick()
+        for (let i = 0; i < 200 && turn.state.value === 'inferring'; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+        expectEq(turn.state.value, 'turning', `${label}: turning`)
+        const angles = () => {
+          const { yaw, pitch, roll: rolled } = turn.angles.value
+          return [yaw, pitch, rolled].map((value) => Math.round(value * 1e6) / 1e6 + 0)
+        }
+        const orbit = turn.startOrbit()
+        orbit(50, 0)
+        expectEq(angles(), right, `${label}: a drag to the right`)
+        orbit(0, 50)
+        expectEq(angles(), down, `${label}: a drag down`)
+        orbit(0, 0)
+        expectEq(angles(), [0, 0, 0], `${label}: back at the press point`)
+        turn.rollBy(Math.PI / 2)
+        expectEq(angles(), [0, 0, roll], `${label}: a counter-clockwise roll on screen`)
+        turn.cancel()
+        // The tool dispatcher must see the switch back before the next one.
+        await nextTick()
+        reset()
+      }
+    })
   } finally {
     globalThis.fetch = realFetch
     if (turn.active.value) turn.cancel()

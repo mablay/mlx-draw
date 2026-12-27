@@ -89,7 +89,7 @@
     </template>
     <div v-if="turn.state.value !== 'awaiting'" class="actions">
       <span v-if="turn.state.value === 'turning'" class="hint">
-        drag turns · click sets pivot · ⇧ rolls · ⌥ moves
+        drag orbits · click sets pivot · ⇧ rolls · ⌥ moves
       </span>
       <button
         v-if="turn.state.value !== 'inferring'"

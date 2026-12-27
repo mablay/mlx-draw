@@ -16,7 +16,7 @@
 // grid's own sample lattice and each sample's depth, so an identity render
 // is exact regardless of the transport's half-float rounding.
 
-import { Matrix4, Quaternion, Vector3 } from 'three'
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import { CELL_CUT, CELL_KEEP, type GeometryResult } from '@/backend/geometry'
 
 /** How cut cells (depth jumps) are treated: bridged by a stretched sheet, or left as holes. */
@@ -51,8 +51,10 @@ export interface TurnMesh {
 
 /** Plain-data pose of the object relative to its camera. */
 export interface TurnPose {
-  /** Rotation about the pivot, camera-fixed axes: x, y, z, w. */
-  quaternion: [number, number, number, number]
+  /** Rotation about the pivot, degrees, composed as a camera orbit (`poseRotation`). */
+  yaw: number
+  pitch: number
+  roll: number
   /** In-plane move and depth offset, as fractions of the pivot's depth; positive dz is toward the camera. */
   dx: number
   dy: number
@@ -64,7 +66,7 @@ export interface TurnPose {
 }
 
 export function identityPose(pivot: [number, number, number]): TurnPose {
-  return { quaternion: [0, 0, 0, 1], dx: 0, dy: 0, dz: 0, focalScale: 1, pivot }
+  return { yaw: 0, pitch: 0, roll: 0, dx: 0, dy: 0, dz: 0, focalScale: 1, pivot }
 }
 
 /** A rectangle in the sprite's local raster space, pixels. */
@@ -219,6 +221,20 @@ export function indexFor(mesh: TurnMesh, mode: TurnCutMode): Uint32Array {
 // Pose and camera
 // ---------------------------------------------------------------------------
 
+const RAD = Math.PI / 180
+
+/**
+ * The turn as a rotation, Rz(roll) · Rx(pitch) · Ry(yaw): what a camera
+ * orbiting the pivot sees. Yaw is the azimuth about the object's own vertical
+ * axis, pitch the elevation about the horizontal axis of the view, and roll
+ * turns the finished view within the picture plane.
+ */
+export function poseRotation(pose: Pick<TurnPose, 'yaw' | 'pitch' | 'roll'>): Quaternion {
+  return new Quaternion().setFromEuler(
+    new Euler(pose.pitch * RAD, pose.yaw * RAD, pose.roll * RAD, 'ZXY'),
+  )
+}
+
 /**
  * The object's matrix in camera space: the turn about the pivot, then the
  * in-plane move and depth offset, then the dolly that keeps the pivot's
@@ -227,10 +243,9 @@ export function indexFor(mesh: TurnMesh, mode: TurnCutMode): Uint32Array {
 export function poseMatrix(pose: TurnPose): Matrix4 {
   const [px, py, pz] = pose.pivot
   const pivotDepth = Math.max(1e-6, -pz)
-  const quaternion = new Quaternion(...pose.quaternion).normalize()
   const turn = new Matrix4()
     .makeTranslation(px, py, pz)
-    .multiply(new Matrix4().makeRotationFromQuaternion(quaternion))
+    .multiply(new Matrix4().makeRotationFromQuaternion(poseRotation(pose)))
     .multiply(new Matrix4().makeTranslation(-px, -py, -pz))
   const move = new Matrix4().makeTranslation(
     pose.dx * pivotDepth,
@@ -446,43 +461,4 @@ export function surfacePointAt(
     mesh.positions[bestN * 3 + 1]!,
     mesh.positions[bestN * 3 + 2]!,
   ]
-}
-
-// ---------------------------------------------------------------------------
-// Euler readout
-// ---------------------------------------------------------------------------
-
-const DEG = 180 / Math.PI
-
-/** Yaw (about Y), pitch (about X), roll (about Z), degrees; the rotation is Ry · Rx · Rz. */
-export function quaternionToYawPitchRoll(q: readonly [number, number, number, number]): {
-  yaw: number
-  pitch: number
-  roll: number
-} {
-  const m = new Matrix4().makeRotationFromQuaternion(new Quaternion(...q).normalize()).elements
-  // For R = Ry·Rx·Rz the element at row 1, column 2 is −sin(pitch).
-  const pitch = Math.asin(Math.max(-1, Math.min(1, -m[9]!)))
-  let yaw: number
-  let roll: number
-  if (Math.abs(m[9]!) < 0.9999999) {
-    yaw = Math.atan2(m[8]!, m[10]!)
-    roll = Math.atan2(m[1]!, m[5]!)
-  } else {
-    yaw = Math.atan2(-m[2]!, m[0]!)
-    roll = 0
-  }
-  return { yaw: yaw * DEG, pitch: pitch * DEG, roll: roll * DEG }
-}
-
-export function yawPitchRollToQuaternion(
-  yaw: number,
-  pitch: number,
-  roll: number,
-): [number, number, number, number] {
-  const ry = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw / DEG)
-  const rx = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch / DEG)
-  const rz = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll / DEG)
-  const q = ry.multiply(rx).multiply(rz)
-  return [q.x, q.y, q.z, q.w]
 }
