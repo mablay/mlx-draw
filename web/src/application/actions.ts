@@ -1390,11 +1390,11 @@ const registry: Registry = {
     summary:
       'Redraw: Refine (one named sprite refines itself, 2+ refine the selection bounding box), or Replace / Blend / Expand of one sprite.',
     describe:
-      "Submits a redraw job. `variant` picks the redraw: `refine` keeps the content and improves it; `replace` draws the sprite's mask area anew with the scene as context; `blend` redraws only the edge band of the sprite's mask; `expand` makes the sprite larger: the sprite's rect plus `expand` (non-negative integer sprite pixels per side; omitted, the Generation Panel's session frame for that sprite) is the target frame, the area past the picture is drawn anew with the scene as context, and the result covers the frame directly above the source, which is never changed. Omitted, `variant` follows the Generation Panel's mode (Refine while the panel shows Generate), as the redraw hotkey does. Replace, Blend and Expand take exactly one id and no `extend`; `expand` applies to Expand only. " +
+      "Submits a redraw job. `variant` picks the redraw: `refine` keeps the content and improves it; `replace` draws the sprite's mask area anew with the scene as context; `blend` redraws only the edge band of the sprite's mask; `expand` makes the sprite larger: the sprite's rect plus `expand` (integer sprite pixels per side: positive adds area, negative crops into the sprite so the model does not see that part; at least one side positive; omitted, the Generation Panel's session frame for that sprite) is the target frame, the area past the picture is drawn anew with the scene as context, and the result covers the frame directly above the source, which is never changed. Omitted, `variant` follows the Generation Panel's mode (Refine while the panel shows Generate), as the redraw hotkey does. Replace, Blend and Expand take exactly one id and no `extend`; `expand` applies to Expand only. " +
       "Refine with exactly one id redraws that sprite's flattened local rect into a new pending sprite directly above its source; with 2+, the selection bbox is redrawn instead. " +
       "`extend` (one id only) redraws the sprite's rect grown by the transparent margins its change-mask band needs, so a band clipped at the rect fits: the extract, the change mask and the result cover the larger rect, the result's rect is that larger rect, and the source itself is never changed. Omitted, it follows the Generation Panel's Extend to fit band toggle for that sprite, which this redraw ends whatever its outcome. " +
       'Availability validates every named id against live state and refuses while a generation is busy (an active job or in-flight preparation, including the extract encode). ' +
-      "Replace and Blend are also unavailable, with the reason reported by a refused dispatch and by `describeAction`, when: more than one sprite is named; the sprite is still rendering; the Union ControlNet support asset is downloading or not available; the sprite's mask is empty; for Blend, the mask has no edge (fully set everywhere) or no other visible sprite lies beneath the band. Expand shares the first three reasons, then refuses a frame that adds no area, one too narrow to render (a shorter render side under 256 px), and one whose new area is already covered by the picture. " +
+      "Replace and Blend are also unavailable, with the reason reported by a refused dispatch and by `describeAction`, when: more than one sprite is named; the sprite is still rendering; the Union ControlNet support asset is downloading or not available; the sprite's mask is empty; for Blend, the mask has no edge (fully set everywhere) or no other visible sprite lies beneath the band. Expand shares the first three reasons, then refuses a frame that adds no area, one that keeps too little of the picture (under 64 sprite px on an axis, or under the whole side of a smaller sprite), one too narrow to render (a shorter render side under 256 px), and one whose new area is already covered by the picture. " +
       'Completion: preparation (encode failure, a source vanishing mid-encode) and refusals resolve `rejected` before any job exists. Once submitted, the result stays pending until the effect settles and reports `applied` with `job` — the job/sprite ids, `terminal` (`completed | failed | cancelled`), and the `detached` flag — plus the separate `caption` outcome for an attached auto-caption; a caption failure never fails the job.',
     schema: z.strictObject({
       type: z.literal('job-redraw'),
@@ -1404,10 +1404,10 @@ const registry: Registry = {
       variant: z.enum(['refine', 'replace', 'blend', 'expand']).optional(),
       expand: z
         .strictObject({
-          left: z.number().int().nonnegative(),
-          top: z.number().int().nonnegative(),
-          right: z.number().int().nonnegative(),
-          bottom: z.number().int().nonnegative(),
+          left: z.number().int(),
+          top: z.number().int(),
+          right: z.number().int(),
+          bottom: z.number().int(),
         })
         .optional(),
     }),

@@ -67,9 +67,9 @@ interior switch (revealing Edge), and the Extend to fit band toggle when
 the band is cut off at the rect
 ([redraw change mask](./redraw-change-mask.md)). Replace and Blend show
 none of these: their recipe is fixed. Expand shows in the band column's
-place its frame readout (size, length added per side, the new area's
-detail) and a Reset frame button; its hint line guides while the frame is
-zero and warns of a soft or cramped result ([Expand](./expand.md#the-panel)).
+place its frame readout (size, length added or cropped per side, the new
+area's detail) and a Reset frame button; its hint line guides while the frame
+adds no area and warns of a soft or cramped result ([Expand](./expand.md#the-panel)).
 Hidden fields and the band column
 keep their space, so switching modes or starting a redraw never moves the
 mode cells or resizes the panel. The mode is remembered; selecting a

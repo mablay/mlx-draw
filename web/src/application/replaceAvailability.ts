@@ -16,8 +16,8 @@
 //    Blend fully set everywhere (no edge to blend);
 // 5. Blend only: no other visible sprite lies beneath the band's area.
 //
-// Expand checks the frame instead of 4 and 5: it must add area, must not be
-// too narrow to render, and must leave a hole (the new area is not already
+// Expand checks the frame instead of 4 and 5: it must add area, must keep
+// some of the picture, must not be too narrow to render, and must leave a hole (the new area is not already
 // covered by the picture), from the reduced hole build; submission rebuilds
 // the hole at render size and refuses with the same reason if it is empty.
 //
@@ -54,6 +54,7 @@ export interface ReplaceUnavailable {
     | 'no-edge'
     | 'nothing-beneath'
     | 'no-extension'
+    | 'no-picture'
     | 'too-narrow'
     | 'no-hole'
   /** The user-facing reason, as the panel's blocker line and a refused action show it. */
@@ -94,8 +95,8 @@ export function replaceUnavailableReason(
  * Null when an Expand (@doc docs/frontend/expand.md#availability) of
  * `spriteIds` by `extension` (the frame past each
  * side of the sprite's rect, in its own pixels) can run now, else the first
- * reason it cannot: the shared reasons, then a frame that adds no area, is
- * too narrow to render, or leaves no hole. Busy state and unknown ids stay
+ * reason it cannot: the shared reasons, then a frame that adds no area,
+ * keeps too little of the picture, is too narrow to render, or leaves no hole. Busy state and unknown ids stay
  * the action's own checks. `buildHole` builds the reduced hole; a caller
  * that already holds that build for the session frame passes it in, so the
  * check costs no second build.

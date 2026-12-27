@@ -1,7 +1,7 @@
 // canvas/expandPlan.ts
 //
 // The render geometry of an Expand: from a sprite's size and the frame's
-// extension per side, the frame `T`, the uniform render scale, the render
+// extension per side (negative where the frame crops into the sprite), the frame `T`, the uniform render scale, the render
 // size on the size contract's grid, the render rect around the sprite, the
 // window of render pixels the result keeps, the readout and the warnings,
 // or a refusal. Pure: no store access, so the panel, the canvas readout,
@@ -12,13 +12,14 @@
 //
 // - the render keeps about one megapixel with one uniform scale `s`
 //   (render pixels per sprite pixel), never a different scale per axis;
-// - an axis without an extension lands exactly on the 64 px grid, so it
+// - an axis no side extends (cropped or not) lands exactly on the 64 px grid, so it
 //   gets no surplus: with only one axis extended, `s` is chosen so the
 //   other axis's render length is a whole number of grid steps;
 // - each extended axis's render length is rounded up to the grid; the
-//   surplus (under one grid step) goes only to that axis's extended sides,
-//   split in proportion to their extensions, so no side the user did not
-//   extend gains area;
+//   surplus (under one grid step) goes to that axis's cropped side first,
+//   up to the crop's depth, where it shows more of the picture; the rest
+//   goes to the extended sides, split in proportion to their extensions, so
+//   no new area opens on a side the user did not extend;
 // - when rounding up puts the area more than half a grid step above one
 //   megapixel (the area of a 1056 px square), `s` is lowered until it does
 //   not;
@@ -27,7 +28,8 @@
 //   mask to clear.
 //
 // A frame whose render would have a shorter side under 256 px (about 16:1)
-// is refused as too narrow; a frame without extension is refused too.
+// is refused as too narrow; so are a frame that extends no side and one
+// that keeps less than 64 sprite px of the picture on an axis.
 
 import { ALIGNMENT, isValidDims, type Dimensions } from '@/backend/sizes'
 import type { SpriteMargins } from '@/types/canvas'
@@ -43,6 +45,9 @@ export const MAX_RENDER_AREA = (1024 + ALIGNMENT / 2) ** 2
 /** A render whose shorter side would fall below this is refused (render px). */
 export const MIN_RENDER_SIDE = 256
 
+/** The least of the picture a frame keeps per axis (sprite px); a smaller sprite is kept whole. */
+const MIN_KEPT_SIDE = 64
+
 /** Below this detail (render px per sprite px) the panel warns of a softer new area. */
 export const LOW_DETAIL_THRESHOLD = 0.5
 
@@ -53,7 +58,7 @@ export const NARROW_FRAME_ASPECT = 3
 const EPSILON = 1e-6
 
 /** Why a frame cannot be planned. */
-export type ExpandRefusal = 'no-extension' | 'too-narrow'
+export type ExpandRefusal = 'no-extension' | 'no-picture' | 'too-narrow'
 
 /** A soft warning about a frame that can be planned. */
 export type ExpandWarning = 'low-detail' | 'narrow-frame'
@@ -71,14 +76,14 @@ interface ExpandReadout {
   /** The frame's size in the sprite's pixels. */
   width: number
   height: number
-  /** The length added per side, in % of the sprite's size on that axis. */
-  addedPercent: SpriteMargins
+  /** The length added (cropped when negative) per side, in % of the sprite's size on that axis. */
+  changedPercent: SpriteMargins
   /** The new area's detail relative to the sprite's own: `min(s, 1)`. */
   detail: number
 }
 
 export interface ExpandPlan {
-  /** The extension the plan was made for, as non-negative integers. */
+  /** The extension the plan was made for, as integers; negative sides crop into the sprite. */
   extension: SpriteMargins
   /** Render pixels per sprite pixel, the same on both axes. */
   scale: number
@@ -86,8 +91,8 @@ export interface ExpandPlan {
   render: Dimensions
   /**
    * The render rect around the sprite's rect, in the sprite's pixels: the
-   * extension plus the surplus, which only extended sides receive. The
-   * extract covers this rect at `render` size.
+   * extension plus the surplus, which cropped sides receive first (they
+   * stay inside the sprite) and extended sides after them. The extract covers this rect at `render` size.
    */
   renderMargins: SpriteMargins
   /** Every render pixel the frame touches: the part of the render the result keeps. */
@@ -104,13 +109,13 @@ export interface ExpandPlan {
 
 export type ExpandPlanResult = { ok: true; plan: ExpandPlan } | { ok: false; reason: ExpandRefusal }
 
-/** A side clamped to a non-negative integer; anything not finite counts as 0. */
+/** A side as an integer; anything not finite counts as 0. */
 function sanitizeSide(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return 0
-  return Math.max(0, Math.round(value))
+  return Math.round(value) + 0 // never -0
 }
 
-/** An extension as the frame holds it: every side a non-negative integer, missing sides 0. */
+/** An extension as the frame holds it: every side an integer, missing sides 0. */
 export function sanitizeExtension(extension: Partial<SpriteMargins>): SpriteMargins {
   return {
     left: sanitizeSide(extension.left),
@@ -118,6 +123,20 @@ export function sanitizeExtension(extension: Partial<SpriteMargins>): SpriteMarg
     right: sanitizeSide(extension.right),
     bottom: sanitizeSide(extension.bottom),
   }
+}
+
+/** How much of a sprite's `length` px a frame has to keep on that axis. */
+function minKept(length: number): number {
+  return Math.min(length, MIN_KEPT_SIDE)
+}
+
+/**
+ * One side of a frame held at the deepest crop that still keeps enough of
+ * the picture: `length` is the sprite's size on the side's axis, `opposite`
+ * the extension of the side across from it.
+ */
+export function clampCrop(side: number, opposite: number, length: number): number {
+  return Math.max(side, minKept(length) - length - Math.min(0, opposite))
 }
 
 /** `length` rounded up to the grid, at least one step. */
@@ -192,10 +211,16 @@ function planAxis(
   clearBefore: number
   clearAfter: number
 } {
-  const extended = before + after
+  const extendedBefore = Math.max(0, before)
+  const extendedAfter = Math.max(0, after)
+  const extended = extendedBefore + extendedAfter
   const surplus = extended > 0 ? Math.max(0, renderLength - frameLength * scale) : 0
-  const surplusBefore = extended > 0 ? (surplus * before) / extended : 0
-  const surplusAfter = extended > 0 ? (surplus * after) / extended : 0
+  // With a side extended, at most the other one is cropped.
+  const cropBefore = Math.min(surplus, Math.max(0, -before) * scale)
+  const cropAfter = Math.min(surplus, Math.max(0, -after) * scale)
+  const rest = surplus - cropBefore - cropAfter
+  const surplusBefore = cropBefore + (extended > 0 ? (rest * extendedBefore) / extended : 0)
+  const surplusAfter = cropAfter + (extended > 0 ? (rest * extendedAfter) / extended : 0)
   if (extended === 0) {
     return {
       surplusBefore,
@@ -224,7 +249,7 @@ function planAxis(
 
 /**
  * The render plan for expanding a `spriteWidth × spriteHeight` sprite by
- * `extension` (sprite px per side; sanitized to non-negative integers),
+ * `extension` (sprite px per side, negative to crop; sanitized to integers),
  * or the reason it cannot be planned.
  */
 export function planExpand(
@@ -233,10 +258,15 @@ export function planExpand(
   extension: Partial<SpriteMargins>,
 ): ExpandPlanResult {
   const e = sanitizeExtension(extension)
-  const extendedX = e.left + e.right > 0
-  const extendedY = e.top + e.bottom > 0
+  const extendedX = e.left > 0 || e.right > 0
+  const extendedY = e.top > 0 || e.bottom > 0
   if (!(spriteWidth > 0) || !(spriteHeight > 0) || (!extendedX && !extendedY)) {
     return { ok: false, reason: 'no-extension' }
+  }
+  const keptX = spriteWidth + Math.min(0, e.left) + Math.min(0, e.right)
+  const keptY = spriteHeight + Math.min(0, e.top) + Math.min(0, e.bottom)
+  if (keptX < minKept(spriteWidth) || keptY < minKept(spriteHeight)) {
+    return { ok: false, reason: 'no-picture' }
   }
   const tw = spriteWidth + e.left + e.right
   const th = spriteHeight + e.top + e.bottom
@@ -276,7 +306,7 @@ export function planExpand(
       readout: {
         width: tw,
         height: th,
-        addedPercent: {
+        changedPercent: {
           left: (e.left / spriteWidth) * 100,
           top: (e.top / spriteHeight) * 100,
           right: (e.right / spriteWidth) * 100,
@@ -294,6 +324,8 @@ export function expandRefusalMessage(reason: ExpandRefusal): string {
   switch (reason) {
     case 'no-extension':
       return 'Drag an edge of the frame outward'
+    case 'no-picture':
+      return 'Keep more of the picture inside the frame'
     case 'too-narrow':
       return 'This frame is too narrow to render'
   }
@@ -309,6 +341,6 @@ export function expandWarningMessage(warning: ExpandWarning): string {
   }
 }
 
-/** The panel's hint-line text while the frame adds nothing yet. */
+/** The panel's hint-line text while the frame adds no area yet. */
 export const EXPAND_ZERO_FRAME_HINT =
-  "Drag the frame's edges outward. Lay out the final frame in one go: one large expansion gives better results than several small ones."
+  "Drag the frame's edges outward to add new area, or inward to leave part of the picture out. Lay out the final frame in one go: one large expansion gives better results than several small ones."

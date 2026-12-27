@@ -97,8 +97,8 @@ Fill and paint stroke run through the same raster stamping and the same
 paint command that pointer strokes use, so the two paths are byte-equivalent
 for the same local points.
 
-The redraw action's Expand variant takes its frame as a non-negative integer
-extension per side in sprite pixels; left out, the Generation Panel's session
+The redraw action's Expand variant takes its frame as an integer extension
+per side in sprite pixels (negative crops); left out, the Generation Panel's session
 frame is used. A refusal reports the panel's reason ([Expand](./expand.md)).
 
 ## Revisions and the journal
@@ -133,7 +133,7 @@ contains:
   reveal), and the viewport;
 - the Generation Panel mode, the active job (with its redraw variant) and busy state, and a Magic
   Mask session summary (state, point count, in-flight flag, live candidate size out of how many);
-- the Expand session frame (sprite, extension per side in sprite pixels; absent while it adds nothing)
+- the Expand session frame (sprite, extension per side in sprite pixels; absent while it changes nothing)
   with its render plan (render size, scale, the render-pixel window the result keeps) or its refusal;
 - a Liquify session summary (state, scope kind, the sprite showing the live
   warp, the number of strokes that show, whether a stroke redo is available);

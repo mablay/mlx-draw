@@ -4,7 +4,8 @@
 // handles sit on the frame's corners and edge midpoints through a rotated,
 // scaled (and mirrored) sprite transform; a handle drag moves exactly the
 // sides it names, follows the pointer to the sprite pixel through the
-// inverse transform and clamps at the sprite's rect; the resize cursor
+// inverse transform, crops into the sprite, settles on the sprite's own edge
+// and keeps some of the picture; the resize cursor
 // turns with the sprite; the tint, cut to the frame, spans exactly the
 // frame's world corners; the readout label's text; and the shared preview:
 // shown only for the Generate tool in Expand mode on one idle sprite, the
@@ -29,6 +30,7 @@ import {
 import { reducedExpandMask } from '@/canvas/expandMask'
 import { planExpand, type ExpandPlan } from '@/canvas/expandPlan'
 import { spriteWorldTransform } from '@/canvas/geometry'
+import { snapTolerance } from '@/canvas/snapping'
 import { compositeThroughMask } from '@/canvas/raster'
 import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
 import { useDocumentStore } from '@/composables/useDocumentStore'
@@ -96,6 +98,9 @@ function placed(width: number, height: number, transform: Transform): CanvasSpri
 }
 
 const ROTATED: Transform = { x: 300, y: 120, scaleX: 1.5, scaleY: 0.75, rotation: 30 }
+/** The size of the sprites the drags act on, and a drag that never snaps. */
+const SIZE = { width: 200, height: 100 }
+const FREE: Vector2 = { x: 0, y: 0 }
 const MIRRORED: Transform = { x: -40, y: 60, scaleX: -2, scaleY: 1, rotation: 90 }
 
 function plan(width: number, height: number, extension: Partial<SpriteMargins>): ExpandPlan {
@@ -143,25 +148,44 @@ async function geometryChecks(check: Check): Promise<void> {
       // Moving 37.4 sprite px along the sprite's own x axis (and a little across it).
       const to = worldToSpriteLocal(sprite, world.point({ x: 238.7, y: 61 }))
       expectEq(
-        dragExtension('right', start, startLocal, to),
+        dragExtension('right', start, startLocal, to, SIZE, FREE),
         margins({ left: 5, top: 7, right: 37 }),
         'right handle: only the right side moves, rounded to the pixel',
       )
       expectEq(
-        dragExtension('bottom-left', start, startLocal, to),
-        margins({ left: 0, top: 7, bottom: 9 }),
-        'bottom-left: left follows inward and clamps, bottom grows',
+        dragExtension('bottom-left', start, startLocal, to, SIZE, FREE),
+        margins({ left: -32, top: 7, bottom: 9 }),
+        'bottom-left: left crops into the sprite, bottom grows',
       )
       const outward = worldToSpriteLocal(sprite, world.point({ x: 160, y: 20 }))
       expectEq(
-        dragExtension('top-left', start, startLocal, outward),
+        dragExtension('top-left', start, startLocal, outward, SIZE, FREE),
         margins({ left: 46, top: 39 }),
         'top-left: both sides grow outward',
       )
       expectEq(
-        dragExtension('left', start, startLocal, { x: startLocal.x + 500, y: startLocal.y }),
-        margins({ top: 7 }),
-        'a drag inside the sprite clamps at its rect',
+        dragExtension(
+          'left',
+          start,
+          startLocal,
+          { x: startLocal.x + 500, y: startLocal.y },
+          SIZE,
+          FREE,
+        ),
+        margins({ left: -136, top: 7 }),
+        'a drag across the sprite keeps 64 px of the picture',
+      )
+      expectEq(
+        dragExtension(
+          'left',
+          margins({ right: -50 }),
+          startLocal,
+          { x: startLocal.x + 500, y: startLocal.y },
+          SIZE,
+          FREE,
+        ),
+        margins({ left: -86, right: -50 }),
+        'the other side counts towards the picture kept',
       )
     },
   )
@@ -172,10 +196,40 @@ async function geometryChecks(check: Check): Promise<void> {
     const from = worldToSpriteLocal(sprite, world.point({ x: 200, y: 50 }))
     const to = worldToSpriteLocal(sprite, world.point({ x: 260, y: 50 }))
     expectEq(
-      dragExtension('right', margins({}), from, to),
+      dragExtension('right', margins({}), from, to, SIZE, FREE),
       margins({ right: 60 }),
       'right side grows by the local travel',
     )
+  })
+
+  await check('a side settles on the sprite edge within 8 screen px, at any zoom and scale', () => {
+    for (const transform of [ROTATED, MIRRORED]) {
+      for (const zoom of [0.25, 1, 4]) {
+        const tolerance = {
+          x: snapTolerance(zoom, transform.scaleX),
+          y: snapTolerance(zoom, transform.scaleY),
+        }
+        const start = margins({ right: 90, bottom: 90 })
+        // The pointer's travel that leaves each side `px` screen px from the edge.
+        const at = (px: number) =>
+          dragExtension(
+            'bottom-right',
+            start,
+            { x: 0, y: 0 },
+            {
+              x: px / (zoom * Math.abs(transform.scaleX)) - 90,
+              y: px / (zoom * transform.scaleY) - 90,
+            },
+            { width: 1000, height: 1000 },
+            tolerance,
+          )
+        const label = `zoom ${zoom}, scale ${transform.scaleX}`
+        expectEq(at(7.9), margins({}), `${label}: settles from outside`)
+        expectEq(at(-7.9), margins({}), `${label}: settles from inside`)
+        expectTrue(at(12).right > 0 && at(12).bottom > 0, `${label}: free outside`)
+        expectTrue(at(-12).right < 0 && at(-12).bottom < 0, `${label}: free inside`)
+      }
+    }
   })
 
   await check('the resize cursor turns with the sprite', () => {
@@ -228,6 +282,8 @@ async function geometryChecks(check: Check): Promise<void> {
     const lines = expandReadoutLines(p.readout)
     expectEq(lines[0], '1248 × 1824', 'size line')
     expectEq(lines[1], 'left +25 %, right +25 %, bottom +50 %', 'sides line')
+    const cropped = expandReadoutLines(plan(1216, 832, { left: -700, right: 600 }).readout)
+    expectEq(cropped[1], 'left −58 %, right +49 %', 'a cropped side')
     expectEq(lines[2], `new area at ${Math.round(p.readout.detail * 100)} % detail`, 'detail line')
   })
 }
@@ -278,13 +334,21 @@ async function previewChecks(check: Check): Promise<void> {
       frame.setExtension(id, { right: 120 })
       const first = preview.tint.value
       if (!first) throw new Error('no tint for a frame that adds area')
-      frame.setExtension(id, { right: 160 })
+      frame.setExtension(id, { left: -100, right: 160 })
       const second = preview.tint.value
       if (!second) throw new Error('no tint after the frame grew')
       expectTrue(second.surface !== first.surface, 'the tint is rebuilt as the frame changes')
-      expectTrue(
-        second.crop.width * second.transform.scaleX > first.crop.width * first.transform.scaleX,
-        'the tint grows with the frame',
+      const corners = expandFrameCorners(
+        solidSprite(id, 320, 240, ROTATED),
+        margins({ left: -100, right: 160 }),
+      )
+      const placedTint = spriteWorldTransform({ transform: second.transform } as CanvasSprite)
+      expectPointNear(placedTint.point({ x: 0, y: 0 }), corners[0]!, 1e-6, 'cropped tint start')
+      expectPointNear(
+        placedTint.point({ x: second.crop.width, y: second.crop.height }),
+        corners[2]!,
+        1e-6,
+        'cropped tint end',
       )
 
       prefs.lastGenerationMode.value = 'replace'

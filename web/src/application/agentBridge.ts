@@ -94,7 +94,7 @@ function expandFrameSummary(): AgentSnapshotExpandFrame | null {
       spriteId,
       extension,
       plan: null,
-      refusal: planned.reason === 'too-narrow' ? 'too-narrow' : null,
+      refusal: planned.reason,
     }
   }
   const { render, scale, window } = planned.plan

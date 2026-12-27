@@ -30,6 +30,7 @@ import type {
   Transform,
   WorldBounds,
 } from './canvas.js'
+import type { ExpandRefusal } from '@/canvas/expandPlan'
 import type { ToolId } from './tool.js'
 import type { CommittedCommand } from './command.js'
 import type { CaptionOutcome, JobOutcome } from './action.js'
@@ -244,14 +245,14 @@ export interface AgentSnapshotLiquify {
  */
 export interface AgentSnapshotExpandFrame {
   spriteId: SpriteId
-  /** The extension past each side of the sprite's rect, in its own pixels. */
+  /** The extension past each side of the sprite's rect, in its own pixels; negative where the frame crops. */
   extension: SpriteMargins
   plan: {
     render: { width: number; height: number }
     scale: number
     window: { x: number; y: number; width: number; height: number }
   } | null
-  refusal: 'too-narrow' | null
+  refusal: ExpandRefusal | null
 }
 
 export interface AgentSnapshotHistory {
@@ -299,7 +300,7 @@ export interface AgentSnapshot {
   generationBusy: boolean
   /** The Generation Panel's mode, which a job-redraw without `variant` follows. */
   generationMode: 'generate' | RedrawVariant
-  /** The session Expand frame and its render plan; null while the frame adds nothing. */
+  /** The session Expand frame and its render plan; null while the frame changes nothing. */
   expandFrame: AgentSnapshotExpandFrame | null
   magicMask: AgentSnapshotMagicMask
   liquify: AgentSnapshotLiquify

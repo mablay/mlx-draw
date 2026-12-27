@@ -2,18 +2,24 @@
 
 **Expand** is the Generation Panel's fifth mode. It makes a sprite larger:
 the existing picture is kept and the area past its edges is drawn anew from
-the prompt, with the picture as context. It uses the backend's fixed
+the prompt, with the picture as context. The frame can also crop into the
+picture, to limit that context. It uses the backend's fixed
 Replace recipe ([Replace](../backend/replace.md)) with a change mask of its
 own; like Replace it starts from pure noise, so a blank effort runs the
 whole fixed schedule. The busy label reads "Expanding…".
 
 ## The frame
 
-The user lays out a **target frame**: the sprite's rect plus a
-non-negative extension per side (left, top, right, bottom), in whole
-pixels of the sprite's own raster. Any combination of sides goes in one
-job. The frame lives in the sprite's own frame, so it turns and scales
-with the sprite's transform. It never shrinks inside the sprite.
+The user lays out a **target frame**: the sprite's rect with a signed
+extension per side (left, top, right, bottom), in whole pixels of the
+sprite's own raster. A positive side adds new area; a negative side crops
+into the sprite. One job takes any combination in which a side adds area.
+The frame turns and scales with the sprite's transform.
+
+The model sees only what lies inside the frame. Cropping keeps parts of the
+picture from influencing the new area and gives that area more detail, but
+less context can cost coherence, such as a room's perspective. At least 64
+sprite pixels of the picture (or all of a smaller side) stay on each axis.
 
 The frame is session state: not part of the document and not undoable. It
 belongs to one sprite and is cleared as soon as the selection becomes
@@ -29,12 +35,13 @@ sprite. Each handle shows a resize cursor turned with the sprite, and
 catches the pointer a few pixels beyond its square.
 
 Dragging a handle moves its sides by the pointer's travel since the press,
-measured in sprite pixels and rounded; a side stops at the sprite's rect.
-There is no snapping and no modifier. While dragging, a small label beside
-the handle shows the frame size, the length added per side and the new
-area's detail (see [the panel](#the-panel)), or why the frame cannot
-render. Presses on the handles never reach the canvas; everywhere else the
-tool behaves as in the other modes.
+measured in sprite pixels and rounded. Within 8 screen pixels of the
+sprite's own edge a side settles exactly on it, so it is easy to put back;
+zooming in allows smaller offsets. A side dragged inward stops at the
+least picture the frame keeps. There is no modifier. While dragging, a label beside the
+handle shows the [readout](#the-panel), or why the frame cannot render.
+Presses on the handles never reach the canvas; everywhere else the tool
+behaves as in the other modes.
 
 ## Render geometry
 
@@ -42,12 +49,13 @@ The backend renders the frame at about one megapixel, with one uniform
 scale (render pixels per sprite pixel), never stretched:
 
 - the scale starts from one megapixel over the frame's area;
-- when only one axis is extended, the scale is chosen so the other axis
+- when only one axis is extended (the other may be cropped), the scale is chosen so the other axis
   lands exactly on the 64-pixel render grid, with nothing to spare;
 - each axis is rounded up to the 64-pixel grid; the surplus (under 64
-  render pixels) goes only to that axis's extended sides, split in
-  proportion to their extensions, so no new area opens on a side the user
-  did not extend;
+  render pixels) goes to that axis's cropped side first, up to the crop's
+  depth, where it shows more of the picture; the rest goes to the extended
+  sides, split in proportion to their extensions, so no new area opens on
+  a side the user did not extend;
 - when rounding up pushes the area more than half a grid step above one
   megapixel, the scale is lowered until it does not.
 
@@ -86,7 +94,8 @@ the same blurred, weighted fill from their nearest known pixels.
 ## The result
 
 The result sprite covers the window and is inserted directly above the
-source, which is never touched; one undo removes it. Its content is the
+source, which is never touched and still shows what the frame cropped
+away; one undo removes it. Its content is the
 render cut to the window. Its mask is the flattened alpha, fully set
 wherever the change mask is above 0 (the backend has already blended the
 fade once), and cleared beyond the frame. Over the picture outside the
@@ -121,18 +130,17 @@ place the panel shows the **readout** and a **Reset frame** button
 (disabled while the frame is zero):
 
 - the frame size in sprite pixels (`1324 × 983`);
-- the length added per side, in percent of the sprite's size on that axis
-  (`left +15 %, right +15 %, bottom +44 %`);
+- the length added or cropped per side, in percent of the sprite's size on
+  that axis (`left −58 %, right +49 %`);
 - the new area's **detail**: render pixels per sprite pixel, capped at
   100 % (`new area at 90 % detail`). Below 100 % the new area is softer
   than the sprite.
 
 The hint line under the band guides and warns, never blocking:
 
-- with a zero frame: "Drag the frame's edges outward. Lay out the final
-  frame in one go: one large expansion gives better results than several
-  small ones." (in the panel this replaces the zero-frame reason below;
-  submit stays disabled);
+- while no side adds area: how to extend and crop the frame, and that one
+  large expansion beats several small ones (in the panel this replaces the
+  matching reason below; submit stays disabled);
 - detail below 50 %: the new area will be noticeably softer, a smaller
   frame keeps more detail;
 - frame aspect beyond 3:1: long, narrow frames cramp the content,
@@ -173,8 +181,9 @@ applies wins:
 3. the Union ControlNet support asset is downloading or not available
    (submitting then opens the [feature dialog](models-dialog.md#features));
 4. the frame adds no area ("Drag an edge of the frame outward");
-5. the frame is too narrow to render;
-6. the new area is already covered by the picture (other sprites fill
+5. the frame keeps too little of the picture;
+6. the frame is too narrow to render;
+7. the new area is already covered by the picture (other sprites fill
    it), so there is no hole.
 
 The last reason comes from the reduced build; submission rebuilds at
@@ -183,9 +192,8 @@ render size and refuses with the same reason if the hole is empty there.
 ## Automation
 
 The redraw action takes the `expand` variant and an optional `expand`
-frame: a non-negative integer extension per side in sprite pixels. Left
-out, the session frame for that sprite is used; a frame with any other
-variant is refused. The [agent bridge](./agent-bridge.md) reports the
-reasons above in its action description, and its snapshot holds the
-session frame with its render plan (render size, scale, kept window) or
-its refusal.
+frame: an integer extension per side in sprite pixels, negative to crop.
+Left out, that sprite's session frame is used; other variants refuse it.
+The [agent bridge](./agent-bridge.md) reports the reasons above in its action
+description, and its snapshot holds the session frame with its render plan
+(render size, scale, kept window) or its refusal.

@@ -256,7 +256,7 @@ export type Action =
       extend?: boolean | undefined
       /** Which redraw runs; omitted = Refine. Replace, Blend and Expand take one id and no `extend`. */
       variant?: RedrawVariant | undefined
-      /** Expand only: the frame past each side of the sprite's rect, in its own pixels; omitted = the session frame. */
+      /** Expand only: the frame past each side of the sprite's rect, in its own pixels (negative crops); omitted = the session frame. */
       expand?: SpriteMargins | undefined
     }
   /** Semantic cancellation of the active submission — undo/delete/tests and future agent use; no panel button or hotkey. */

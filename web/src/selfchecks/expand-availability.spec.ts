@@ -232,8 +232,8 @@ export async function runExpandAvailabilitySelfCheck(): Promise<CheckResult[]> {
     }
     const valid = (expand: unknown) =>
       describeAction('job-redraw', { ...redraw([free]), expand }).ok
-    check('the schema takes a non-negative integer frame', valid(RIGHT), true)
-    check('the schema refuses a negative side', valid({ ...RIGHT, left: -1 }), false)
+    check('the schema takes an integer frame', valid(RIGHT), true)
+    check('the schema takes a cropped side', valid({ ...RIGHT, left: -1 }), true)
     check('the schema refuses a fractional side', valid({ ...RIGHT, top: 1.5 }), false)
     check('the schema refuses a missing side', valid({ left: 0, top: 0, right: 8 }), false)
     check('the schema refuses an unknown key', valid({ ...RIGHT, grow: 1 }), false)
@@ -269,7 +269,20 @@ export async function runExpandAvailabilitySelfCheck(): Promise<CheckResult[]> {
       plan: null,
       refusal: 'too-narrow',
     })
-    frame.setExtension(free.id, { right: 64, bottom: 32 })
+    // The 64 px sprite is too small to crop at all.
+    for (const [extension, refusal] of [
+      [{ ...ZERO, left: -8 }, 'no-extension'],
+      [{ ...RIGHT, left: -8 }, 'no-picture'],
+    ] as const) {
+      frame.setExtension(free.id, extension)
+      check(`the snapshot reports ${refusal}`, snapshot().expandFrame, {
+        spriteId: free.id,
+        extension,
+        plan: null,
+        refusal,
+      })
+    }
+    frame.setExtension(free.id, { ...ZERO, right: 64, bottom: 32 })
     check('the session frame is used: available', isAvailable(redraw([free])), true)
     check(
       "the action's own frame wins over the session frame",

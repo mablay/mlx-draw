@@ -1,8 +1,8 @@
 // canvas/expandHandles.ts
 //
-// The geometry of Expand's frame on the canvas: where the frame's outline and its eight handles lie in the world, what a
-// handle drag does to the extension, where the Expand tint lies, and the
-// readout label's text. The frame lives in the sprite's own pixels, so every
+// The geometry of Expand's frame on the canvas: where the frame's outline
+// and its eight handles lie in the world, what a handle drag does to the
+// extension, where the Expand tint lies, and the readout label's text. The frame lives in the sprite's own pixels, so every
 // world position goes through the sprite's transform (rotation and scale
 // included) and every pointer position comes back through its inverse.
 //
@@ -11,7 +11,8 @@
 // Pure: no store access, no Konva nodes.
 
 import { spriteWorldTransform } from '@/canvas/geometry'
-import { sanitizeExtension, type ExpandPlan } from '@/canvas/expandPlan'
+import { clampCrop, sanitizeExtension, type ExpandPlan } from '@/canvas/expandPlan'
+import { snapToNearest } from '@/canvas/snapping'
 import { sourceFittingTransform } from '@/canvas/sprite'
 import type { CanvasSprite, SpriteMargins, Transform, Vector2 } from '@/types/canvas'
 
@@ -53,7 +54,7 @@ const HANDLE_AXES: Record<ExpandHandle, { x: -1 | 0 | 1; y: -1 | 0 | 1 }> = {
   'bottom-right': { x: 1, y: 1 },
 }
 
-/** The frame's rect in the sprite's own pixels: its rect grown by `extension`. */
+/** The frame's rect in the sprite's own pixels: its rect with the signed `extension` applied. */
 function frameLocalRect(
   sprite: CanvasSprite,
   extension: SpriteMargins,
@@ -111,24 +112,33 @@ export function worldToSpriteLocal(sprite: CanvasSprite, world: Vector2): Vector
 /**
  * The extension while `handle` is dragged: the sides it moves follow the
  * pointer's travel in the sprite's own pixels since the drag began
- * (`startLocal` to `local`), from the extension the drag began with. Every
- * side is rounded to a whole sprite pixel and clamped at the sprite's rect,
- * so the frame never shrinks inside the sprite.
+ * (`startLocal` to `local`), from the extension the drag began with. A side
+ * moved into the sprite (`size`, in its own pixels) stops while enough of
+ * the picture is left in the frame, and settles on the sprite's own edge
+ * within `tolerance` sprite pixels of it (per axis). Every side is rounded
+ * to a whole sprite pixel.
  */
 export function dragExtension(
   handle: ExpandHandle,
   start: SpriteMargins,
   startLocal: Vector2,
   local: Vector2,
+  size: { width: number; height: number },
+  tolerance: Vector2,
 ): SpriteMargins {
   const dx = local.x - startLocal.x
   const dy = local.y - startLocal.y
   const { x, y } = HANDLE_AXES[handle]
+  const settle = (side: number, opposite: number, length: number, within: number): number => {
+    const held = clampCrop(side, opposite, length)
+    return snapToNearest(held, [0], within) ?? held
+  }
+  const { width, height } = size
   return sanitizeExtension({
-    left: x < 0 ? start.left - dx : start.left,
-    right: x > 0 ? start.right + dx : start.right,
-    top: y < 0 ? start.top - dy : start.top,
-    bottom: y > 0 ? start.bottom + dy : start.bottom,
+    left: x < 0 ? settle(start.left - dx, start.right, width, tolerance.x) : start.left,
+    right: x > 0 ? settle(start.right + dx, start.left, width, tolerance.x) : start.right,
+    top: y < 0 ? settle(start.top - dy, start.bottom, height, tolerance.y) : start.top,
+    bottom: y > 0 ? settle(start.bottom + dy, start.top, height, tolerance.y) : start.bottom,
   })
 }
 
@@ -188,12 +198,15 @@ export function expandTintPlacement(
 
 /** The readout label's lines, from the plan's readout. */
 export function expandReadoutLines(readout: ExpandPlan['readout']): string[] {
-  const added = (['left', 'top', 'right', 'bottom'] as const)
-    .filter((side) => readout.addedPercent[side] > 0)
-    .map((side) => `${side} +${Math.round(readout.addedPercent[side])} %`)
+  const changed = (['left', 'top', 'right', 'bottom'] as const)
+    .filter((side) => readout.changedPercent[side] !== 0)
+    .map((side) => {
+      const percent = readout.changedPercent[side]
+      return `${side} ${percent < 0 ? '−' : '+'}${Math.round(Math.abs(percent))} %`
+    })
   return [
     `${readout.width} × ${readout.height}`,
-    added.join(', '),
+    changed.join(', '),
     `new area at ${Math.round(readout.detail * 100)} % detail`,
   ].filter((line) => line.length > 0)
 }

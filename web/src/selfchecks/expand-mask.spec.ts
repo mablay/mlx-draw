@@ -343,6 +343,32 @@ function extractChecks(assert: Assert): Promise<void>[] {
       expectRgb(pixel(filled, inNew.x, inNew.y), RED, 3, 'the fill continues the source')
     }),
 
+    assert(
+      'a cropped frame: only the picture inside it is sent, the hole only past the edge',
+      () => {
+        const source = solidSprite('expand-src-c', 300, 200, RED, transform)
+        const planned = planExpand(300, 200, { left: -170, top: -20, right: 90 })
+        if (!planned.ok) throw new Error(`plan refused: ${planned.reason}`)
+        const { plan } = planned
+        const result = expandExtract(docOf([source]), source.id, plan)
+        if (!result.ok) throw new Error(`refused: ${result.reason}`)
+        const { filled, mask } = result.extract
+        const m = plan.renderMargins
+        const edge = Math.floor(((300 + m.left) * plan.render.width) / (300 + m.left + m.right))
+        let wrong = 0
+        for (let y = 0; y < mask.height; y++) {
+          for (let x = 0; x < mask.width; x++) {
+            const hole = valueAt(mask, x, y) > 0
+            if (x < edge - 8 ? hole : x > edge && !hole) wrong++
+          }
+        }
+        expectEq(wrong, 0, 'hole pixels out of place')
+        expectTrue(everyOpaque(filled), 'the sent extract is opaque')
+        expectRgb(pixel(filled, 0, 0), RED, 1, 'the cropped corner is picture')
+        expectRgb(pixel(filled, mask.width - 1, 5), RED, 3, 'the fill continues the picture')
+      },
+    ),
+
     assert('the reduced build matches the hole and refuses a covered frame', () => {
       const source = solidSprite('expand-src-r', 200, 100, RED, transform)
       const plan = planOf(200, 100, 100)

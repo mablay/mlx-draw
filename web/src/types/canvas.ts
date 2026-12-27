@@ -86,7 +86,8 @@ export type RedrawVariant = 'refine' | 'replace' | 'blend' | 'expand'
  * positive margin grows the rect past that side, a negative one moves the
  * side inward. A redraw extended to fit its band grows the rect; the crop
  * of a Replace or Blend redraw may lie partly or wholly inside it; an
- * Expand frame grows it on the sides the user extends.
+ * Expand frame grows it on the sides the user extends and shrinks it on
+ * those the user crops.
  */
 export interface SpriteMargins {
   left: number
@@ -130,7 +131,7 @@ export interface GenerationProvenance {
    *  Absent for the other modes. */
   variant?: RedrawVariant
   /** Expand: the frame's extension past each side of the source's rect,
-   *  in the source's own pixels. Absent for the other modes. */
+   *  in the source's own pixels, negative where it crops. Absent for the other modes. */
   expand?: SpriteMargins
 }
 

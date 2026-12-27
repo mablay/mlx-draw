@@ -2,7 +2,7 @@
   ExpandFrameHandles.vue — hosted inside OverlayLayer (z1).
 
   Expand's target frame on the canvas: a solid outline around the selected
-  sprite's rect grown by the session frame, and eight handles (four edges,
+  sprite's rect with the session frame applied, and eight handles (four edges,
   four corners), all placed through the sprite's transform, so a rotated or
   scaled sprite gets a rotated, scaled frame. Shown while the Generate tool
   is active in Expand mode with exactly one idle sprite selected; the
@@ -16,11 +16,12 @@
 
   Dragging a handle moves the sides it names: the pointer comes back
   through the inverse sprite transform, the sides follow its travel to the
-  sprite pixel and stop at the sprite's rect (the frame never shrinks inside
-  the sprite), and the result is written to the session frame. The drag is
+  sprite pixel, settle on the sprite's own edge when close to it on screen
+  and stop while some of the picture is left in the frame, and the result is
+  written to the session frame. The drag is
   tracked on the window, so it continues when the pointer leaves the canvas.
   While dragging, a small label beside the handle shows the frame size, the
-  length added per side and the new area's detail.
+  length added or cropped per side and the new area's detail.
 -->
 <template>
   <v-group ref="groupRef" :config="{ name: 'expand-frame' }">
@@ -51,6 +52,7 @@ import {
   type ExpandHandle,
 } from '@/canvas/expandHandles'
 import { expandRefusalMessage } from '@/canvas/expandPlan'
+import { snapTolerance } from '@/canvas/snapping'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useExpandFrame } from '@/composables/useExpandFrame'
 import { useExpandPreview } from '@/composables/useExpandPreview'
@@ -210,7 +212,15 @@ function onWindowMove(event: PointerEvent): void {
     return
   }
   const local = worldToSpriteLocal(sprite, pointerWorld(d.stage, event))
-  frame.setExtension(d.spriteId, dragExtension(d.handle, d.start, d.startLocal, local))
+  const { zoom } = doc.canvasSettings.value
+  const { scaleX, scaleY } = sprite.transform
+  frame.setExtension(
+    d.spriteId,
+    dragExtension(d.handle, d.start, d.startLocal, local, sprite.content, {
+      x: snapTolerance(zoom, scaleX),
+      y: snapTolerance(zoom, scaleY),
+    }),
+  )
 }
 
 function onWindowUp(): void {

@@ -36,7 +36,7 @@ export interface CaseDefinition {
    * over the kept window.
    */
   variant?: RedrawVariant
-  /** Expand only (required there): the frame past each side of the target's rect, in its pixels. */
+  /** Expand only (required there): the frame past each side of the target's rect, in its pixels; negative sides crop. */
   expand?: SpriteMargins
   target: CaseTarget
   /** Prompt, params, and a pinned seed (seedMode 'fixed' — mandatory). */

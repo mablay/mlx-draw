@@ -5,7 +5,7 @@
 // surplus goes only to extended sides, split by extension; both axes; the
 // kept window covers the frame; the render stays inside the size contract
 // at about one megapixel; the refusals, the readout and the warnings; the
-// frame store's clamping and its reset on selection change.
+// frame store's rounding and its reset on selection change.
 //
 // Executed by the self-check runner (@doc web/src/selfchecks/README.md).
 
@@ -247,15 +247,114 @@ export function runExpandPlanSelfCheck(): CheckResult[] {
     )
   }
 
+  // A side cropped, the other extended: the surplus shows more of the
+  // picture on the cropped side before any reaches the extended side.
+  {
+    const plan = planOf(1216, 832, { left: -700, right: 600 })
+    const sur = surplus(plan)
+    const total = plan.render.width - 1116 * plan.scale
+    check('crop: the frame is the cropped size', plan.readout.width, 1116)
+    check('crop: the case has a surplus', total > 1, true)
+    check(
+      'crop: a deep crop takes the whole surplus',
+      near(sur.left, total, 1e-6) && near(sur.right, 0, 1e-6),
+      true,
+    )
+    check(
+      'crop: detail rises over the uncropped frame',
+      plan.scale > planOf(1216, 832, { right: 600 }).scale,
+      true,
+    )
+    check('crop: the window covers the frame', windowCoversFrame(plan, 1216, 832), true)
+    check('crop: signed percent', Math.round(plan.readout.changedPercent.left), -58)
+  }
+  {
+    const plan = planOf(1216, 832, { left: -5, right: 580 })
+    const sur = surplus(plan)
+    const total = plan.render.width - 1791 * plan.scale
+    check(
+      'crop: a shallow crop takes surplus up to its depth, the extended side the rest',
+      total > 5 * plan.scale &&
+        near(plan.renderMargins.left, 0, 1e-6) &&
+        near(sur.left + sur.right, total, 1e-6),
+      true,
+    )
+  }
+  // An axis that is only cropped lands on the grid, without surplus.
+  {
+    const plan = planOf(1000, 900, { right: 300, top: -200, bottom: -57 })
+    check(
+      'crop: an axis only cropped gets no surplus',
+      near(643 * plan.scale, plan.render.height) &&
+        plan.renderMargins.top === -200 &&
+        plan.renderMargins.bottom === -57,
+      true,
+    )
+  }
+  // A sweep over cropped frames.
+  {
+    const extensions: Partial<SpriteMargins>[] = [
+      { left: -1, right: 1 },
+      { left: -40, right: 300 },
+      { left: 250, right: -333, top: -17 },
+      { left: -400, top: -300, right: 500, bottom: 200 },
+      { top: 900, bottom: -600 },
+      { left: -100, right: -100, bottom: 64 },
+    ]
+    let planned = 0
+    let ok = 0
+    for (const [w, h] of [
+      [1024, 1024],
+      [832, 1216],
+      [1216, 832],
+      [2048, 1536],
+    ] as const) {
+      for (const ext of extensions) {
+        const result = planExpand(w, h, ext)
+        if (!result.ok) continue
+        const { plan } = result
+        planned += 1
+        const { extension: e, renderMargins: r, render } = plan
+        const sides = ['left', 'top', 'right', 'bottom'] as const
+        const inside = sides.every((side) => e[side] > 0 || r[side] <= TOLERANCE)
+        if (
+          windowCoversFrame(plan, w, h) &&
+          isValidDims(render.width, render.height) &&
+          render.width * render.height <= MAX_RENDER_AREA &&
+          inside
+        ) {
+          ok += 1
+        }
+      }
+    }
+    check('crop sweep: plans made', planned, 24)
+    check('crop sweep: window, contract, budget, no new area on a cropped side', ok, planned)
+  }
+
   // Refusals.
   check('zero extension refuses', planExpand(512, 512, {}), {
     ok: false,
     reason: 'no-extension',
   })
+  check('a frame that only crops refuses', planExpand(512, 512, { left: -40, top: -3 }), {
+    ok: false,
+    reason: 'no-extension',
+  })
   check(
-    'a negative extension is clamped to zero and refuses',
-    planExpand(512, 512, { left: -40, top: -3 }),
-    { ok: false, reason: 'no-extension' },
+    'a frame keeping under 64 px of the picture refuses',
+    planExpand(512, 512, { left: -449, right: 300 }),
+    { ok: false, reason: 'no-picture' },
+  )
+  check(
+    'crops from both sides add up',
+    planExpand(512, 512, { left: -300, right: -149, top: 300 }),
+    { ok: false, reason: 'no-picture' },
+  )
+  check('keeping 64 px plans', planExpand(512, 512, { left: -448, right: 300 }).ok, true)
+  check(
+    'a sprite under 64 px is not cropped at all',
+    planExpand(40, 512, { left: -1, right: 300 }),
+    { ok: false, reason: 'no-picture' },
   )
   check('a 21:1 frame is too narrow', planExpand(100, 100, { right: 2000 }), {
     ok: false,
@@ -271,8 +370,16 @@ export function runExpandPlanSelfCheck(): CheckResult[] {
   }
   check(
     'refusal messages',
-    [expandRefusalMessage('no-extension'), expandRefusalMessage('too-narrow')],
-    ['Drag an edge of the frame outward', 'This frame is too narrow to render'],
+    [
+      expandRefusalMessage('no-extension'),
+      expandRefusalMessage('no-picture'),
+      expandRefusalMessage('too-narrow'),
+    ],
+    [
+      'Drag an edge of the frame outward',
+      'Keep more of the picture inside the frame',
+      'This frame is too narrow to render',
+    ],
   )
 
   // Readout and warnings.
@@ -284,8 +391,8 @@ export function runExpandPlanSelfCheck(): CheckResult[] {
       [3000, 2000],
     )
     check(
-      'readout: added % per side of the sprite',
-      plan.readout.addedPercent,
+      'readout: changed % per side of the sprite',
+      plan.readout.changedPercent,
       margins({
         left: 25,
         top: 25,
@@ -313,11 +420,11 @@ export function runExpandPlanSelfCheck(): CheckResult[] {
     ],
   )
 
-  // Sanitizing: non-negative integers, missing and non-finite sides 0.
+  // Sanitizing: integers of either sign, missing and non-finite sides 0.
   check(
-    'sanitize: rounds, clamps and fills',
+    'sanitize: rounds and fills, keeping the sign',
     sanitizeExtension({ left: 2.6, top: -5, right: Number.NaN }),
-    { left: 3, top: 0, right: 0, bottom: 0 },
+    { left: 3, top: -5, right: 0, bottom: 0 },
   )
 
   return results
@@ -343,12 +450,9 @@ export async function runExpandFrameSelfCheck(): Promise<CheckResult[]> {
 
     store.setExtension(a, { left: 12.4, bottom: -3, right: 40 })
     check(
-      'the setter clamps to non-negative integers',
+      'the setter rounds to integers, keeping the sign',
       store.extensionFor(a),
-      margins({
-        left: 12,
-        right: 40,
-      }),
+      margins({ left: 12, right: 40, bottom: -3 }),
     )
     store.setExtension(a, { top: 7 })
     check(
@@ -358,6 +462,7 @@ export async function runExpandFrameSelfCheck(): Promise<CheckResult[]> {
         left: 12,
         top: 7,
         right: 40,
+        bottom: -3,
       }),
     )
     check('the frame names its sprite', store.frame.value?.spriteId, a)

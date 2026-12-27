@@ -31,7 +31,7 @@ the cases index. Each declares:
 - `variant` — optional redraw variant: `refine` (the default), `replace`,
   `blend` or `expand`.
 - `expand` — Expand only, required there: the frame's extension per side
-  in the target's pixels.
+  in the target's pixels, negative to crop.
 - `op` — `redraw`.
 - `target` — the sprite to operate on, addressed by sprites-panel `name`
   (must be unique inside the fixture) or internal `id`. If both are given

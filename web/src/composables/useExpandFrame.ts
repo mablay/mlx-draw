@@ -1,7 +1,8 @@
 // composables/useExpandFrame.ts
 //
 // The Expand target frame as session state: the selected sprite's rect plus
-// a non-negative extension per side, in the sprite's own pixels, so the
+// an extension per side (negative where the frame crops into the sprite), in
+// the sprite's own pixels, so the
 // sprite's transform places it (rotation and scale included). Never part of
 // the document and never undoable.
 //
@@ -19,7 +20,7 @@ import { NO_MARGINS } from '@/canvas/changeMask'
 import { useSessionState } from '@/composables/useSessionState'
 import type { SpriteId, SpriteMargins } from '@/types/canvas'
 
-/** One sprite's frame: its extension past each side of its rect. */
+/** One sprite's frame: its extension past each side of its rect, negative where it crops. */
 export interface ExpandFrame extends SpriteMargins {
   spriteId: SpriteId
 }
@@ -68,8 +69,7 @@ function extensionFor(spriteId: SpriteId): SpriteMargins {
  * Sets `spriteId`'s frame; ignored unless the sprite is the only selected
  * one, since the frame lasts only while it is. Sides left out keep their value when the frame
  * already belongs to the sprite and are zero otherwise; every side is
- * clamped to a non-negative integer, so the frame never shrinks inside the
- * sprite. A frame that comes out zero on every side is cleared.
+ * rounded to an integer. A frame that comes out zero on every side is cleared.
  */
 function setExtension(spriteId: SpriteId, extension: Partial<SpriteMargins>): void {
   const ids = useSessionState().selectedSpriteIds.value

@@ -238,6 +238,12 @@ export async function runExpandSubmitSelfCheck(): Promise<CheckResult[]> {
       extension: { left: 90, top: 0, right: 37, bottom: 0 },
       withNeighbour: true,
     },
+    {
+      label: 'cropped, rotated and scaled',
+      source: () =>
+        gradient('expand-src', 300, 200, { x: 300, y: 50, scaleX: 0.7, scaleY: 0.7, rotation: 25 }),
+      extension: { left: -120, top: -30, right: 170, bottom: 0 },
+    },
   ]
 
   for (const c of cases) {
@@ -520,6 +526,18 @@ export async function runExpandSubmitSelfCheck(): Promise<CheckResult[]> {
         gradient('expand-src', 200, 100, { ...IDENTITY, x: 200, y: 200 }),
       ],
       extension: { left: 0, top: 0, right: 60, bottom: 0 },
+    },
+    {
+      label: 'crop only',
+      reason: 'Drag an edge of the frame outward',
+      sprites: () => [gradient('expand-src', 200, 100, IDENTITY)],
+      extension: { left: -40, top: 0, right: 0, bottom: 0 },
+    },
+    {
+      label: 'too little picture',
+      reason: 'Keep more of the picture inside the frame',
+      sprites: () => [gradient('expand-src', 200, 100, IDENTITY)],
+      extension: { left: -150, top: 0, right: 200, bottom: 0 },
     },
   ]
   for (const r of refusals) {
