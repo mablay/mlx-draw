@@ -21,7 +21,7 @@ already describes the problem. If not, open a new one and include:
 - your Mac's chip, its memory and the macOS version,
 - your browser and its version,
 - the image model you used, if the problem is about generating pictures,
-- error messages from the terminal that runs `pnpm serve`.
+- error messages from the terminal that runs MLX Draw.
 
 A screenshot often helps. Issues are public, so remove anything private from
 pictures and messages first.
