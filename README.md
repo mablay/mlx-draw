@@ -21,7 +21,7 @@ models.
 - **Mac with Apple Silicon** (M1 or later) and macOS 14 or later. Intel Macs,
   Windows and Linux are not supported.
 - **Memory:** works with 16 GB or more.
-- **Disk:** about 16 GB free, 20 GB with every optional
+- **Disk:** about 10 GB free, 20 GB with every optional
   feature, plus 7 GB for each further image model.
 - **Browser:** Chrome, Edge or another Chromium-based browser.
 - **Tools:** Git, [Node.js](https://nodejs.org) 22.18+ or 24.12+,
