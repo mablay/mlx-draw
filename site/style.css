@@ -237,6 +237,16 @@ button {
   display: block;
   color: var(--ink);
 }
+.alpha {
+  margin-top: 32px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--blue);
+  background: var(--raised);
+  color: var(--soft);
+}
+.alpha strong {
+  color: var(--ink);
+}
 
 /* Before and after */
 .tool {
