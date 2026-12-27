@@ -8,6 +8,8 @@ your Mac with [MLX](https://github.com/ml-explore/mlx); there is no account
 and no cloud service. The app contacts Hugging Face to list and download
 models.
 
+**[See what it can do on the project page](https://mablay.github.io/mlx-draw/)**
+
 > [!NOTE]
 > **MLX Draw is in an alpha phase.** Expect bugs and rough edges in the user
 > experience. Feedback is very welcome: please
