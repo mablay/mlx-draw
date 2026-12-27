@@ -22,6 +22,7 @@ import {
   type Transform,
 } from './canvas.js'
 import { type BrushTarget } from './brush.js'
+import type { QuarterTurns } from '@/canvas/orientation'
 import { randomUuid } from '@/lib/uuid'
 
 // ---------------------------------------------------------------------------
@@ -286,6 +287,8 @@ export interface TransformSpritesCommand extends Command {
   spriteIds: SpriteId[]
   transformBefore: Transform[]
   transformAfter: Transform[]
+  /** Clockwise quarter turns of each sprite's rasters that `transformAfter` relies on. */
+  quarterTurns: QuarterTurns[]
 }
 
 /**

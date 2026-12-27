@@ -46,7 +46,8 @@ import {
   type RasterSurface,
   type Transform,
 } from '@/types/canvas'
-import { clearSpriteImageCache } from './konvaCache'
+import { clearSpriteImageCache, syncSpriteNodeTransform } from './konvaCache'
+import { turnRaster, type QuarterTurns } from '@/canvas/orientation'
 import { useStageBridge } from './useStageBridge'
 import { recordDocumentTransition } from '@/application/journal'
 import { randomUuid } from '@/lib/uuid'
@@ -429,7 +430,9 @@ export function useDocumentStore() {
    * Apply a list of transforms to the matching sprites, in order. Used by the
    * TransformSpritesCommand exec/undo closures — the only legal caller, so
    * mid-drag reactive re-renders don't fight the Transformer's in-flight
-   * mutation.
+   * mutation. Konva writes its own version of the gesture's transform into
+   * the live node, and the reactive binding only carries values that changed
+   * in the document, so the node is set explicitly.
    */
   function applyTransforms(transforms: { spriteId: SpriteId; transform: Transform }[]): void {
     for (const { spriteId, transform } of transforms) {
@@ -440,7 +443,23 @@ export function useDocumentStore() {
       sprite.transform.scaleX = transform.scaleX
       sprite.transform.scaleY = transform.scaleY
       sprite.transform.rotation = transform.rotation
+      syncSpriteNodeTransform(useStageBridge().activeStage(), spriteId, transform)
     }
+  }
+
+  /**
+   * Turn all three rasters of a sprite clockwise by quarter turns. The new
+   * surfaces, the composite included, replace the old ones by identity: a
+   * sideways turn swaps their width and height. The caller applies the
+   * transform that goes with the turn.
+   */
+  function turnSpriteRasters(id: SpriteId, turns: QuarterTurns): void {
+    const sprite = state.document.sprites.find((o) => o.id === id)
+    if (!sprite) return
+    sprite.content = turnRaster(sprite.content, turns)
+    sprite.mask = turnRaster(sprite.mask, turns)
+    sprite.composite = turnRaster(sprite.composite, turns)
+    clearSpriteImageCache(useStageBridge().activeStage(), id)
   }
 
   /**
@@ -555,6 +574,7 @@ export function useDocumentStore() {
     setPanZoom,
     setStatusIdle,
     applyTransforms,
+    turnSpriteRasters,
     setSpriteContent,
     setSpriteText,
     setSpriteMask,

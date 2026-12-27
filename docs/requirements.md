@@ -11,7 +11,7 @@ not exist yet are not documented here as current.
 
 - **Document / Project**: top-level saveable unit. List of Sprites + canvas settings (pan, zoom, snapping, canvas frame). Persisted to IndexedDB; explicitly saved (button or ⌘/Ctrl+S); downloadable/uploadable as a project file (upload replaces current project).
 - **Sprite**: an image stack (three same-resolution `RasterSurface` instances) with:
-  - native resolution (immutable per sprite instance — generation results and imports are new sprites, never resizes of an existing one)
+  - native resolution (never resized — generation results and imports are new sprites; only a [quarter turn](frontend/canvas-operations.md#geometry-and-spaces) swaps width and height)
   - transform: position, scale, rotation (canvas/world space). Non-destructive.
   - **`content`** — RGBA pixels, the surface the brush paints into and erases from (Paint and Erase modes) and imports/generation results populate.
   - **`mask`** — real-alpha surface (RGB can be anything; white is the natural choice). The brush's mask modes reveal by painting white into mask alpha and hide by painting with destination-out to subtract mask alpha. Soft edges accumulate naturally in both directions.

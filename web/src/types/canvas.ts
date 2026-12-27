@@ -45,10 +45,10 @@ export interface Transform {
  * canvas-plus-transform structure.
  *
  * "Native resolution" is just `width`/`height` here — there's no separate
- * stored field, so it can't drift from the actual pixel buffer. It is
- * immutable per sprite instance (@doc docs/requirements.md#domain-model): generation results and
- * imports are new sprites at their own size, never resizes of an existing
- * one.
+ * stored field, so it can't drift from the actual pixel buffer. A sprite is
+ * never resized (@doc docs/requirements.md#domain-model): generation results and
+ * imports are new sprites at their own size. Only a quarter turn swaps the
+ * two (@doc docs/frontend/canvas-operations.md#geometry-and-spaces).
  */
 export interface RasterSurface {
   readonly width: number

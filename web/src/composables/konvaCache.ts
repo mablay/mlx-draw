@@ -1,5 +1,8 @@
 // composables/konvaCache.ts
 //
+// Explicit updates of a sprite's live Konva nodes, for changes the Vue
+// bindings cannot see: pixel caches, and transforms a gesture wrote.
+//
 // Shared Konva.Image cache invalidation. After any direct pixel mutation
 // on a sprite's content/mask/composite canvas, the live Konva.Image
 // bound to that canvas can keep rendering from an internal pixel cache
@@ -15,7 +18,7 @@
 // to live inside useBrushEngine.
 
 import Konva from 'konva'
-import type { SpriteId } from '@/types/canvas'
+import type { SpriteId, Transform } from '@/types/canvas'
 
 export function clearSpriteImageCache(stage: Konva.Stage | null, spriteId: SpriteId): void {
   if (!stage) return
@@ -25,4 +28,19 @@ export function clearSpriteImageCache(stage: Konva.Stage | null, spriteId: Sprit
     if (child instanceof Konva.Image) child.clearCache()
   }
   group.getLayer()?.batchDraw()
+}
+
+/**
+ * Sets a sprite's live group to a committed transform. The document knows no
+ * skew, so one that a gesture left on the node is cleared.
+ */
+export function syncSpriteNodeTransform(
+  stage: Konva.Stage | null,
+  spriteId: SpriteId,
+  transform: Transform,
+): void {
+  const { x, y, scaleX, scaleY, rotation } = transform
+  stage
+    ?.findOne(`.sprite-${spriteId}`)
+    ?.setAttrs({ x, y, scaleX, scaleY, rotation, skewX: 0, skewY: 0 })
 }

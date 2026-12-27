@@ -867,6 +867,7 @@ const registry: Registry = {
       'Apply per-sprite transform transitions (gesture start → end snapshots) as one undoable command.',
     describe:
       "Applies every named sprite's before/after transform (position, scale, rotation in world space) as one undoable command; unknown ids are skipped at build time, and an update set with nothing to change is a no-op. " +
+      "A settled sprite whose own top edge would no longer be the topmost one (tilted by more than 45°, or upside down) has its rasters turned by quarter turns and its transform rewritten to match, so the picture is the one asked for but the stored transform, and the raster's width and height, may differ. " +
       'Reports the modified sprite ids.',
     schema: z.strictObject({
       type: z.literal('sprite-transform'),

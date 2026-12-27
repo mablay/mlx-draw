@@ -26,8 +26,7 @@ A sprite carries three same-resolution surfaces — content, mask,
 composite — plus transform, opacity, visibility, status, and provenance.
 Invariants every construction and mutation path must preserve:
 
-- All three surfaces share the same pixel dimensions (the sprite's
-  native resolution), immutable per sprite instance.
+- All three surfaces share one size, the native resolution, never resized.
 - The composite is exactly *content drawn through the mask's alpha*,
   produced by the single compositing primitive: clear → source-over
   content draw → destination-in mask draw → state reset → dirty mark.
@@ -60,6 +59,10 @@ hand-rolled TRS math. Mutable transform instances are fresh per call
 and never shared after inversion. Projected corners accumulate through
 one shared min/max fold, finalized by flooring the min, ceiling the
 max, and keeping at least a 1×1 rect.
+
+Diffusion works best on upright pictures, so past a 45° tilt a committed
+transform turns the rasters losslessly to keep the sprite's top edge topmost
+(not for text boxes and pending sprites).
 
 ## Source inclusion and effective appearance
 

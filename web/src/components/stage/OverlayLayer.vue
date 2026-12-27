@@ -55,6 +55,7 @@ import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useMarquee } from '@/composables/useMarquee'
 import { useEmptySpriteBbox } from '@/composables/useEmptySpriteBbox'
 import { snapshotTransform, type TransformSnapshot } from '@/canvas/geometry'
+import { withTopEdgeRotation } from '@/canvas/orientation'
 import { dispatchAction } from '@/application/actions'
 import { useExpandPreview } from '@/composables/useExpandPreview'
 import ExpandFrameHandles from './ExpandFrameHandles.vue'
@@ -151,6 +152,11 @@ function refreshTransformer(): void {
     if (node) nodes.push(node)
   }
   transformer.nodes(nodes)
+  // The frame's rotation puts the rotate handle on the sprite's own top edge.
+  const [only] = nodes
+  if (only && nodes.length === 1) {
+    transformer.rotation(withTopEdgeRotation(snapshotTransform(only)).rotation)
+  }
   transformer.forceUpdate()
   transformer.getLayer()?.batchDraw()
 }
@@ -173,6 +179,9 @@ function attachTransformerListeners(tr: Konva.Transformer): void {
       }))
     void dispatchAction({ type: 'sprite-transform', updates })
     before = []
+    // The commit may have turned the sprite's rasters: refit once Vue has
+    // updated the nodes.
+    void nextTick(refreshTransformer)
   })
 }
 
@@ -181,6 +190,10 @@ onMounted(() => {
   if (!layer) return
   transformer = new Konva.Transformer({
     rotateEnabled: true,
+    // Konva reads a left-right mirror as an upside-down one turned by 180° and
+    // would move the rotate handle to the bottom; refreshTransformer sets the
+    // rotation instead.
+    useSingleNodeRotation: false,
     enabledAnchors: [
       'top-left',
       'top-right',
@@ -205,9 +218,22 @@ onUnmounted(() => {
   transformer = null
 })
 
+// Undo and redo change the rotation and, by turning the rasters, the size of
+// a selected sprite; the Transformer follows neither by itself.
+const selectedFrames = computed(() =>
+  doc.sprites.value
+    .filter((sprite) => session.selectedSpriteIds.value.has(sprite.id))
+    .map(
+      ({ composite, transform }) =>
+        `${composite.width}x${composite.height}@${transform.rotation}/${Math.sign(transform.scaleY)}`,
+    )
+    .join(','),
+)
+
 watch(
   () =>
-    Array.from(session.selectedSpriteIds.value).join(',') + `|${expandPreview.frameShown.value}`,
+    Array.from(session.selectedSpriteIds.value).join(',') +
+    `|${expandPreview.frameShown.value}|${selectedFrames.value}`,
   async () => {
     await nextTick()
     refreshTransformer()
