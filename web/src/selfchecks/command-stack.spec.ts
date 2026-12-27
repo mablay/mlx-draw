@@ -383,7 +383,7 @@ async function runSelectionPolicyChecks(
 
   try {
     await assert('factories declare their selection policies at build time', () => {
-      const [a] = ctx.fresh(3)
+      const [a, b] = ctx.fresh(3)
       expectEq(
         createTransformSpritesCommand([]),
         null,
@@ -398,7 +398,7 @@ async function runSelectionPolicyChecks(
       )
       expectEq(
         createDeleteSpritesCommand([a!])?.selectionOnExec,
-        { remove: [a!] },
+        { remove: [a!], fallback: b! },
         'delete: remove policy on exec',
       )
       expectEq(
@@ -436,7 +436,7 @@ async function runSelectionPolicyChecks(
       const gid = doc.createGroups(groupIds)
       expectEq(
         createDeleteGroupCommand(gid)?.selectionOnExec,
-        { remove: groupIds },
+        { remove: groupIds, fallback: null },
         'deleteGroup: remove members on exec',
       )
       doc.dissolveGroup(gid)
@@ -550,6 +550,34 @@ async function runSelectionPolicyChecks(
       expectEq(ctx.selected(), [dc!], 'exec removed exactly the deleted id')
       stack.undo()
       expectEq(ctx.selected(), [dc!], 'undo preserves the selection')
+    })
+
+    await assert('delete selects the next sprite when it empties the selection', () => {
+      const [bottom, middle, top] = ctx.fresh(3)
+      const remove = (...ids: SpriteId[]): void => {
+        commitPreparedCommand(createDeleteSpritesCommand(ids))
+      }
+      session.replaceSelection([middle!])
+      remove(middle!)
+      expectEq(ctx.selected(), [bottom!], 'the next row down is selected')
+      stack.undo()
+      session.replaceSelection([middle!])
+      stack.redo()
+      expectEq(ctx.selected(), [bottom!], 'redo selects it again')
+      remove(bottom!)
+      expectEq(ctx.selected(), [top!], 'the bottom row falls back to the one above')
+      remove(top!)
+      expectEq(ctx.selected(), [], 'the last sprite leaves nothing selected')
+
+      const [low, mid, high] = ctx.fresh(3)
+      session.replaceSelection([low!, high!])
+      remove(low!, high!)
+      expectEq(ctx.selected(), [mid!], 'a multi-delete lands on the survivor')
+
+      const [, other] = ctx.fresh(3)
+      session.clearSelection()
+      remove(other!)
+      expectEq(ctx.selected(), [], 'deleting an unselected sprite selects nothing')
     })
 
     await assert('duplicate applies its replace policies centrally', () => {

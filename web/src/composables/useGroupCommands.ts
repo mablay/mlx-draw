@@ -25,6 +25,7 @@ import {
   type ReorderGroupCommand,
 } from '@/types/command'
 import { detachGenerationEffect } from '@/application/jobEffects'
+import { selectionAfterDelete } from './useDeleteSpritesCommand'
 import { useDocumentStore } from './useDocumentStore'
 
 function snapshotGroup(group: CanvasSpriteGroup): CanvasSpriteGroup {
@@ -90,7 +91,8 @@ export function createCreateGroupCommand(
  * Delete one group and all its member sprites, undoably. Undo restores the
  * sprites at their exact pre-delete indices AND the group record — the
  * mirror image of `deleteSprites` plus membership. Exec removes the member
- * ids from the selection (declared policy).
+ * ids from the selection and moves on to the next sprite when that empties
+ * it (declared policy).
  */
 export function createDeleteGroupCommand(groupId: GroupId): DeleteGroupCommand | null {
   const store = useDocumentStore()
@@ -115,7 +117,7 @@ export function createDeleteGroupCommand(groupId: GroupId): DeleteGroupCommand |
     createdSpriteIds: [],
     deletedSpriteIds: [...group.spriteIds],
     modifiedSpriteIds: [],
-    selectionOnExec: { remove: [...group.spriteIds] },
+    selectionOnExec: selectionAfterDelete(group.spriteIds),
     exec() {
       const doc = useDocumentStore()
       for (const id of group.spriteIds) {

@@ -79,14 +79,15 @@ export function committedMetadata(command: AnyCommand): CommittedCommand {
  * - `{ replace: ids }` — the selection becomes exactly `ids` (creation,
  *   generation-submission undo, …).
  * - `{ clear: true }` — the selection is emptied (Magic Mask Copy undo without a source).
- * - `{ remove: ids }` — exactly those ids are dropped from the selection,
- *   everything else stays (delete commands, which remove only the ids
- *   that actually went away).
+ * - `{ remove: ids, fallback }` — exactly those ids are dropped from the
+ *   selection, everything else stays (delete commands, which remove only
+ *   the ids that actually went away). When that empties the selection,
+ *   `fallback` is selected instead; `null` leaves it empty.
  */
 export type SelectionPolicy =
   | { replace: readonly SpriteId[] }
   | { clear: true }
-  | { remove: readonly SpriteId[] }
+  | { remove: readonly SpriteId[]; fallback: SpriteId | null }
 
 /**
  * Result of a command's `undo`. Every command defaults to `'redoable'` —

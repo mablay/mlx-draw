@@ -15,13 +15,28 @@
 // inference.
 //
 // Selection is applied by the stack from the declared policies: exec
-// removes exactly the deleted ids, undo leaves the selection alone
+// removes exactly the deleted ids and, when that empties the selection,
+// selects the next sprite in the list; undo leaves the selection alone
 // (selection is not a command).
 
 import type { CanvasSprite, CanvasSpriteGroup, SpriteId } from '@/types/canvas'
-import { createCommandId, type DeleteSpritesCommand } from '@/types/command'
+import { createCommandId, type DeleteSpritesCommand, type SelectionPolicy } from '@/types/command'
 import { detachGenerationEffect } from '@/application/jobEffects'
 import { useDocumentStore } from './useDocumentStore'
+
+/**
+ * The selection outcome of deleting `ids`, built before they leave the
+ * document. The fallback is the next sprite in Sprites Panel order (top of
+ * the stack first): the nearest one below the lowest deleted sprite, else
+ * the nearest one above it, else none.
+ */
+export function selectionAfterDelete(ids: readonly SpriteId[]): SelectionPolicy {
+  const gone = new Set(ids)
+  const order = useDocumentStore().sprites.value.map((sprite) => sprite.id)
+  const lowest = order.findIndex((id) => gone.has(id))
+  const fallback = order[lowest - 1] ?? order.find((id) => !gone.has(id)) ?? null
+  return { remove: [...ids], fallback }
+}
 
 export function createDeleteSpritesCommand(ids: readonly SpriteId[]): DeleteSpritesCommand | null {
   const store = useDocumentStore()
@@ -51,7 +66,7 @@ export function createDeleteSpritesCommand(ids: readonly SpriteId[]): DeleteSpri
     deletedSpriteIds: [...ids],
     createdSpriteIds: [],
     modifiedSpriteIds: [],
-    selectionOnExec: { remove: [...ids] },
+    selectionOnExec: selectionAfterDelete(ids),
     exec() {
       const doc = useDocumentStore()
       for (const id of ids) {

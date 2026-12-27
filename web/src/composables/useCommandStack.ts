@@ -52,8 +52,12 @@ function applySelectionPolicy(policy: SelectionPolicy | undefined): void {
   } else if ('clear' in policy) {
     session.clearSelection()
   } else {
-    const next = new Set(session.selectedSpriteIds.value)
+    const before = session.selectedSpriteIds.value
+    const next = new Set(before)
     for (const id of policy.remove) next.delete(id)
+    // Only a selection the removal emptied moves on: deleting an unselected
+    // sprite while nothing is selected selects nothing.
+    if (before.size > 0 && next.size === 0 && policy.fallback !== null) next.add(policy.fallback)
     session.replaceSelection(next)
   }
 }

@@ -53,6 +53,10 @@ While a text field, slider, or other form control has focus, the control
 keeps its native keys (including Command+Z as text undo); no table entry
 reaches it.
 
+Holding a key repeats its entry, except delete and cut: they act once per
+press, because each selects the next sprite and a held key would otherwise
+empty the canvas.
+
 Two focused controls answer selected bindings themselves, with the user's
 combos: the Generation Panel's prompt runs generate and redraw, and the
 Magic Mask grow step's Grow and Fade sliders run Apply (Enter), Remove,

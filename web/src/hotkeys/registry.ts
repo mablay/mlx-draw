@@ -143,6 +143,20 @@ function bindingFor(
 }
 
 /**
+ * One physical press runs the binding once: the browser's repeats of a held
+ * key are swallowed. For actions that select the next sprite, where a held
+ * key would otherwise work through the whole stack.
+ */
+function ignoringRepeat(binding: HotkeyBinding): HotkeyBinding {
+  return {
+    ...binding,
+    run: (ctx) => {
+      if (!ctx.event.repeat) binding.run(ctx)
+    },
+  }
+}
+
+/**
  * The redraw binding also answers while the shown mode needs the Replace
  * feature and it is not enabled: it then opens the feature dialog.
  */
@@ -528,15 +542,17 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     available: () => useSessionState().activeTool.value === 'brush',
     run: () => nudgeBrushSize(BRUSH_SIZE_NUDGE_FACTOR),
   },
-  bindingFor(
-    'delete-selected',
-    { key: 'backspace', modifiers: [] },
-    'Selection & sprites',
-    'Delete the selected sprites',
-    () => ({
-      type: 'sprite-delete',
-      spriteIds: [...useSessionState().selectedSpriteIds.value],
-    }),
+  ignoringRepeat(
+    bindingFor(
+      'delete-selected',
+      { key: 'backspace', modifiers: [] },
+      'Selection & sprites',
+      'Delete the selected sprites',
+      () => ({
+        type: 'sprite-delete',
+        spriteIds: [...useSessionState().selectedSpriteIds.value],
+      }),
+    ),
   ),
   bindingFor(
     'duplicate-selected',
@@ -562,15 +578,17 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
       spriteIds: [...useSessionState().selectedSpriteIds.value],
     }),
   ),
-  bindingFor(
-    'cut-selected',
-    { key: 'x', modifiers: ['meta'] },
-    'Selection & sprites',
-    'Cut the selected sprites',
-    () => ({
-      type: 'sprites-cut',
-      spriteIds: [...useSessionState().selectedSpriteIds.value],
-    }),
+  ignoringRepeat(
+    bindingFor(
+      'cut-selected',
+      { key: 'x', modifiers: ['meta'] },
+      'Selection & sprites',
+      'Cut the selected sprites',
+      () => ({
+        type: 'sprites-cut',
+        spriteIds: [...useSessionState().selectedSpriteIds.value],
+      }),
+    ),
   ),
   // ⇧D, the variant of duplicate: an empty sprite exactly over the one
   // selected sprite, to sketch on before a redraw. With 0 or 2+ selected

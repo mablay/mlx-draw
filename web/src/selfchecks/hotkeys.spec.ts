@@ -161,6 +161,7 @@ interface KeyInit {
   ctrlKey?: boolean
   shiftKey?: boolean
   altKey?: boolean
+  repeat?: boolean
 }
 
 function keyup(target: EventTarget, init: KeyInit): void {
@@ -304,16 +305,29 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
         before.filter((id) => id !== String(c.id) && id !== String(d.id)),
         'both removed by exec',
       )
-      expectEq(sortedIds(session.selectedSpriteIds.value), [], 'selection cleared by exec')
+      const next = before[before.indexOf(String(c.id)) - 1]
+      expectEq(sortedIds(session.selectedSpriteIds.value), [next], 'exec selects the next sprite')
       stack.undo()
       expectEq(orderIds(), before, 'both restored at original indices by undo')
-      expectEq(sortedIds(session.selectedSpriteIds.value), [], 'undo does not touch selection')
+      expectEq(sortedIds(session.selectedSpriteIds.value), [next], 'undo does not touch selection')
       stack.redo()
       expectEq(
         orderIds(),
         before.filter((id) => id !== String(c.id) && id !== String(d.id)),
         'both removed again by redo',
       )
+    })
+
+    await assert('a held delete key deletes once', () => {
+      const held = makeTestSprite('del-held')
+      doc.addSprite(held)
+      session.replaceSelection([held.id])
+      const before = orderIds()
+      expectEq(keydown(window, { key: 'Backspace' }), true, 'the press deletes')
+      expectEq(keydown(window, { key: 'Backspace', repeat: true }), true, 'the repeat is swallowed')
+      expectEq(orderIds(), before.slice(0, -1), 'only the selected sprite is gone')
+      stack.undo()
+      doc.removeSprite(held.id)
     })
 
     // -- duplicateSprites --------------------------------------------------
