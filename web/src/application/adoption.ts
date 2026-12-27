@@ -12,7 +12,9 @@
 //  - the command stack is cleared: undo history refers to the replaced
 //    document's sprites, so an undo across the swap would resurrect stale
 //    rasters into the new document;
-//  - the selection is cleared: it referenced the previous document's ids.
+//  - the selection is cleared: it referenced the previous document's ids;
+//  - the tool is the new document's starting tool: select when it has
+//    sprites, else empty sprite.
 //
 // Registered as the `project-new` and `project-open` action handlers and
 // separately callable (loadProjectFile) so the palette's upload flow and
@@ -34,8 +36,8 @@ import { recordDocumentTransition } from './journal'
 
 /**
  * Swap the whole document in. Refused with a toast while a generation is
- * in flight (see the header); otherwise the swap, the stack clear, and
- * the selection clear happen together — callers own their own success
+ * in flight (see the header); otherwise the swap, the stack clear, the
+ * selection clear and the starting tool happen together — callers own their own success
  * toasts.
  */
 function adoptDocument(next: Document): ActionResult {
@@ -48,6 +50,7 @@ function adoptDocument(next: Document): ActionResult {
   useDocumentStore().replaceDocument(next)
   useCommandStack().clear()
   useSessionState().clearSelection()
+  useSessionState().setInitialTool(next.sprites.length > 0)
   // Recorded only after the swap, the stack clear, and the selection clear
   // are all coherent — the adoption is one committed transition.
   recordDocumentTransition('document-adopted', `document ${next.id} adopted ("${next.name}")`)

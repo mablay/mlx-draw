@@ -18,6 +18,7 @@ import { openProject } from '@/project/openProject'
 import { loadBlob } from '@/project/persistence'
 import { recordDocumentTransition } from '@/application/journal'
 import { useDocumentStore } from './useDocumentStore'
+import { useSessionState } from './useSessionState'
 import { useToastStore } from './useToastStore'
 
 /** Wire once in App.vue — restores the saved project at startup. */
@@ -37,6 +38,7 @@ async function restoreSavedProject(): Promise<void> {
     const { document: restored, warning } = await openProject(await blob.arrayBuffer())
     if (doc.document.value !== initial) return
     doc.replaceDocument(restored)
+    useSessionState().setInitialTool(restored.sprites.length > 0)
     if (warning) toast.push(warning, 'warning')
     // The restored swap is one committed transition, recorded after it is
     // coherent (identity check passed, document replaced).

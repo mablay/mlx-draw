@@ -132,8 +132,8 @@ concern:
   last-used brush settings, last-used generation params, SFW mode (a UI
   preference, never saved in the project file, so a shared project cannot
   carry it).
-- **Session-only, reset on reload**: which sprite is selected, active
-  tool, mask view toggle.
+- **Session-only, reset on reload**: which sprite is selected, mask view
+  toggle, active tool (a loaded document starts with select, an empty one with empty sprite).
 - **Never persisted**: Modifier-Gesture HUD state, eyedropper hold-gesture
   state (it lives exactly as long as the key is down), Toast contents,
   Pending Indicator state (derived live from the in-flight job, not stored

@@ -53,6 +53,12 @@ export function useSessionState() {
     recordSessionEvent('active-tool', `active tool = ${tool}`)
   }
 
+  /** The tool a just loaded document starts with: select when it has sprites
+   * to work on, else empty sprite, the only thing there is to do. */
+  function setInitialTool(hasSprites: boolean): void {
+    setActiveTool(hasSprites ? 'select' : 'empty-sprite')
+  }
+
   function replaceSelection(ids: Iterable<SpriteId>): void {
     selectedSpriteIds.value = new Set(ids)
     recordSessionEvent('selection', selectionSummary(selectedSpriteIds.value))
@@ -97,6 +103,7 @@ export function useSessionState() {
     maskViewVisible,
     eyedropperActive,
     setActiveTool,
+    setInitialTool,
     replaceSelection,
     addToSelection,
     removeFromSelection,
