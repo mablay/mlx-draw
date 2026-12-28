@@ -66,6 +66,7 @@ the original pixels at a hard edge, the difference shows as a line, and
 content that crosses the edge is cut off. So the redraw also takes in a
 strip of the kept picture beside the area, late in the run, and fades into
 the original at the strip's far end instead of at the area's edge.
+[Diffusion mechanics](../diffusion-mechanics.md) explains this with pictures.
 
 The strip is an image whose value says how close a pixel is to the area:
 1 inside the area where the strip starts, falling evenly to 0 at the
