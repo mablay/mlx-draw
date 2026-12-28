@@ -1,4 +1,4 @@
-![A painter in a dark studio reaches up to a gigantic whale that floats out of a colourful wall of wet paint](docs/images/readme-hero.webp)
+![A painter in a dark studio reaches up to a gigantic whale that floats out of a colourful wall of wet paint](site/img/social.jpg)
 
 # MLX Draw
 
