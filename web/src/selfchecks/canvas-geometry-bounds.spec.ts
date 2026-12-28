@@ -40,7 +40,15 @@ function expectEq(actual: unknown, expected: unknown, label: string): void {
 
 function expectBoundsEq(actual: WorldBounds | null, expected: WorldBounds, label: string): void {
   if (!actual) throw new Error(`${label}: no bounds, expected ${JSON.stringify(expected)}`)
-  expectEq(actual, expected, label)
+  // Exact up to floating-point noise: rotation goes through sin and cos.
+  const settle = (v: number): number => Number(v.toFixed(9))
+  const settled: WorldBounds = {
+    x: settle(actual.x),
+    y: settle(actual.y),
+    width: settle(actual.width),
+    height: settle(actual.height),
+  }
+  expectEq(settled, expected, label)
 }
 
 function makeAssert(results: CheckResult[]): (name: string, fn: () => void) => void {
@@ -160,23 +168,22 @@ export function runCanvasGeometryBoundsSelfCheck(): CheckResult[] {
     expectBoundsEq(spriteWorldRect(sprite), { x: 0, y: 0, width: 32, height: 16 }, 'identity rect')
   })
 
-  assert('spriteWorldRect: fractional translation + non-uniform scale floors/ceils', () => {
+  assert('spriteWorldRect: fractional translation + non-uniform scale stay exact', () => {
     const sprite = makeSprite('geo-frac', 32, 16, { x: 10.5, y: -4.25, scaleX: 2, scaleY: 0.5 })
-    // Corners span x [10.5, 74.5], y [-4.25, 3.75] → floor/ceil finalize.
+    // Corners span x [10.5, 74.5], y [-4.25, 3.75].
     expectBoundsEq(
       spriteWorldRect(sprite),
-      { x: 10, y: -5, width: 65, height: 9 },
-      'fractional corners finalized',
+      { x: 10.5, y: -4.25, width: 64, height: 8 },
+      'fractional corners kept',
     )
   })
 
   assert('spriteWorldRect: rotation 90 projects all four corners', () => {
     const sprite = makeSprite('geo-rot', 20, 10, { rotation: 90 })
-    // (u,v) → (-v, u): corners span x [-10, 0], y [0, 20]. cos(90°) is not
-    // exactly 0 in floating point, so the ceil of maxX lands at 1 → width 11.
+    // (u,v) → (-v, u): corners span x [-10, 0], y [0, 20].
     expectBoundsEq(
       spriteWorldRect(sprite),
-      { x: -10, y: 0, width: 11, height: 20 },
+      { x: -10, y: 0, width: 10, height: 20 },
       'rotated corner bounds',
     )
   })
@@ -284,10 +291,10 @@ export function runCanvasGeometryBoundsSelfCheck(): CheckResult[] {
     })
     const doc = makeDoc([sprite])
     // Footprint scan at scale 1: painted x/y ∈ [40, 59]; half-sample edge
-    // expansion gives [39.5, 60.5] → floor/ceil [39, 61] → 22px span.
+    // expansion gives [39.5, 60.5].
     expectBoundsEq(
       selectedContentBounds(doc, new Set([sprite.id])),
-      { x: 39, y: 39, width: 22, height: 22 },
+      { x: 39.5, y: 39.5, width: 21, height: 21 },
       'footprint bounds with edge expansion',
     )
   })
@@ -301,7 +308,7 @@ export function runCanvasGeometryBoundsSelfCheck(): CheckResult[] {
     // Footprint [39.5, 60.5]² rotated 90°: (u,v) → (-v, u) → x [-60.5, -39.5].
     expectBoundsEq(
       selectedContentBounds(doc, new Set([sprite.id])),
-      { x: -61, y: 39, width: 22, height: 22 },
+      { x: -60.5, y: 39.5, width: 21, height: 21 },
       'rotated footprint bounds',
     )
   })

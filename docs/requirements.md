@@ -130,7 +130,7 @@ The user wants some part of the canvas redrawn. Fits well, if the user drafted o
 
 <a id="export"></a>
 
-- **Canvas download (PNG)**: the flattened canvas composite, mask alpha, sprite opacity and effects applied, fitted to the content's union bounds — sprites outside the canvas frame are included and nothing is clipped. Frames below 1MP are uniformly upscaled (aspect-preserving) so the export is always at least 1MP; frames past the browser's largest canvas (16384 × 16384 pixels in area, 32767 pixels on a side) are uniformly downscaled to fit, since a larger canvas cannot be encoded. Hidden sprites, members of hidden groups, and pending sprites are excluded.
+- **Canvas download (PNG)**: the flattened canvas composite, mask alpha, sprite opacity and effects applied, fitted to the content's union bounds — sprites outside the canvas frame are included and nothing is clipped. The picture is always rendered at about 1MP at the content's aspect, however large or small the content is in [world units](./frontend/scale-free-canvas.md). Hidden sprites, members of hidden groups, and pending sprites are excluded.
 - **Individual sprite download (PNG)**: the sprite's own composite at native resolution with the sprite's opacity and effects applied (a blur halo past the raster's rect is clipped).
 - Project file internal storage: WebP frames at quality 1.0 — Chromium emits lossless VP8L (bit-exact round-trip); the format also accepts lossy VP8+ALPH frames (see [§2](#persistence)). Project-file storage is separate from image export.
 

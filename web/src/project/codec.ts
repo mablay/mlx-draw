@@ -27,7 +27,7 @@
 // (@doc docs/project-file-format.md#versions).
 
 import { isPersistable } from '@/canvas/document'
-import { flattenDocumentCover } from '@/canvas/render'
+import { flattenDocumentFitted } from '@/canvas/render'
 import {
   type RiffChunk,
   buildRiff,
@@ -339,11 +339,11 @@ export async function decode(buffer: ArrayBuffer): Promise<DecodedProject> {
 /**
  * The complete project blob for a document — the exact artifact both
  * autosave stores to IndexedDB and "Save Project" downloads. The cover is
- * the PNG export's picture at about one megapixel (`flattenDocumentCover`),
+ * the PNG export's picture, about one megapixel (`flattenDocumentFitted`),
  * so OS previews of the .webp show the whole document while its cost stays
  * fixed however large the document grows. An empty document falls back to
  * the blank frame at the configured canvas size.
  */
 export async function encodeDocument(doc: Document, onProgress?: EncodeProgress): Promise<Blob> {
-  return encode(doc, flattenDocumentCover(doc), onProgress)
+  return encode(doc, flattenDocumentFitted(doc), onProgress)
 }

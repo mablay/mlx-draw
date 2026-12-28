@@ -85,6 +85,23 @@ export function foldProjectedRect(
   fold.any = true
 }
 
+/** Keeps a world side positive when a sprite has no extent on an axis. */
+const MIN_WORLD_SIDE = 1e-9
+
+/**
+ * The fold's exact world rect. Never rounded: world units carry no
+ * resolution, so a rect may span any fraction of one
+ * (@doc docs/frontend/scale-free-canvas.md).
+ */
+export function foldBounds(fold: BoundsFold): WorldBounds {
+  return {
+    x: fold.minX,
+    y: fold.minY,
+    width: Math.max(MIN_WORLD_SIDE, fold.maxX - fold.minX),
+    height: Math.max(MIN_WORLD_SIDE, fold.maxY - fold.minY),
+  }
+}
+
 /**
  * Axis-aligned world rect of the sprite's FULL composite raster — all four
  * transformed corners projected through the sprite's world matrix (the
@@ -95,7 +112,7 @@ export function foldProjectedRect(
 export function spriteWorldRect(sprite: CanvasSprite): WorldBounds {
   const fold = newBoundsFold()
   foldProjectedRect(fold, sprite, 0, 0, sprite.composite.width, sprite.composite.height)
-  return finalizeBounds(fold.minX, fold.minY, fold.maxX, fold.maxY)
+  return foldBounds(fold)
 }
 
 // ---------------------------------------------------------------------------
@@ -123,25 +140,5 @@ export function snapshotTransform(node: Konva.Node): Transform {
     scaleX: node.scaleX(),
     scaleY: node.scaleY(),
     rotation: node.rotation(),
-  }
-}
-
-/**
- * Floor/ceil the fractional bounds so anti-aliased sprite edges keep a
- * full pixel of coverage instead of being shaved off.
- */
-export function finalizeBounds(
-  minX: number,
-  minY: number,
-  maxX: number,
-  maxY: number,
-): WorldBounds {
-  const x0 = Math.floor(minX)
-  const y0 = Math.floor(minY)
-  return {
-    x: x0,
-    y: y0,
-    width: Math.max(1, Math.ceil(maxX) - x0),
-    height: Math.max(1, Math.ceil(maxY) - y0),
   }
 }

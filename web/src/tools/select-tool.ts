@@ -18,7 +18,7 @@
 //  - click-vs-drag is decided inside each session via screen-space pointer
 //    travel (CLICK_TRAVEL_EPSILON_PX): a release within ~4 screen px of
 //    the pointerdown is a click. Computed in client/screen coordinates —
-//    the canvas can be zoomed to 1000×, so a world-space threshold would
+//    the canvas can be zoomed to 10000×, so a world-space threshold would
 //    be meaningless. A drag that travels away and returns to start also
 //    counts as a click (final-location rule).
 //  - one command kind: transformSprites, produced by:
@@ -73,7 +73,7 @@ interface DragEntry {
 /**
  * Max pointer travel (screen px, Euclidean, pointerdown → release) that
  * still counts as a click rather than a drag. Screen-space on purpose:
- * never threshold in world units, the viewport can be zoomed to 1000×.
+ * never threshold in world units, the viewport can be zoomed to 10000×.
  */
 const CLICK_TRAVEL_EPSILON_PX = 4
 

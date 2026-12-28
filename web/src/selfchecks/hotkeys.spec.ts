@@ -53,7 +53,7 @@ import { useHotkeyDispatch } from '@/composables/useHotkeyDispatch'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToastStore } from '@/composables/useToastStore'
 import { useUiPrefs } from '@/composables/useUiPrefs'
-import { useViewport } from '@/composables/useViewport'
+import { MAX_ZOOM, useViewport } from '@/composables/useViewport'
 import { useEyedropperGesture } from '@/composables/useEyedropperGesture'
 import { useHotkeysDialog } from '@/composables/useHotkeysDialog'
 import {
@@ -778,7 +778,10 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       // sprites included; the pending one is skipped by the bounds helper.
       const bounds = visibleContentBounds(doc.document.value)
       if (!bounds) throw new Error('fixture document has no visible content to fit')
-      const expectedZoom = Math.min(100, 0.9 * Math.min(1000 / bounds.width, 800 / bounds.height))
+      const expectedZoom = Math.min(
+        MAX_ZOOM,
+        0.9 * Math.min(1000 / bounds.width, 800 / bounds.height),
+      )
       fit.run(runContext('0'))
       const after = doc.canvasSettings.value
       expectEq(round6(after.zoom), round6(expectedZoom), 'fit zoom matches bounds computation')
@@ -833,10 +836,10 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       if (!selectedBounds) throw new Error('selection has no visible content to fit')
       expectEq(selectedBounds.x, 0, 'footprint bounds start at the painted region')
       expectEq(selectedBounds.y, 0, 'footprint bounds start at the painted region')
-      expectEq(selectedBounds.width, 17, 'footprint bounds exclude the unpainted raster area')
-      expectEq(selectedBounds.height, 17, 'footprint bounds exclude the unpainted raster area')
+      expectEq(selectedBounds.width, 16.5, 'footprint bounds exclude the unpainted raster area')
+      expectEq(selectedBounds.height, 16.5, 'footprint bounds exclude the unpainted raster area')
       const selZoom = Math.min(
-        100,
+        MAX_ZOOM,
         0.9 * Math.min(1000 / selectedBounds.width, 800 / selectedBounds.height),
       )
       fitSelection.run(runContext('1'))

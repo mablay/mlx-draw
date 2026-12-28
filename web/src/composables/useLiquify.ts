@@ -48,6 +48,7 @@ import {
   type LiquifyStroke,
 } from '@/types/liquify'
 import { useDocumentStore } from './useDocumentStore'
+import { isDragTooSmall } from './useViewport'
 import { isEffectivelyVisible, isTextSprite } from '@/canvas/document'
 import { createFrameSprite } from './useFrameSprite'
 import { createLiquifyRectCommand, createLiquifySpriteCommand } from './useLiquifyCommand'
@@ -273,7 +274,7 @@ function updateFrameDrag(world: Vector2): void {
   frameDragRect.value = { ...frameDragRect.value, current: { ...world } }
 }
 
-/** Drag end: a rect of at least 2 world units per side becomes the scope. */
+/** Drag end: a rect that is not tiny on screen becomes the scope. */
 function placeFrame(): void {
   const drag = frameDragRect.value
   frameDragRect.value = null
@@ -284,7 +285,7 @@ function placeFrame(): void {
     width: Math.abs(drag.current.x - drag.start.x),
     height: Math.abs(drag.current.y - drag.start.y),
   }
-  if (rect.width < 2 || rect.height < 2) return
+  if (isDragTooSmall(rect.width, rect.height)) return
   const frameSprite = placeRectFrame(rect)
   begin(frameSprite, { kind: 'rect', rect, frameSpriteId: frameSprite.id })
 }

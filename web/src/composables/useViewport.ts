@@ -15,13 +15,25 @@ import type { SpriteId, WorldBounds } from '@/types/canvas'
 import { selectedContentBounds, visibleContentBounds } from '@/canvas/bounds'
 import { useDocumentStore } from './useDocumentStore'
 
-const MIN_ZOOM = 0.01
-/** Zoom-to-fit never zooms in past this — shared by fit-all and fit-selection. */
-const MAX_FIT_ZOOM = 100
+/** The viewport's zoom range, shared by the wheel and the fit actions. */
+export const MIN_ZOOM = 0.01
+export const MAX_ZOOM = 10_000
 /** Share of the tighter viewport axis the fitted content occupies (the padding margin). */
 const FIT_VIEWPORT_SHARE = 0.9
 
+/** Shortest side (screen px) a dragged rect needs to count as one. */
+const MIN_DRAG_SIDE_PX = 4
+
 const viewport = reactive({ width: 0, height: 0 })
+
+/**
+ * Whether a dragged world rect is too small on screen to mean anything. Its
+ * size in world units says nothing: it depends on the zoom.
+ */
+export function isDragTooSmall(width: number, height: number): boolean {
+  const { zoom } = useDocumentStore().canvasSettings.value
+  return Math.min(width, height) * zoom < MIN_DRAG_SIDE_PX
+}
 
 export function useViewport() {
   function setSize(width: number, height: number): void {
@@ -31,13 +43,13 @@ export function useViewport() {
 
   /**
    * Center the given world bounds in the viewport, scaled so the content
-   * occupies FIT_VIEWPORT_SHARE of the tighter axis (capped at
-   * MAX_FIT_ZOOM). Shared by zoomToFit and zoomToFitSelection.
+   * occupies FIT_VIEWPORT_SHARE of the tighter axis (within
+   * the zoom range). Shared by zoomToFit and zoomToFitSelection.
    */
   function applyFit(bounds: WorldBounds): void {
     const doc = useDocumentStore()
     const zoom = Math.min(
-      MAX_FIT_ZOOM,
+      MAX_ZOOM,
       Math.max(
         MIN_ZOOM,
         FIT_VIEWPORT_SHARE *

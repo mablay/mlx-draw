@@ -9,6 +9,7 @@
 import type { ActivePointerSession, PointerSessionContext, Tool } from '@/types/tool'
 import { bboxSize, useEmptySpriteBbox } from '@/composables/useEmptySpriteBbox'
 import { useSessionState } from '@/composables/useSessionState'
+import { isDragTooSmall } from '@/composables/useViewport'
 import { dispatchAction } from '@/application/actions'
 
 export const emptySpriteTool: Tool = {
@@ -57,7 +58,8 @@ function drawEmptySpriteBboxHandler(ctx: PointerSessionContext): ActivePointerSe
  * Turns the dragged bbox into a new empty sprite and clears the bbox. The
  * intent resolves through the action registry (it derives the native size
  * and placement, commits the command, and its exec-time selection policy
- * selects the sprite). False when the drag was too small to place anything.
+ * selects the sprite). False when the drag was too small on screen to place
+ * anything, whatever it covers in world units at the current zoom.
  */
 export function placeEmptySpriteFromBbox(): boolean {
   const bbox = useEmptySpriteBbox()
@@ -66,7 +68,7 @@ export function placeEmptySpriteFromBbox(): boolean {
   if (!rect) return false
 
   const { width, height } = bboxSize(rect)
-  if (width < 2 || height < 2) return false
+  if (isDragTooSmall(width, height)) return false
 
   const x = Math.min(rect.start.x, rect.current.x)
   const y = Math.min(rect.start.y, rect.current.y)

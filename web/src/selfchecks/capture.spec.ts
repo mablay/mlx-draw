@@ -294,14 +294,11 @@ export async function runCaptureSelfCheck(): Promise<CheckResult[]> {
     // -- document-fitted -----------------------------------------------------------
 
     await assert(
-      'document-fitted: pinned fitted dims (1MP floor), SHA equal to the renderer output, samples match an independent read',
+      'document-fitted: pinned fitted dims (about 1MP), SHA equal to the renderer output, samples match an independent read',
       async () => {
         const bounds = visibleContentBounds(document)
         if (!bounds) throw new Error('fixture document has visible bounds')
-        const scale =
-          bounds.width * bounds.height < 1_000_000
-            ? Math.sqrt(1_000_000 / (bounds.width * bounds.height))
-            : 1
+        const scale = Math.sqrt(1_000_000 / (bounds.width * bounds.height))
         const outcome = expectCaptureOk(
           await capture({
             kind: 'document-fitted',
@@ -314,8 +311,8 @@ export async function runCaptureSelfCheck(): Promise<CheckResult[]> {
         )
         expectEq(
           [outcome.width, outcome.height],
-          [Math.ceil(bounds.width * scale), Math.ceil(bounds.height * scale)],
-          'fitted dims are the ceil-scaled bounds',
+          [Math.round(bounds.width * scale), Math.round(bounds.height * scale)],
+          'fitted dims are the scaled bounds',
         )
         expectEq(outcome.revision, documentRevision(), 'fitted stamp revision')
         expectEq(outcome.eventSequence, eventSequence(), 'fitted stamp event sequence')

@@ -285,8 +285,8 @@ function objectRemovalSchema<T extends 'object-remove' | 'object-isolate'>(type:
         .strictObject({
           x: z.number(),
           y: z.number(),
-          width: z.number().min(2),
-          height: z.number().min(2),
+          width: z.number().positive(),
+          height: z.number().positive(),
         })
         .optional(),
       points: z
@@ -323,7 +323,7 @@ function objectRemovalIsAvailable(action: { spriteId?: SpriteId | undefined }): 
 }
 
 const OBJECT_REMOVAL_SCOPE =
-  "The scope is `spriteId` (that sprite's world rect; it is the source, and new sprites land directly above it in its group) or `rect` (world bounds, each side at least 2; new sprites land on top of the stack), exactly one of the two. " +
+  "The scope is `spriteId` (that sprite's world rect; it is the source, and new sprites land directly above it in its group) or `rect` (world bounds, both sides positive; new sprites land on top of the stack), exactly one of the two. " +
   "`points` are world coordinates with SAM's labels (1 include, 0 exclude); at least one include point must lie on painted pixels of the flattened picture in the scope, as a click must. They are segmented once with the soft matte, and the default candidate is used. " +
   `\`grow\` and \`fade\` (0–${REDRAW_BAND_MAX_PERCENT} % of the object's longer side) shape the removal band, as the grow step's sliders do, and default to their persisted values. ` +
   "The fill is LaMa's continuation of the picture around the object, computed by the backend on a crop around it; the patch sprite holds it, masked by the band's fade. "
@@ -816,7 +816,7 @@ const registry: Registry = {
     describe:
       'Replays brush strokes on a vertex grid over the target raster and warps its pixels along the moved mesh (the border stays pinned, so the warp never leaves the raster). ' +
       "With a `sprite` scope the sprite's content and alpha mask are warped together in place (id, rect, name, group and provenance stay); stroke coordinates and radius are in the sprite's local raster pixels. " +
-      'With a `rect` scope (world bounds, each side at least 2) the visible picture inside the rect is flattened, warped, and added as one new sprite on top of the stack, selected; coordinates and radius are world units from the rect origin. ' +
+      'With a `rect` scope (world bounds, both sides positive) the visible picture inside the rect is flattened, warped, and added as one new sprite on top of the stack, selected; coordinates and radius are world units from the rect origin. ' +
       "Each stroke has a `mode` (`warp` moves by each stamp's `dx`/`dy`; `bloat`/`pucker` push from / pull toward the stamp centre; `twirl-cw`/`twirl-ccw` rotate about it; `smooth` relaxes the distortion; `restore` pulls it back toward the original), a `radius`, a `force` 0–1 and its ordered stamps. " +
       'Rejected when the strokes leave the picture unchanged. Availability requires the sprite to exist, be visible and idle and not be a text box (rasterize it first), and no Liquify session on another scope (a live session on the same scope supplies its grid). One undo restores the sprite, or removes the new sprite.',
     schema: z.strictObject({
@@ -828,8 +828,8 @@ const registry: Registry = {
           rect: z.strictObject({
             x: z.number(),
             y: z.number(),
-            width: z.number().min(2),
-            height: z.number().min(2),
+            width: z.number().positive(),
+            height: z.number().positive(),
           }),
         }),
       ]),

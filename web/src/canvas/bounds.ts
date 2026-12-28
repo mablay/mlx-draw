@@ -11,7 +11,7 @@
 
 import type { CanvasSprite, Document, RasterSurface, SpriteId, WorldBounds } from '@/types/canvas'
 import { createRasterSurface } from '@/canvas/raster'
-import { foldProjectedRect, finalizeBounds, newBoundsFold } from '@/canvas/geometry'
+import { foldBounds, foldProjectedRect, newBoundsFold } from '@/canvas/geometry'
 import { isSceneSource } from '@/canvas/document'
 
 /**
@@ -37,7 +37,7 @@ function contentBounds(
   }
 
   if (!fold.any) return null
-  return finalizeBounds(fold.minX, fold.minY, fold.maxX, fold.maxY)
+  return foldBounds(fold)
 }
 
 /** Longest scratch-canvas side for the footprint alpha readback. */
@@ -123,7 +123,7 @@ export function selectedContentBounds(
   }
 
   if (!fold.any) return null
-  return finalizeBounds(fold.minX, fold.minY, fold.maxX, fold.maxY)
+  return foldBounds(fold)
 }
 
 /** All-content variant backing the fitted export and the `0` zoom hotkey. */

@@ -20,7 +20,7 @@ Standard RIFF chunk framing throughout: FourCC, `u32 LE` size, payload, one pad 
 
 ## Rasters
 
-- **Cover.** The same picture the PNG export renders — the whole document fitted to its visible content, nothing clipped — uniformly scaled to about one megapixel, so saving costs the same however large the document grows. It is the file's image for viewers only; it is never reconstructed into a sprite.
+- **Cover.** The same picture the PNG export renders — the whole document fitted to its visible content, nothing clipped — at about one megapixel, so saving costs the same however large the document grows. It is the file's image for viewers only; it is never reconstructed into a sprite.
 - **`CDPF` chunks — one content + one mask chunk per persistable sprite**, interleaved (`content₀, mask₀, content₁, mask₁, …`). JSON `sprites[i]` maps to `CDPF` chunks `2i` (content) and `2i + 1` (mask); the decoder requires the `CDPF` count to equal `2 · sprites.length`.
 - Each `CDPF` payload is a complete, minimal standalone still WebP (`RIFF … WEBP`, a `VP8X` header only when the raster carries an `ALPH` chunk, then the image data) at the surface's **native resolution**. The browser decodes it natively — no wasm/WebP library — into a fresh raster surface of that size.
 - The **composite is never stored** — it is derived (`content` × `mask`) and recomputed through the normal write funnel on load; the same shared compositing primitive every other content-through-mask path uses (see [canvas-operations](frontend/canvas-operations.md#the-sprite-triplet-and-its-invariants)).

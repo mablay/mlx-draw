@@ -214,6 +214,7 @@ function fixtures(): CheckResult[] {
     [200, 100, '1448×724'],
     [100, 200, '724×1448'],
     [4000, 1000, '2048×512'],
+    [0.02, 0.01, '1448×724'],
   ] as const) {
     const dims = newSpriteDims(w, h)
     const actual = `${dims.width}×${dims.height}`

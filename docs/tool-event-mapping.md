@@ -31,7 +31,7 @@ pointerdown that begins the gesture; the following pointer moves are routed
 through the pointer session it returns, and the session's end fires on
 pointerup. Click-vs-drag decisions are made inside the session — by
 screen-space pointer travel, never world-space thresholds, since the
-viewport can zoom a thousand-fold. The select tool's
+viewport can zoom ten-thousand-fold. The select tool's
 click-and-maybe-drag and its marquees are the canonical case: nothing is
 decided at pointerdown.
 

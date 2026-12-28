@@ -117,18 +117,21 @@ export function fitSpriteDims(width: number, height: number): Dimensions {
  * renderers draw, and well inside what a WebP frame can hold.
  */
 const NEW_SPRITE_MAX_SIDE = 8192
+/** Keeps the aspect of a shape without extent finite. */
+const MIN_WORLD_SIDE = 1e-9
 
 /**
  * The raster size for a new sprite covering `width`×`height` world units:
  * about one megapixel at that aspect, in whole pixels. Not on the /64 grid
  * of `computeDims`, whose rounding changes the aspect of thin shapes: text
  * and brush strokes drawn on the raster would show it. A shape thinner than
- * 64:1 gets shorter at the side limit instead of longer
+ * 64:1 gets shorter at the side limit instead of longer. Only the aspect
+ * counts, so a shape far below one world unit is sized like a large one
  * (@doc docs/backend/size-contract.md#sprite-size).
  */
 export function newSpriteDims(width: number, height: number): Dimensions {
-  const w = Math.max(1, width)
-  const h = Math.max(1, height)
+  const w = Math.max(MIN_WORLD_SIDE, width)
+  const h = Math.max(MIN_WORLD_SIDE, height)
   const scale = Math.min(
     Math.sqrt((SPRITE_AREA_MP * MP) / (w * h)),
     NEW_SPRITE_MAX_SIDE / Math.max(w, h),

@@ -89,8 +89,9 @@ hit-testing, and bounds ignore both.
 
 ## Bounds variants
 
-Two distinct bounds notions serve different consumers, plus one
-emptiness test:
+Two distinct bounds notions, both
+[exact and never rounded](scale-free-canvas.md), serve different
+consumers, plus one emptiness test:
 
 - **Full-raster world bounds** — the transformed corners of each
   sprite's entire composite raster, transparent margins included.
@@ -181,10 +182,9 @@ dimensions and build the spec:
 
 - **Fixed flatten** — configured canvas size, identity world mapping.
 - **Fitted flatten** — content union bounds, off-frame content
-  included, 1MP floor with ceil rounding, downscaled to fit the
-  browser's largest canvas, high smoothing whenever scaled, blank
-  fallback at the configured size when nothing is visible. The project
-  cover is the same render at about 1MP, up or down.
+  included, always at about 1MP, up or down, with high smoothing;
+  blank fallback at the configured size when nothing is visible. The
+  PNG export and the project cover are both this render.
 - **Native extract / generation-sized extract / rect extract** —
   sprite-local or rect-local rendering; the latter two size their
   output through the generation size contract so the result is

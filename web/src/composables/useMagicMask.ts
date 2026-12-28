@@ -90,6 +90,7 @@ import {
   type WorldBounds,
 } from '@/types/canvas'
 import { useDocumentStore } from '@/composables/useDocumentStore'
+import { isDragTooSmall } from '@/composables/useViewport'
 import { isEffectivelyVisible } from '@/canvas/document'
 import { useSessionState } from '@/composables/useSessionState'
 import { useJobsStore } from '@/composables/useJobsStore'
@@ -369,7 +370,7 @@ function updateFrameDrag(worldPoint: Vector2): void {
 }
 
 /**
- * Drag end: sizes the frame from the drag rect (≥ 2 px per side, refused
+ * Drag end: sizes the frame from the drag rect (refused when tiny on screen or
  * while a generation job runs) and hands off to `placeFrameAt`. A
  * too-small or refused drag just clears the rect — the tool stays in
  * 'framing'.
@@ -381,7 +382,7 @@ function placeFrame(): void {
 
   const width = Math.abs(drag.current.x - drag.start.x)
   const height = Math.abs(drag.current.y - drag.start.y)
-  if (width < 2 || height < 2) return
+  if (isDragTooSmall(width, height)) return
   if (useJobsStore().generationBusy.value) {
     useToastStore().push('Cancel the running generation first', 'error')
     return

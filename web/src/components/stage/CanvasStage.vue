@@ -54,7 +54,7 @@ import { useStageBridge } from '@/composables/useStageBridge'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToolDispatch } from '@/composables/useToolDispatch'
 import { useCrop } from '@/composables/useCrop'
-import { useViewport } from '@/composables/useViewport'
+import { MAX_ZOOM, MIN_ZOOM, useViewport } from '@/composables/useViewport'
 import { importImageFile } from '@/composables/useImageDrop'
 import { dispatchAction } from '@/application/actions'
 import { screenToWorld } from '@/tools/brush-coords'
@@ -65,8 +65,6 @@ import MaskViewLayer from './MaskViewLayer.vue'
 import MagicMaskLayer from './MagicMaskLayer.vue'
 import BrushCursorLayer from './BrushCursorLayer.vue'
 
-const MAX_ZOOM = 1000
-const MIN_ZOOM = 0.01
 const ZOOM_SPEED = 0.05
 const PINCH_SPEED = 0.01
 const PINCH_DELTA_CLAMP = 10

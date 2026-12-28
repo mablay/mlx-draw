@@ -22,7 +22,6 @@ import {
   extractFlattenedClipInRect,
   extractFlattenedClipNative,
   flattenDocument,
-  flattenDocumentCover,
   flattenDocumentFitted,
   fittedFlattenSize,
   renderScopeComposite,
@@ -190,7 +189,7 @@ function expectBytesEqual(a: RasterSurface, b: RasterSurface, label: string): vo
   }
 }
 
-const MIN_EXPORT_PIXELS = 1_000_000
+const FITTED_PIXELS = 1_000_000
 
 export function runCanvasSceneSelfCheck(): CheckResult[] {
   const results: CheckResult[] = []
@@ -371,7 +370,7 @@ export function runCanvasSceneSelfCheck(): CheckResult[] {
     expectPixel(flat, 320, 320, [0, 0, 0, 0], 0, 'hidden group member excluded (fixture)')
   })
 
-  // -- flattenDocumentFitted: blank fallback, 1MP floor, no downscale -------------
+  // -- flattenDocumentFitted: blank fallback, always about 1MP -------------
 
   assert('fitted flatten: empty document falls back to the blank canvas-size frame', () => {
     const emptyDoc = emptyFixtureDocument()
@@ -385,62 +384,28 @@ export function runCanvasSceneSelfCheck(): CheckResult[] {
     )
   })
 
-  assert('fitted flatten: uniform upscale floor to ≥1MP with ceil rounding', () => {
-    const tiny = solidSprite('scene-tiny', 16, 16, 'rgb(255, 0, 0)')
-    const doc = makeDoc([tiny], { width: 512, height: 512 })
-    const fitted = flattenDocumentFitted(doc)
-    // 16×16 bounds → scale sqrt(1e6/256) = 62.5 → exactly 1000×1000.
-    expectEq([fitted.width, fitted.height], [1000, 1000], '1MP floor dims')
-    expectEq(fitted.width * fitted.height >= MIN_EXPORT_PIXELS, true, 'area floor')
-    expectPixel(fitted, 0, 0, [255, 0, 0, 255], 1, 'content fills the fitted frame')
-    expectPixel(fitted, 500, 500, [255, 0, 0, 255], 1, 'center pixel scaled')
-  })
-
-  assert('fitted flatten: never downscales an already-large frame', () => {
-    const large = solidSprite('scene-large', 2000, 1000, 'rgb(0, 0, 255)')
-    const doc = makeDoc([large], { width: 512, height: 512 })
-    const fitted = flattenDocumentFitted(doc)
-    expectEq([fitted.width, fitted.height], [2000, 1000], 'large content keeps its bounds dims')
-  })
-
-  assert('fitted flatten: downscales past the browser canvas limits', () => {
-    // 40000×20000 world px: 800 MP, over the 16384² area limit and the 32767 side.
-    const size = fittedFlattenSize({ x: 0, y: 0, width: 40_000, height: 20_000 })
-    if (size.width * size.height > 16_384 * 16_384) {
-      throw new Error(`area ${size.width}×${size.height} exceeds 16384²`)
+  assert('fitted flatten: about 1MP at the same pixels, whatever the world scale', () => {
+    // One picture at five world scales: a red and a blue half, 2:1.
+    const renders = [1e-4, 0.01, 1, 45, 1000].map((unit) => {
+      const at = (x: number) => ({ x: (3 + x) * unit, y: 7 * unit, scaleX: unit, scaleY: unit })
+      const red = solidSprite('scene-scale-red', 100, 100, 'rgb(255, 0, 0)', at(0))
+      const blue = solidSprite('scene-scale-blue', 100, 100, 'rgb(0, 0, 255)', at(100))
+      return flattenDocumentFitted(makeDoc([red, blue], { width: 512, height: 512 }))
+    })
+    for (const fitted of renders) {
+      expectEq([fitted.width, fitted.height], [1414, 707], 'about 1MP at the content aspect')
+      expectPixel(fitted, 1, 1, [255, 0, 0, 255], 1, 'top left is the red half')
+      expectPixel(fitted, 700, 350, [255, 0, 0, 255], 1, 'left of the seam')
+      expectPixel(fitted, 714, 350, [0, 0, 255, 255], 1, 'right of the seam')
+      expectPixel(fitted, 1412, 705, [0, 0, 255, 255], 1, 'bottom right is the blue half')
     }
-    if (size.width > 32_767 || size.height > 32_767) {
-      throw new Error(`side of ${size.width}×${size.height} exceeds 32767`)
-    }
-    expectEq(Math.abs(size.width / size.height - 2) < 0.001, true, 'aspect kept')
-    expectEq(size.scale < 1, true, 'scale lowered')
-    // A long, thin strip only trips the side limit.
-    const strip = fittedFlattenSize({ x: 0, y: 0, width: 50_000, height: 100 })
-    expectEq(strip.width <= 32_767, true, `strip width ${strip.width} within 32767`)
-    expectEq(
-      fittedFlattenSize({ x: 0, y: 0, width: 2000, height: 1000 }),
-      { scale: 1, width: 2000, height: 1000 },
-      'frames within the limits stay 1:1',
-    )
   })
 
-  assert('cover: the fitted picture at about 1MP, scaled down or up', () => {
-    const large = solidSprite('scene-cover-large', 4480, 2623, 'rgb(0, 0, 255)')
-    const cover = flattenDocumentCover(makeDoc([large], { width: 512, height: 512 }))
-    const pixels = cover.width * cover.height
+  assert('fitted flatten size: an extremely thin picture stops at the side limit', () => {
     expectEq(
-      Math.abs(pixels - 1_000_000) < 3000,
-      true,
-      `large cover ${cover.width}×${cover.height}`,
-    )
-    expectEq(Math.abs(cover.width / cover.height - 4480 / 2623) < 0.01, true, 'aspect kept')
-    expectPixel(cover, cover.width >> 1, cover.height >> 1, [0, 0, 255, 255], 1, 'content drawn')
-    const small = solidSprite('scene-cover-small', 100, 50, 'rgb(255, 0, 0)')
-    const up = flattenDocumentCover(makeDoc([small], { width: 512, height: 512 }))
-    expectEq(
-      Math.abs(up.width * up.height - 1_000_000) < 3000,
-      true,
-      `small cover ${up.width}×${up.height}`,
+      fittedFlattenSize({ x: 0, y: 0, width: 50_000, height: 1 }),
+      { width: 32_767, height: 1 },
+      'side limit',
     )
   })
 
@@ -449,13 +414,17 @@ export function runCanvasSceneSelfCheck(): CheckResult[] {
     const bounds = visibleContentBounds(doc)
     if (!bounds) throw new Error('fixture document has visible bounds')
     // Fixture bounds from the rotated/fractional sprites + off-canvas sprite.
-    expectEq(bounds, { x: -53, y: -41, width: 1318, height: 164 }, 'fixture visible bounds')
+    expectEq(
+      [bounds.x, bounds.y, bounds.width, bounds.height].map((v) => Number(v.toFixed(3))),
+      [-52.47, -40.25, 1316.97, 162.846],
+      'fixture visible bounds',
+    )
     const fitted = flattenDocumentFitted(doc)
-    const scale = Math.sqrt(MIN_EXPORT_PIXELS / (bounds.width * bounds.height))
+    const scale = Math.sqrt(FITTED_PIXELS / (bounds.width * bounds.height))
     expectEq(
       [fitted.width, fitted.height],
-      [Math.ceil(bounds.width * scale), Math.ceil(bounds.height * scale)],
-      'fitted dims are the ceil-scaled bounds',
+      [Math.round(bounds.width * scale), Math.round(bounds.height * scale)],
+      'fitted dims are the scaled bounds',
     )
     // Off-canvas sprite center (1232.5, −16.25) maps into the fitted surface.
     const originX = bounds.x

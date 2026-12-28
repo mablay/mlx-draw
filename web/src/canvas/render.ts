@@ -38,12 +38,11 @@ import { NO_MARGINS, extendedSize } from '@/canvas/changeMask'
 
 /**
  * The world→output mapping applied before every sprite's world matrix —
- * one of the four destination spaces scene rendering supports:
+ * one of the destination spaces scene rendering supports:
  *
- * - `world`: world offset plus uniform scale (the flattened variants pan
- *   content by the negative of its origin and may upscale to a 1MP floor).
+ * - `world`: world offset plus uniform scale (the fixed flatten).
  * - `worldRect`: an arbitrary world rectangle mapped onto the output with
- *   per-axis scaling (selection redraw, scope composite).
+ *   per-axis scaling (fitted flatten, selection redraw, scope composite).
  * - `spriteLocal`: a source sprite's local space through its inverse world
  *   transform, scaled so the sprite's own rect, with signed `margins`
  *   applied when given, fills the output (the flattened-clip extracts; the
@@ -222,92 +221,48 @@ export function flattenDocument(doc: Document): RasterSurface {
   })
 }
 
-/** Lower bound on the fitted export's resolution, in pixels (≥1MP per @doc docs/requirements.md#export). */
-const MIN_EXPORT_PIXELS = 1_000_000
-/** Chromium's largest canvas area (16384²); past it a canvas neither draws nor encodes. */
-const MAX_CANVAS_PIXELS = 16_384 * 16_384
-/** Chromium's longest canvas side. */
+/** The fitted flatten's resolution, in pixels, whatever the content spans in world units. */
+const FITTED_PIXELS = 1_000_000
+/** Chromium's longest canvas side; only an extremely thin picture reaches it. */
 const MAX_CANVAS_SIDE = 32_767
 
-/**
- * The fitted flatten's world scale and pixel size for content `bounds`:
- * upscaled to the 1MP floor (ceil rounding, so it can't land under it),
- * downscaled past the browser's canvas limits (floor rounding, so it can't
- * land over them), otherwise 1:1.
- */
-export function fittedFlattenSize(bounds: WorldBounds): {
-  scale: number
-  width: number
-  height: number
-} {
-  let scale = 1
-  if (bounds.width * bounds.height < MIN_EXPORT_PIXELS) {
-    scale = Math.sqrt(MIN_EXPORT_PIXELS / (bounds.width * bounds.height))
-  }
-  const width = Math.ceil(bounds.width * scale)
-  const height = Math.ceil(bounds.height * scale)
-  const fit = Math.min(
-    1,
-    Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
-    MAX_CANVAS_SIDE / width,
-    MAX_CANVAS_SIDE / height,
+/** The fitted flatten's pixel size for content `bounds`: about 1MP at their aspect. */
+export function fittedFlattenSize(bounds: WorldBounds): Dimensions {
+  const scale = Math.min(
+    Math.sqrt(FITTED_PIXELS / (bounds.width * bounds.height)),
+    MAX_CANVAS_SIDE / Math.max(bounds.width, bounds.height),
   )
-  if (fit >= 1) return { scale, width, height }
-  const capped = scale * fit
   return {
-    scale: capped,
-    width: Math.max(1, Math.floor(bounds.width * capped)),
-    height: Math.max(1, Math.floor(bounds.height * capped)),
+    width: Math.max(1, Math.round(bounds.width * scale)),
+    height: Math.max(1, Math.round(bounds.height * scale)),
   }
 }
 
 /**
- * Export counterpart of `flattenDocument` that sizes the surface to the
- * content instead of the configured canvas dimensions: the union bounds of
- * every scene source (`visibleContentBounds`). Sprites
- * outside the canvas frame are included and nothing is clipped, so the
- * picture contains exactly what the user sees of the sprite stack, edge to
- * edge.
+ * The whole picture as the PNG export and the project cover hold it: like
+ * `flattenDocument`, but over the union bounds of every scene source
+ * (`visibleContentBounds`) instead of the configured canvas frame. Sprites
+ * outside that frame are included and nothing is clipped.
  *
- * Frames below `MIN_EXPORT_PIXELS` are uniformly upscaled (aspect-preserving)
- * so the export is always at least 1MP; frames past the browser's canvas
- * limits (`MAX_CANVAS_PIXELS`, `MAX_CANVAS_SIDE`) are uniformly downscaled
- * to fit, since a larger canvas cannot be encoded at all. With nothing
- * visible, falls back to the configured canvas size (a blank frame) rather
- * than a degenerate 1×1 surface.
+ * Always about 1MP, scaled up or down: world units carry no resolution, so
+ * the size of the content in them never decides the raster's
+ * (@doc docs/frontend/scale-free-canvas.md). With
+ * nothing visible, falls back to a blank frame at the configured canvas size.
  */
 export function flattenDocumentFitted(doc: Document): RasterSurface {
   const bounds = visibleContentBounds(doc)
   if (!bounds) return flattenDocument(doc)
-  const { scale, width, height } = fittedFlattenSize(bounds)
+  const { width, height } = fittedFlattenSize(bounds)
   return renderScene({
     doc,
-    destination: { kind: 'world', offsetX: -bounds.x, offsetY: -bounds.y, scale },
+    destination: {
+      kind: 'worldRect',
+      rect: bounds,
+      scaleX: width / bounds.width,
+      scaleY: height / bounds.height,
+    },
     width,
     height,
-    smoothingQuality: scale !== 1 ? 'high' : undefined,
-  })
-}
-
-/** The project cover's resolution, in pixels. */
-const COVER_PIXELS = 1_000_000
-
-/**
- * The project file's cover: the same picture as `flattenDocumentFitted`
- * (content bounds, nothing clipped), uniformly scaled up or down to about
- * `COVER_PIXELS`, so its cost stays fixed however large the document
- * grows. With nothing visible, the blank frame at the configured canvas
- * size, as for the fitted flatten.
- */
-export function flattenDocumentCover(doc: Document): RasterSurface {
-  const bounds = visibleContentBounds(doc)
-  if (!bounds) return flattenDocument(doc)
-  const scale = Math.sqrt(COVER_PIXELS / (bounds.width * bounds.height))
-  return renderScene({
-    doc,
-    destination: { kind: 'world', offsetX: -bounds.x, offsetY: -bounds.y, scale },
-    width: Math.max(1, Math.round(bounds.width * scale)),
-    height: Math.max(1, Math.round(bounds.height * scale)),
     smoothingQuality: 'high',
   })
 }
@@ -411,8 +366,8 @@ export function extractFlattenedClipInRect(doc: Document, rect: WorldBounds): Ra
     destination: {
       kind: 'worldRect',
       rect,
-      scaleX: width / Math.max(1, rect.width),
-      scaleY: height / Math.max(1, rect.height),
+      scaleX: width / rect.width,
+      scaleY: height / rect.height,
     },
     width,
     height,
@@ -439,8 +394,8 @@ export function renderSelectionMerge(
     destination: {
       kind: 'worldRect',
       rect,
-      scaleX: width / Math.max(1, rect.width),
-      scaleY: height / Math.max(1, rect.height),
+      scaleX: width / rect.width,
+      scaleY: height / rect.height,
     },
     width,
     height,
@@ -470,7 +425,7 @@ export function renderClipboardImage(
   for (const sprite of doc.sprites) {
     if (!ids.has(sprite.id)) continue
     const { scaleX, scaleY } = sprite.transform
-    density = Math.max(density, 1 / Math.max(1e-6, Math.min(Math.abs(scaleX), Math.abs(scaleY))))
+    density = Math.max(density, 1 / Math.max(1e-12, Math.min(Math.abs(scaleX), Math.abs(scaleY))))
   }
   const longest = Math.max(rect.width, rect.height) * density
   if (longest > CLIPBOARD_IMAGE_MAX_SIDE) density *= CLIPBOARD_IMAGE_MAX_SIDE / longest
@@ -482,8 +437,8 @@ export function renderClipboardImage(
     destination: {
       kind: 'worldRect',
       rect,
-      scaleX: width / Math.max(1e-6, rect.width),
-      scaleY: height / Math.max(1e-6, rect.height),
+      scaleX: width / rect.width,
+      scaleY: height / rect.height,
     },
     width,
     height,
@@ -512,8 +467,7 @@ export function renderScopeComposite(
   frame: WorldBounds,
   frameSpriteId: SpriteId,
 ): RasterSurface {
-  const area = Math.max(1, frame.width * frame.height)
-  const scale = Math.sqrt(SCOPE_TARGET_PIXELS / area)
+  const scale = Math.sqrt(SCOPE_TARGET_PIXELS / (frame.width * frame.height))
   return renderScene({
     doc,
     frameSpriteId,
