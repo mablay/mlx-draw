@@ -153,6 +153,9 @@ class GenerationParams:
     # by `feather` (@doc docs/backend/generation.md#masked-redraw-conditioning).
     mask_png: bytes | None = None
     variant: str = "refine"  # redraw only: refine | replace (@doc docs/backend/replace.md)
+    # replace only: the strip PNG at the extract's size, kept picture that
+    # joins the redraw late (@doc docs/backend/replace.md#the-strip).
+    strip_png: bytes | None = None
 
 
 class Job:
@@ -220,6 +223,7 @@ def _replace_request(
         return replace_request(
             pixels=pixels,
             mask01=png_to_mask01(params.mask_png),
+            strip01=None if params.strip_png is None else png_to_mask01(params.strip_png),
             controlnet=manager.require_controlnet(),
             seed=params.seed,
             prompt=params.prompt,

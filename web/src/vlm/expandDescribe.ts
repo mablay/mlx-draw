@@ -6,7 +6,7 @@
 // goes on to describe what fills the new area. Free descriptions name the
 // sprite's subject, and a named subject is drawn again in the new area;
 // closed lists keep the prompt to the style and light the new area must
-// share. (@doc docs/frontend/expand.md#describe)
+// share. (@doc docs/frontend/expand-describe.md)
 //
 // Pure: no transport and no state. The Generation Panel asks both
 // questions through the VLM client and applies the result.

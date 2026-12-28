@@ -29,7 +29,7 @@ import { useSfwNotice } from '@/composables/useSfwNotice'
 import { decode, isProjectFile } from '@/project/codec'
 import { fromSerialized } from '@/project/fromSerialized'
 import { extractFlattenedClip, flattenDocumentFitted } from '@/canvas/render'
-import { changeMaskSurface, type ChangeMask } from '@/canvas/changeMask'
+import { changeMaskSurface, changesPixel, stripSurface, type ChangeMask } from '@/canvas/changeMask'
 import {
   clearChangeWhereEmpty,
   replaceRefusalMessage,
@@ -462,6 +462,8 @@ export async function runCase(
     files['result-target.png'] = await blobToBase64(await encodePng(resultSprite.content))
   if (changeMask)
     files['mask.png'] = await blobToBase64(await encodePng(changeMaskSurface(changeMask)))
+  const strip = changeMask && stripSurface(changeMask)
+  if (strip) files['strip.png'] = await blobToBase64(await encodePng(strip))
 
   const contract =
     changeMask && resultSprite && completion === 'completed'
@@ -543,21 +545,32 @@ function cropSurface(surface: RasterSurface, rect: KeptWindow): RasterSurface {
 /** `mask` cut to `rect`. */
 function cropChangeMask(mask: ChangeMask, rect: KeptWindow): ChangeMask {
   const values = new Float32Array(rect.width * rect.height)
+  const strip = mask.strip && new Float32Array(rect.width * rect.height)
   let max = 0
   for (let y = 0; y < rect.height; y++) {
     for (let x = 0; x < rect.width; x++) {
       const v = mask.values[(rect.y + y) * mask.width + rect.x + x] ?? 0
       values[y * rect.width + x] = v
+      if (strip) {
+        strip[y * rect.width + x] = mask.strip?.[(rect.y + y) * mask.width + rect.x + x] ?? 0
+      }
       max = Math.max(max, v)
     }
   }
-  return { ...mask, width: rect.width, height: rect.height, values, max }
+  return {
+    ...mask,
+    width: rect.width,
+    height: rect.height,
+    values,
+    max,
+    ...(strip ? { strip } : {}),
+  }
 }
 
 /**
  * The Replace and Blend pixel contract: the result against the extract it
  * was drawn from, split by the change mask that went over the wire — kept
- * where the mask is 0, drawn anew where it is fully set.
+ * where the mask and its strip are 0, drawn anew where the mask is fully set.
  */
 function measureReplaceContract(
   extract: RasterSurface,
@@ -579,7 +592,7 @@ function measureReplaceContract(
       Math.abs((before[o + 1] ?? 0) - (after[o + 1] ?? 0)),
       Math.abs((before[o + 2] ?? 0) - (after[o + 2] ?? 0)),
     )
-    if (weight === 0) {
+    if (!changesPixel(mask, i)) {
       keptPixels++
       keptMaxDiff = Math.max(keptMaxDiff, diff)
     } else if (weight >= 1) {

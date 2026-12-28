@@ -260,12 +260,15 @@ def _png(
 def _submit_files(client: TestClient, **overrides: Any):
     extract = overrides.pop("_extract", None)
     mask = overrides.pop("_mask", None)
+    strip = overrides.pop("_strip", None)
     payload = {**VALID_PARAMS, **overrides}
     files = []
     if extract is not None:
         files.append(("extract_png", ("extract.png", extract, "image/png")))
     if mask is not None:
         files.append(("mask_png", ("mask.png", mask, "image/png")))
+    if strip is not None:
+        files.append(("strip_png", ("strip.png", strip, "image/png")))
     return client.post(
         "/jobs", data={"params": json.dumps(payload)}, files=files or None
     )
@@ -503,7 +506,8 @@ def test_redraw_variant_defaults_to_refine():
     assert params.variant == "refine"
 
 
-def test_replace_params_reach_runner(client: TestClient):
+@pytest.mark.parametrize("strip", [None, _png(1024, 1024)])
+def test_replace_params_reach_runner(client: TestClient, strip: bytes | None):
     seen: dict[str, Any] = {}
 
     def runner(
@@ -511,6 +515,7 @@ def test_replace_params_reach_runner(client: TestClient):
     ) -> None:
         seen["variant"] = params.variant
         seen["mask"] = params.mask_png
+        seen["strip"] = params.strip_png
 
     cast(Any, client.app).state.jobs.runner = runner
     mask = _png(1024, 1024, gray=True)
@@ -522,9 +527,35 @@ def test_replace_params_reach_runner(client: TestClient):
         variant="replace",
         _extract=_png(1024, 1024),
         _mask=mask,
+        _strip=strip,
     )
     assert res.status_code == 200
-    assert seen == {"variant": "replace", "mask": mask}
+    assert seen == {"variant": "replace", "mask": mask, "strip": strip}
+
+
+@pytest.mark.parametrize(
+    ("variant", "strip", "needle"),
+    [
+        ("refine", _png(1024, 1024, gray=True), "only accepted for the replace variant"),
+        ("replace", _png(1024, 512, gray=True), "strip.png is 1024x512, extract.png is 1024x1024"),
+        ("replace", b"nope", "strip.png is not a decodable PNG"),
+    ],
+)
+def test_strip_rules_422(client: TestClient, variant: str, strip: bytes, needle: str):
+    _install_stub(client)
+    res = _submit_files(
+        client,
+        mode="redraw",
+        width=None,
+        height=None,
+        variant=variant,
+        _extract=_png(1024, 1024),
+        _mask=_png(1024, 1024, gray=True),
+        _strip=strip,
+    )
+    assert res.status_code == 422
+    assert res.json()["error"]["code"] == "invalid_params"
+    assert needle in res.json()["error"]["message"]
 
 
 @pytest.mark.parametrize(

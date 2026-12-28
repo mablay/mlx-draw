@@ -78,6 +78,9 @@ export type SubmitJobArgs =
       /** Change mask PNG at the extract's dims, always uploaded: every pixel
        *  above 0 is drawn anew, its value is the paste weight. */
       mask: Blob
+      /** Strip PNG at the extract's dims: kept picture beside the area that
+       *  joins the redraw late (@doc docs/backend/replace.md#the-strip). */
+      strip?: Blob
       /** Screen the source, previews and result with the NSFW detector (SFW mode). */
       sfw?: boolean
     }
@@ -324,6 +327,9 @@ export function submitJob(args: SubmitJobArgs, cb: JobCallbacks): JobHandle {
       if (args.mode !== 'generate') {
         form.append('extract_png', args.extract, 'extract.png')
         if (args.mask) form.append('mask_png', args.mask, 'mask.png')
+        if (args.mode === 'replace' && args.strip) {
+          form.append('strip_png', args.strip, 'strip.png')
+        }
       }
       const { job_id } = await fetchJson<{ job_id: string }>('/jobs', {
         method: 'POST',

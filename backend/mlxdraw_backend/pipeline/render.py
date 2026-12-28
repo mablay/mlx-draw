@@ -41,6 +41,7 @@ from .inpaint import (
     restore_unchanged,
     sample_inpaint,
     sdxl_time_ids,
+    step_masks,
 )
 from .lcm import CancelledGeneration, LcmSampler
 from .metal_budget import apply_sampling_budget
@@ -115,6 +116,9 @@ class Img2ImgRequest:
     # (H, W) float [0, 1]: when set, the decode is blended over the source by
     # this alpha instead of the restore by `mask` (Replace's paste-back).
     paste_alpha: np.ndarray | None = None
+    # (H/8, W/8) int: when set, the sampler redraws each latent block from
+    # this step on (0-based; `steps` or more = never) instead of by `mask`.
+    start_steps: np.ndarray | None = None
 
 
 @dataclass
@@ -292,10 +296,14 @@ def render_img2img(
     text_time = (pooled, mx.array([sdxl_time_ids(height, width)]))
     mx.eval(conditioning, pooled, text_time[1])
 
-    mask_latent = resize_bilinear(request.mask, latent_h, latent_w).astype(np.float32)
-    denoise_mask = mx.array(mask_latent)
-
     total_steps = len(sigmas) - 1
+    if request.start_steps is None:
+        mask_latent = resize_bilinear(request.mask, latent_h, latent_w).astype(np.float32)
+        denoise_masks = [mx.array(mask_latent)] * total_steps
+    else:
+        mask_latent = (request.start_steps < total_steps).astype(np.float32)
+        denoise_masks = step_masks(request.start_steps, total_steps)
+
     step_times: list[float] = []
 
     on_step = _step_hook(hooks, previewer, request.preview_steps, total_steps)
@@ -303,7 +311,7 @@ def render_img2img(
     frames, _final = sample_inpaint(
         sampler,
         latent_orig,
-        denoise_mask,
+        denoise_masks,
         sigmas,
         conditioning,
         text_time,

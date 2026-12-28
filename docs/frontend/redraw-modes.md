@@ -56,7 +56,11 @@ measured at render size.
 
 **Replace:** solid wherever the area is above 1 % (a soft fringe counts as
 solid, so no faint remnant of the old content survives), plus a margin of
-1 %, at least 3 render pixels, fading linearly to 0 outward.
+1 %, at least 3 render pixels, fading linearly to 0 outward. A
+[strip](../backend/replace.md#the-strip) of 64 render pixels of kept
+picture around it joins the redraw late, so the area's edge leaves no seam
+and content may reach a little past it. The strip is cleared wherever the
+picture is not fully opaque, and absent when there is no picture at all.
 
 **Blend:** a band along the outline, made of the mask's soft fringe, a
 0.5 % strip into the fully set core and a 3 % ring outside the outline,
@@ -101,9 +105,10 @@ detail than the scene.
 
 The result covers the crop and is inserted directly above the source,
 which is never touched. Its mask is fully set wherever the change mask is
-above 0, so the backend's own blend is not applied a second time. Elsewhere
-a Replace result is transparent: it is a patch that can be moved or hidden
-alone. A Blend result keeps the source's mask there and shows exactly the
+above 0, and over Replace's strip, so the backend's own blend is not
+applied a second time. Elsewhere a Replace result is transparent: it is a
+patch that can be moved or hidden alone. Moved, it carries the strip's
+surroundings along; Magic Mask cuts out the object alone. A Blend result keeps the source's mask there and shows exactly the
 extract. Undo,
 cancellation, failure and settlement work as for Refine; the busy labels
 read "Replacing…" and "Blending…".
@@ -116,7 +121,8 @@ made with.
 
 While the pointer is over the panel in Replace or Blend mode with one idle
 sprite selected, the stage tints exactly the change mask a submission would
-send and outlines the crop with a dashed line. Off the panel neither shows, so
+send, with Replace's strip fainter beside it, and outlines the crop with a
+dashed line. Off the panel neither shows, so
 a result can be inspected; Replace then tints only the area as drawn
 ([what the canvas shows](./replace-area.md#what-the-canvas-shows)). The tint
 is built on a reduced copy, a few milliseconds per rebuild.

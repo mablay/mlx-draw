@@ -1,10 +1,11 @@
 // src/selfchecks/replace-submit.spec.ts
 //
 // Self-check fixtures for the Replace and Blend submission: the request
-// (variant replace, the change mask always uploaded, the full schedule,
+// (variant replace, the change mask always uploaded, a strip for Replace
+// only, the full schedule,
 // never feather, start sigma, auto-colour or grow), the extract and the mask
 // at the crop's render size, the result sprite (the crop's rect in the
-// world, opaque wherever the change mask is above 0; elsewhere transparent for
+// world, opaque wherever the change mask or its strip is above 0; elsewhere transparent for
 // Replace, at least the source's mask for Blend), its provenance (the variant, no band, retain or padding),
 // the refusals that send nothing (an empty mask, Blend without an edge), and
 // undo removing the result. The job transport is stubbed (fetch +
@@ -15,10 +16,10 @@
 import { FakeWebSocket, stubWebSocket } from './jobs.spec'
 import { jsonResponse, stubFetch } from './backend.spec'
 import type { CheckResult } from './sizes.spec'
-import { drawSourceMask } from '@/canvas/changeMask'
+import { changesPixel, drawSourceMask } from '@/canvas/changeMask'
 import { spriteWorldTransform } from '@/canvas/geometry'
 import { compositeThroughMask, createRasterSurface } from '@/canvas/raster'
-import { replaceShape, type ReplaceShapeKind } from '@/canvas/replaceMask'
+import { replaceShape, sceneBoundsInSource, type ReplaceShapeKind } from '@/canvas/replaceMask'
 import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
 import { schedule } from '@/backend/quality'
 import { useCommandStack } from '@/composables/useCommandStack'
@@ -111,6 +112,7 @@ interface Captured {
   hasMask: boolean
   extractDims: { width: number; height: number }
   maskDims: { width: number; height: number } | null
+  stripDims: { width: number; height: number } | null
 }
 
 async function blobDims(blob: Blob): Promise<{ width: number; height: number }> {
@@ -140,6 +142,7 @@ async function withFixture(
     const form = init.body as FormData
     const extract = form.get('extract_png') as Blob
     const mask = form.get('mask_png') as Blob | null
+    const strip = form.get('strip_png') as Blob | null
     pending.push(
       (async () => {
         posts.push({
@@ -147,6 +150,7 @@ async function withFixture(
           hasMask: mask !== null,
           extractDims: await blobDims(extract),
           maskDims: mask ? await blobDims(mask) : null,
+          stripDims: strip ? await blobDims(strip) : null,
         })
       })(),
     )
@@ -202,6 +206,7 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
     const source = c.source()
     await withFixture([background(), source], async (posts) => {
       const jobs = useJobsStore()
+      const scene = sceneBoundsInSource(useDocumentStore().document.value, source)
       const submission = await jobs.submitReplace(source.id, PARAMS, c.kind)
       await flush()
       check(`${c.label}: submitted`, submission.submitted, submission.submitted, true)
@@ -224,7 +229,7 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
       check(`${c.label}: full schedule`, steps === schedule.steps, steps, schedule.steps)
       check(`${c.label}: mask uploaded`, post.hasMask, post.hasMask, true)
 
-      const built = replaceShape(source, c.kind, null)
+      const built = replaceShape(source, c.kind, scene)
       if (!built.ok) {
         check(`${c.label}: shape builds`, false, built.reason, 'ok')
         return
@@ -237,6 +242,13 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
           JSON.stringify(post.maskDims) === JSON.stringify(cropDims),
         { extract: post.extractDims, mask: post.maskDims },
         cropDims,
+      )
+      const stripDims = c.kind === 'replace' ? cropDims : null
+      check(
+        `${c.label}: a strip at the render size for Replace, none for Blend`,
+        JSON.stringify(post.stripDims) === JSON.stringify(stripDims),
+        post.stripDims,
+        stripDims,
       )
 
       const result = useDocumentStore().sprites.value.find((s) => s.id === submission.spriteId)
@@ -262,7 +274,7 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
         corners.map(([a]) => a),
       )
 
-      // Its mask: opaque wherever the change mask is above 0. Elsewhere a
+      // Its mask: opaque wherever the change mask or its strip is above 0. Elsewhere a
       // Replace is transparent (a patch) and a Blend keeps at least the
       // source's mask over the crop.
       const resultAlpha = result.mask.ctx.getImageData(0, 0, mask.width, mask.height).data
@@ -273,7 +285,7 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
       let wrongElsewhere = 0
       for (let i = 0; i < mask.values.length; i++) {
         const a = resultAlpha[i * 4 + 3] ?? 0
-        if ((mask.values[i] ?? 0) > 0) {
+        if (changesPixel(mask, i)) {
           if (a !== 255) changedNotOpaque++
         } else if (c.kind === 'replace' ? a !== 0 : a < (sourceAlpha[i * 4 + 3] ?? 0)) {
           wrongElsewhere++

@@ -33,6 +33,7 @@ import {
 } from '@/canvas/raster'
 import {
   NO_MARGINS,
+  changesPixel,
   drawSourceMask,
   extendedSize,
   raiseAlphaTo,
@@ -357,8 +358,8 @@ export function buildRedrawPendingSprite(
  * (@doc docs/backend/replace.md#the-extract): it covers the crop, given as
  * signed margins around the source's rect, in the source's own frame
  * (position, rotation and scale from its transform). Its mask is opaque
- * wherever the change mask is above 0, because the backend's output is
- * already blended there. A Replace result shows nothing else: it is a patch
+ * wherever the change mask or its strip is above 0, because the backend's
+ * output is already blended there. A Replace result shows nothing else: it is a patch
  * over the scene. A Blend result also shows the source's own mask, so it is
  * the complete cut-out with the core that was not redrawn.
  */
@@ -416,8 +417,8 @@ function renderWindowTransform(source: CanvasSprite, geometry: ExpandResultGeome
 
 /**
  * The mask of an Expand result over its window: the flattened scene's
- * alpha, raised to fully set wherever the change mask is above 0 (the
- * backend has already applied the fade once), and the share of the
+ * alpha, raised to fully set wherever the change mask or its strip is above
+ * 0 (the backend has already applied the fade once), and the share of the
  * window's outermost rows and columns that lies beyond the frame cleared.
  */
 function drawExpandResultMask(
@@ -436,7 +437,7 @@ function drawExpandResultMask(
     if (y === height - 1) rowKeep *= 1 - clear.bottom
     for (let x = 0; x < width; x++) {
       const o = (y * width + x) * 4
-      const changed = (changeMask.values[(wy + y) * changeMask.width + wx + x] ?? 0) > 0
+      const changed = changesPixel(changeMask, (wy + y) * changeMask.width + wx + x)
       let keep = rowKeep
       if (x === 0) keep *= 1 - clear.left
       if (x === width - 1) keep *= 1 - clear.right
@@ -458,8 +459,8 @@ function drawExpandResultMask(
  * cleared in the mask). `extract` is the image sent (its blurred copy is
  * the placeholder) and `flattened` the scene over the render rect with its
  * transparency: the result's mask is that alpha, fully set wherever the
- * change mask is above 0. Over the picture outside the hole the result
- * shows exactly the extract, so hiding or deleting it leaves no trace.
+ * change mask is above 0. Over the picture beyond the hole and its strip
+ * the result shows exactly the extract, so hiding or deleting it leaves no trace.
  */
 export function buildExpandPendingSprite(
   source: CanvasSprite,

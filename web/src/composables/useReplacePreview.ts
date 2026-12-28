@@ -3,7 +3,8 @@
 // What a Replace, Blend or Patch would cover, shown on the canvas while the
 // pointer is over the Generation Panel
 // (@doc docs/frontend/replace-area.md#what-the-canvas-shows). For Replace
-// and Blend that is exactly the change mask a submission would send
+// and Blend that is exactly the change mask a submission would send, with
+// Replace's strip fainter beside it
 // (@doc docs/backend/replace.md#shapes-that-work), on a reduced copy, with
 // the crop the backend renders as a dashed outline
 // (@doc docs/backend/replace.md#the-extract). Over the Patch button it is
@@ -21,7 +22,7 @@
 // Module-level state: every caller shares the hover and the last built shape.
 
 import { computed, ref } from 'vue'
-import { changeMaskSurface } from '@/canvas/changeMask'
+import { changeTintSurface } from '@/canvas/changeMask'
 import { spriteWorldTransform } from '@/canvas/geometry'
 import {
   reducedReplaceShape,
@@ -139,7 +140,7 @@ function shapeFor(target: ReplaceTintTarget, scene: SelectionBox | null): ShapeC
   }
   const built = reducedReplaceShape(sprite, kind, scene, mask)
   const shape = built.ok
-    ? { crop: built.shape.crop, surface: changeMaskSurface(built.shape.mask) }
+    ? { crop: built.shape.crop, surface: changeTintSurface(built.shape.mask) }
     : null
   cache = { spriteId: sprite.id, mask, width, height, kind, scene: sceneKey, shape }
   return shape

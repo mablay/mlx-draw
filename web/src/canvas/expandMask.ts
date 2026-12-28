@@ -19,6 +19,12 @@
 //   hole's inner edge. The render's outer border does not count as
 //   outside, so the fade sits only where the hole meets the picture.
 //   Outside the hole the value is 0.
+// - The strip of kept picture beside the hole
+//   (@doc docs/backend/replace.md#the-strip) runs only along the source
+//   rect's straight edges, inside that rect: not around a cut-out's outline
+//   and not into other sprites that reach into the new area. It is an
+//   eighth of the picture's shorter side wide, in whole blocks, at most the
+//   full strip width.
 // - The extract sent never contains transparency (transparent pixels
 //   arrive black, and the model continues black): it is composited over a
 //   row-mean fill. Across the left and right edges of the source's rect,
@@ -36,6 +42,7 @@
 // No store access: callers pass the document and the plan.
 
 import { distanceTo, type ChangeMask } from '@/canvas/changeMask'
+import { STRIP_PX, stripBeside } from '@/canvas/edgeStrip'
 import type { ExpandPlan } from '@/canvas/expandPlan'
 import { createRasterSurface } from '@/canvas/raster'
 import { extractFlattenedClipSized } from '@/canvas/render'
@@ -49,6 +56,10 @@ const BLOCK = 8
 const FADE_PX = 4
 /** The smallest value a hole pixel gets, so every hole pixel is drawn anew. */
 const MIN_VALUE = 1 / 255
+/** The strip's width as a share of the picture's shorter side. */
+const STRIP_SHARE = 1 / 8
+/** How far from the picture the hole beyond its rect still starts a strip, in render pixels. */
+const STRIP_GAP_PX = 2 * BLOCK
 /** How many known pixels next to an edge each fill row or column averages. */
 const EDGE_PIXELS = 32
 /** The fill's blur, in render pixels (standard deviation). */
@@ -75,7 +86,7 @@ export function expandHoleRefusalMessage(reason: ExpandHoleRefusal): string {
   }
 }
 
-/** A rect of whole pixels, in pixel-edge coordinates. */
+/** A rect in pixel-edge coordinates. */
 interface PixelRect {
   x0: number
   y0: number
@@ -172,6 +183,53 @@ export function buildExpandMask(
       margins: { left: 0, top: 0, right: 0, bottom: 0 },
     },
   }
+}
+
+/**
+ * `mask` with the strip along the straight edges of `source` (the source
+ * sprite's rect in render pixels, not rounded; it may reach past the
+ * render). The strip
+ * starts from the hole beyond the rect where it meets the picture, and
+ * runs only into the rect.
+ */
+export function withExpandStrip(
+  mask: ChangeMask,
+  source: PixelRect,
+  scale: BuildScale = { x: 1, y: 1 },
+): ChangeMask {
+  const { width, height, values } = mask
+  // The hole covers whole blocks, so the picture ends at the block grid.
+  const x0 = Math.max(0, Math.ceil(source.x0 / BLOCK - EPSILON) * BLOCK)
+  const y0 = Math.max(0, Math.ceil(source.y0 / BLOCK - EPSILON) * BLOCK)
+  const x1 = Math.min(Math.round(width * scale.x), Math.floor(source.x1 / BLOCK + EPSILON) * BLOCK)
+  const y1 = Math.min(Math.round(height * scale.y), Math.floor(source.y1 / BLOCK + EPSILON) * BLOCK)
+  const shorter = Math.min(x1 - x0, y1 - y0)
+  const stripPx = Math.min(STRIP_PX, Math.round((shorter * STRIP_SHARE) / BLOCK) * BLOCK)
+  if (stripPx <= 0) return mask
+
+  const n = width * height
+  const inside = new Uint8Array(n)
+  const picture = new Uint8Array(n)
+  for (let y = 0; y < height; y++) {
+    const ry = (y + 0.5) * scale.y
+    for (let x = 0; x < width; x++) {
+      const rx = (x + 0.5) * scale.x
+      if (rx < x0 || rx >= x1 || ry < y0 || ry >= y1) continue
+      const i = y * width + x
+      inside[i] = 1
+      if ((values[i] ?? 0) <= 0) picture[i] = 1
+    }
+  }
+  const renderPerPixel = (scale.x + scale.y) / 2
+  const toPicture = distanceTo(picture, 1, width, height)
+  const reach = Math.max(STRIP_GAP_PX / renderPerPixel, 1)
+  const origin = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    if (!inside[i] && (values[i] ?? 0) > 0 && (toPicture[i] ?? Infinity) <= reach) origin[i] = 1
+  }
+  const strip = stripBeside(origin, width, height, stripPx, renderPerPixel)
+  for (let i = 0; i < n; i++) if (!inside[i] && !origin[i]) strip[i] = 0
+  return { ...mask, strip }
 }
 
 /** Per pixel of a line of `length` build pixels, the first and last render block it overlaps. */
@@ -505,8 +563,8 @@ function boxBlur(values: Float32Array, width: number, height: number, radius: nu
   pass(width, height, (x, y) => y * width + x)
 }
 
-/** The source sprite's rect in the render's pixels, rounded outward to whole pixels. */
-function sourceRectInRender(
+/** The source sprite's rect in the render's pixels, not rounded. */
+function sourceEdgesInRender(
   plan: ExpandPlan,
   spriteWidth: number,
   spriteHeight: number,
@@ -515,10 +573,20 @@ function sourceRectInRender(
   const kx = plan.render.width / (spriteWidth + m.left + m.right)
   const ky = plan.render.height / (spriteHeight + m.top + m.bottom)
   return {
-    x0: Math.floor(m.left * kx + EPSILON),
-    y0: Math.floor(m.top * ky + EPSILON),
-    x1: Math.ceil((m.left + spriteWidth) * kx - EPSILON),
-    y1: Math.ceil((m.top + spriteHeight) * ky - EPSILON),
+    x0: m.left * kx,
+    y0: m.top * ky,
+    x1: (m.left + spriteWidth) * kx,
+    y1: (m.top + spriteHeight) * ky,
+  }
+}
+
+/** `rect` rounded outward to whole pixels. */
+function roundedOutward(rect: PixelRect): PixelRect {
+  return {
+    x0: Math.floor(rect.x0 + EPSILON),
+    y0: Math.floor(rect.y0 + EPSILON),
+    x1: Math.ceil(rect.x1 - EPSILON),
+    y1: Math.ceil(rect.y1 - EPSILON),
   }
 }
 
@@ -553,10 +621,14 @@ export function expandExtract(
   const { width, height } = flattened
   const built = buildExpandMask(flattened.ctx.getImageData(0, 0, width, height).data, width, height)
   if (!built.ok) return built
-  const rect = sourceRectInRender(plan, source.content.width, source.content.height)
+  const rect = sourceEdgesInRender(plan, source.content.width, source.content.height)
   return {
     ok: true,
-    extract: { flattened, filled: rowMeanFill(flattened, rect), mask: built.mask },
+    extract: {
+      flattened,
+      filled: rowMeanFill(flattened, roundedOutward(rect)),
+      mask: withExpandStrip(built.mask, rect),
+    },
   }
 }
 
@@ -570,7 +642,7 @@ export function reducedExpandMask(
   sourceSpriteId: SpriteId,
   plan: ExpandPlan,
 ): { ok: true; mask: ChangeMask; scale: BuildScale } | { ok: false; reason: ExpandHoleRefusal } {
-  sourceOf(doc, sourceSpriteId)
+  const source = sourceOf(doc, sourceSpriteId)
   const { width: rw, height: rh } = plan.render
   const k = Math.min(1, REDUCED_MAX_SIDE / Math.max(rw, rh))
   const size = { width: Math.max(1, Math.round(rw * k)), height: Math.max(1, Math.round(rh * k)) }
@@ -579,5 +651,6 @@ export function reducedExpandMask(
   const data = flattened.ctx.getImageData(0, 0, size.width, size.height).data
   const built = buildExpandMask(data, size.width, size.height, scale)
   if (!built.ok) return built
-  return { ok: true, mask: built.mask, scale }
+  const rect = sourceEdgesInRender(plan, source.content.width, source.content.height)
+  return { ok: true, mask: withExpandStrip(built.mask, rect, scale), scale }
 }

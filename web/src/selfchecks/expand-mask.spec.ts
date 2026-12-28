@@ -4,7 +4,8 @@
 // covers whole 8 x 8 blocks, the 4 px fade sits only at the hole's inner
 // edge (the render's outer border is not outside), every hole value is
 // above 0 and every other value 0, a fully covered render is refused; the
-// reduced build keeps the block grid in render pixels; the fill leaves no
+// reduced build keeps the block grid in render pixels; the strip follows
+// only the picture's straight edges; the fill leaves no
 // transparent pixel, keeps opaque pixels exactly, continues the side strips
 // into the corners and fills a cut-out from its surroundings; and a rotated,
 // scaled sprite through the sized extract: the scene in the right place,
@@ -20,6 +21,7 @@ import {
   expandHoleRefusalMessage,
   reducedExpandMask,
   rowMeanFill,
+  withExpandStrip,
   type ExpandHoleRefusal,
 } from '@/canvas/expandMask'
 import type { ChangeMask } from '@/canvas/changeMask'
@@ -189,6 +191,101 @@ function maskChecks(assert: Assert): Promise<void>[] {
       expectEq(valueAt(mask, 39, 5), 0, 'picture before the block')
       expectNear(valueAt(mask, 40, 5), 1, 1e-6, 'one build pixel is 4 render px: full value')
       expectTrue(valueAt(mask, 41, 5) === 1, 'inside the hole')
+    }),
+  ]
+}
+
+/** The strip of an Expand of `width`×`height` render pixels around `source`. */
+function stripOf(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  source: { x0: number; y0: number; x1: number; y1: number },
+): (x: number, y: number) => number {
+  const mask = withExpandStrip(maskOf(data, width, height), source)
+  return (x, y) => mask.strip?.[y * width + x] ?? 0
+}
+
+function stripChecks(assert: Assert): Promise<void>[] {
+  return [
+    assert('the strip falls evenly over 64 px of picture beside the new area', () => {
+      const strip = stripOf(
+        alphaImage(768, 512, (x) => x < 512),
+        768,
+        512,
+        { x0: 0, y0: 0, x1: 512, y1: 512 },
+      )
+      expectEq(strip(512, 200), 1, 'the new area at the edge, so its fade never shows')
+      expectEq(strip(515, 200), 1, 'the whole 4 px fade')
+      expectEq(strip(600, 200), 0, 'nothing farther out')
+      expectNear(strip(511, 200), 63.5 / 64, 1e-6, 'beside the edge')
+      expectNear(strip(480, 200), 0.5078, 1e-3, 'half way')
+      expectTrue(strip(448, 200) > 0, 'the 64th pixel')
+      expectEq(strip(447, 200), 0, 'past the strip')
+      expectEq(strip(511, 0), strip(511, 200), 'the unextended sides have no strip')
+    }),
+
+    assert('an edge between two blocks starts the strip at the hole', () => {
+      const strip = stripOf(
+        alphaImage(768, 512, (x) => x >= 260),
+        768,
+        512,
+        { x0: 259.6, y0: 0, x1: 768, y1: 512 },
+      )
+      expectEq(strip(263, 200), 1, 'the hole covers the block')
+      expectNear(strip(264, 200), 63.5 / 64, 1e-6, 'beside the hole')
+    }),
+
+    assert('the strip runs around a corner of the picture', () => {
+      const strip = stripOf(
+        alphaImage(768, 768, (x, y) => x < 512 && y < 512),
+        768,
+        768,
+        { x0: 0, y0: 0, x1: 512, y1: 512 },
+      )
+      expectNear(strip(100, 511), 63.5 / 64, 1e-6, 'bottom edge')
+      expectNear(strip(511, 100), 63.5 / 64, 1e-6, 'right edge')
+      expectTrue(strip(460, 460) > 0 && strip(440, 440) === 0, 'the corner')
+    }),
+
+    assert('a cut-out gets the strip at the straight edge only, not around its outline', () => {
+      // A figure x 200 to 400 that reaches the picture's bottom edge at y = 512.
+      const strip = stripOf(
+        alphaImage(768, 768, (x, y) => x >= 200 && x < 400 && y >= 80 && y < 512),
+        768,
+        768,
+        { x0: 0, y0: 0, x1: 640, y1: 512 },
+      )
+      expectTrue(strip(300, 511) > 0.9, 'where the figure meets the edge')
+      expectEq(strip(201, 300), 0, 'its side')
+      expectEq(strip(300, 81), 0, 'its top')
+      expectEq(strip(500, 500), 0, 'the transparent surroundings')
+    }),
+
+    assert('a soft last row of the picture leaves no gap before the strip', () => {
+      // The hole takes the picture's last block, inside its rect.
+      const data = alphaImage(768, 768, (_x, y) => y < 511)
+      const mask = withExpandStrip(maskOf(data, 768, 768), { x0: 0, y0: 0, x1: 768, y1: 512 })
+      const weight = (y: number) =>
+        Math.max(
+          mask.values[y * 768 + 300] ?? 0,
+          Math.min(1, 2 * (mask.strip?.[y * 768 + 300] ?? 0)),
+        )
+      expectTrue((mask.values[504 * 768 + 300] ?? 0) < 1, 'the hole fades here')
+      for (let y = 490; y < 530; y++) expectEq(weight(y), 1, `row ${y}`)
+    }),
+
+    assert('a small picture gets a narrower strip, other sprites none', () => {
+      const other = (x: number, y: number) => x >= 700 && y < 200
+      const strip = stripOf(
+        alphaImage(1024, 768, (x, y) => (x < 352 && y < 240) || other(x, y)),
+        1024,
+        768,
+        { x0: 0, y0: 0, x1: 352, y1: 240 },
+      )
+      expectTrue(strip(320, 100) > 0, 'the 32nd pixel')
+      expectEq(strip(319, 100), 0, 'past 32 px')
+      expectEq(strip(700, 100), 0, 'a sprite in the new area')
     }),
   ]
 }
@@ -416,7 +513,12 @@ function makeAssert(results: CheckResult[]): Assert {
 export async function runExpandMaskSelfCheck(): Promise<CheckResult[]> {
   const results: CheckResult[] = []
   const assert = makeAssert(results)
-  await Promise.all([...maskChecks(assert), ...fillChecks(assert), ...extractChecks(assert)])
+  await Promise.all([
+    ...maskChecks(assert),
+    ...stripChecks(assert),
+    ...fillChecks(assert),
+    ...extractChecks(assert),
+  ])
   for (const result of results) {
     const message = `[expand-mask] ${result.pass ? 'PASS' : 'FAIL'} ${result.name} — actual: ${result.actual}`
     if (result.pass) console.log(message)

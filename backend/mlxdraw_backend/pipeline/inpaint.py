@@ -4,7 +4,9 @@
   has 4 latent input channels, so the UNet never sees the mask. Each step
   blends the source back in where the mask keeps it (blended latent
   diffusion, Avrahami et al., arXiv 2206.02779). The mask is used as a
-  float, so a partial value is a partial change.
+  float, so a partial value is a partial change. The mask can differ per
+  step: a block released only from some step on is held at the source until
+  then, so it keeps what is already visible at that noise level.
 - The mask arrives at the extract's exact pixel size and is downscaled
   bilinearly (half-pixel centers) to latent resolution. This runs in numpy;
   the runtime has no torch.
@@ -162,6 +164,12 @@ def encode_composite(bundle, pixels: np.ndarray) -> mx.array:
 # ---------------------------------------------------------------------------
 
 
+def step_masks(start_steps: np.ndarray, total: int) -> list[mx.array]:
+    """One solid latent mask per step: 1 where a block's start step is
+    reached. A start step of `total` or more is never reached."""
+    return [mx.array((start_steps <= i).astype(np.float32)) for i in range(total)]
+
+
 def _mix(changed: mx.array, kept: mx.array, mask: mx.array) -> mx.array:
     """`changed` where the mask is 1, `kept` where it is 0."""
     return changed * mask + kept * (1.0 - mask)
@@ -170,7 +178,7 @@ def _mix(changed: mx.array, kept: mx.array, mask: mx.array) -> mx.array:
 def sample_inpaint(
     lcm,
     latent_orig: mx.array,
-    denoise_mask: mx.array,
+    denoise_masks: list[mx.array],
     sigmas: list[float],
     conditioning: mx.array,
     text_time,
@@ -183,9 +191,10 @@ def sample_inpaint(
 
     lcm: pipeline.lcm.LcmSampler (provides predict_x0, sigma_max).
     latent_orig: (1, H, W, 4) fp32 scaled-space composite latent.
-    denoise_mask: (H/8, W/8) float32 at LATENT resolution, 1 = repaint (the
-    pixel mask is downscaled bilinearly before sampling, see
-    resize_bilinear). sigmas: the schedule, starting at the redraw start
+    denoise_masks: one (H/8, W/8) float32 mask per step at LATENT resolution,
+    1 = repaint: the same mask at every step (the pixel mask downscaled
+    bilinearly, see resize_bilinear), or masks that grow (step_masks).
+    sigmas: the schedule, starting at the redraw start
     sigma and ending at 0.
 
     The kept area is replaced twice per step: before the prediction by the
@@ -199,10 +208,10 @@ def sample_inpaint(
     Returns (frames, final) — per-step blended x0 predictions and the final
     latent (unmasked region == latent_orig bitwise).
     """
-    mask = denoise_mask[:, :, None]  # broadcast over batch & channels
     source = latent_orig.astype(mx.float32)
     noise = noise.astype(mx.float32)
     total = len(sigmas) - 1
+    assert len(denoise_masks) == total
 
     # A full denoise starts from noise at the model's total variance, a
     # partial one from the source noised to the start sigma.
@@ -216,6 +225,7 @@ def sample_inpaint(
             raise CancelledGeneration(f"cancelled before step {i} of {total}")
         began = time.time()
         sigma, sigma_next = sigmas[i], sigmas[i + 1]
+        mask = denoise_masks[i][:, :, None]  # broadcast over batch & channels
 
         x = _mix(x, source + noise * sigma, mask)
         x0 = lcm.predict_x0(x, sigma, i, total, conditioning, text_time)

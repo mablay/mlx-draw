@@ -20,6 +20,10 @@
 //   proportion below that), because the sampler redraws the mask once per
 //   8 x 8 block.
 //
+// Replace adds the strip of kept picture all around its area
+// (@doc docs/backend/replace.md#the-strip). Blend has none: it keeps the
+// cut-out's core exactly.
+//
 // The crop is what the backend renders (@doc docs/backend/replace.md#the-extract,
 // @doc docs/frontend/redraw-modes.md#the-crop):
 // the shape's box (the selection box grown by the shape's outer reach) plus
@@ -48,6 +52,7 @@ import { distanceTo, drawSourceMask, extendedSize, type ChangeMask } from '@/can
 import { isCompositeEmpty } from '@/canvas/bounds'
 import { isSceneSource } from '@/canvas/document'
 import { spriteWorldTransform } from '@/canvas/geometry'
+import { STRIP_PX, stripBeside } from '@/canvas/edgeStrip'
 import { createRasterSurface } from '@/canvas/raster'
 import type { CanvasSprite, Document, RasterSurface, SpriteMargins } from '@/types/canvas'
 
@@ -447,6 +452,22 @@ function ramp(d: number, solid: number, fade: number): number {
   return 0
 }
 
+/** The strip all around `mask`'s area. */
+function stripAround(mask: ChangeMask, renderPerPixel: number): Float32Array {
+  const { values, width, height } = mask
+  const area = new Uint8Array(values.length)
+  for (let i = 0; i < area.length; i++) area[i] = (values[i] ?? 0) > 0 ? 1 : 0
+  return stripBeside(area, width, height, STRIP_PX, renderPerPixel)
+}
+
+/**
+ * Whether a shape gets a strip: Replace only, and only over a picture (with
+ * no scene at all there is nothing to join).
+ */
+function hasStrip(kind: ReplaceShapeKind, scene: SelectionBox | null): boolean {
+  return kind === 'replace' && scene !== null
+}
+
 /** The shape of a planned crop at `width`×`height` (render size or reduced). */
 function shapeAt(
   source: CanvasSprite,
@@ -454,6 +475,7 @@ function shapeAt(
   crop: ReplaceCrop,
   width: number,
   height: number,
+  withStrip: boolean,
 ): ReplaceShape {
   const surface = createRasterSurface(width, height)
   drawSourceMask(surface, source, crop.margins, selection)
@@ -462,7 +484,7 @@ function shapeAt(
   for (let i = 0; i < user.length; i++) user[i] = (rgba[i * 4 + 3] ?? 0) / 255
   const full = extendedSize(source, crop.margins)
   const workPerLocal = width / full.width
-  const mask = buildReplaceShapeMask(
+  const built = buildReplaceShapeMask(
     user,
     width,
     height,
@@ -470,6 +492,7 @@ function shapeAt(
     crop.selectionLonger * workPerLocal,
     crop.width / width,
   )
+  const mask = withStrip ? { ...built, strip: stripAround(built, crop.width / width) } : built
   return { crop, mask, sx: full.width / width, sy: full.height / height }
 }
 
@@ -487,7 +510,8 @@ export function replaceShape(
   const plan = planReplaceCrop(source, kind, scene, selection)
   if (!plan.ok) return plan
   const { width, height } = plan.crop
-  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height) }
+  const strip = hasStrip(kind, scene)
+  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height, strip) }
 }
 
 /**
@@ -507,25 +531,31 @@ export function reducedReplaceShape(
   const scale = Math.min(1, REDUCED_MAX_SIDE / Math.max(localWidth, localHeight))
   const width = Math.max(1, Math.round(localWidth * scale))
   const height = Math.max(1, Math.round(localHeight * scale))
-  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height) }
+  const strip = hasStrip(kind, scene)
+  return { ok: true, shape: shapeAt(source, selection, plan.crop, width, height, strip) }
 }
 
 /**
  * `mask` with every value cleared where `extract` (the flattened picture
  * over the crop) is fully transparent, so nothing is drawn past the
  * existing picture. Unchanged when the extract is transparent everywhere:
- * with no picture at all, Replace draws into empty space.
+ * with no picture at all, Replace draws into empty space. The strip is
+ * cleared wherever the picture is not fully opaque, since the result is
+ * opaque over it.
  */
 export function clearChangeWhereEmpty(mask: ChangeMask, extract: RasterSurface): ChangeMask {
   const { width, height } = mask
   const alpha = extract.ctx.getImageData(0, 0, width, height).data
   const values = new Float32Array(mask.values)
+  const strip = mask.strip && new Float32Array(mask.strip)
   let painted = false
   let max = 0
   for (let i = 0; i < values.length; i++) {
     if ((alpha[i * 4 + 3] ?? 0) === 0) values[i] = 0
     else painted = true
+    if (strip && (alpha[i * 4 + 3] ?? 0) < 255) strip[i] = 0
     if ((values[i] ?? 0) > max) max = values[i] ?? 0
   }
-  return painted ? { ...mask, values, max } : mask
+  const cleared = painted ? { ...mask, values, max } : mask
+  return strip ? { ...cleared, strip } : cleared
 }

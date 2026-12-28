@@ -13,6 +13,9 @@ A Replace job is a redraw job (`POST /jobs`, see
 
 - The change mask upload is required: it says what is drawn anew and how
   the new pixels are pasted over the old ones.
+- An optional second upload, [the strip](#the-strip), names kept picture
+  beside the area that joins the redraw late. It has the extract's size;
+  any other variant rejects it with a typed 422.
 - The recipe is fixed. `feather`, `start_sigma` and `auto_color` are
   rejected with a typed 422; the schedule, seed, prompt and LoRA are sent
   as for any job.
@@ -55,6 +58,51 @@ side, at render size:
   loses part of its area to blocks that are not redrawn: 31 % of a 4 px
   band, 16 % of 8 px, 8 % of 16 px.
 
+## The strip
+
+The model always draws a whole picture, with its own slightly different
+copy of the kept part, and the new content fits that copy. Pasted against
+the original pixels at a hard edge, the difference shows as a line, and
+content that crosses the edge is cut off. So the redraw also takes in a
+strip of the kept picture beside the area, late in the run, and fades into
+the original at the strip's far end instead of at the area's edge.
+
+The strip is an image whose value says how close a pixel is to the area:
+1 inside the area where the strip starts, falling evenly to 0 at the
+strip's far end, for kept and redrawn pixels alike, 0 everywhere else. The backend reads two things from it:
+
+- **When a block starts.** The strip is divided into five equal bands. In a
+  run of 8 steps they start at steps 2, 3, 4, 5 and 6 (counted from 0),
+  outward from the area. Until then a block is held at the source, so the
+  model sees more of what was there and changes less of it. A block takes
+  the band of its pixel nearest to the area.
+- **How strongly it is pasted.** Fully over the nearer half, fading to 0
+  over the farther half, and never less than the change mask says. The
+  high value inside the area matters here: it replaces the change mask's own fade at
+  that edge, which would otherwise show the old picture as a thin line
+  between the area and the strip.
+
+With another number of steps each band starts at the step whose noise level
+is closest to that of its step in the 8-step run, but never at step 0,
+which would draw the strip from nothing: with 4 steps at 1, 1, 2, 2 and 3,
+with 20 steps at 5, 8, 11, 14 and 16. A single-step run has no later step,
+so its strip is not redrawn.
+
+The hole the ControlNet sees is the change mask alone. Without a strip the
+hole is redrawn and pasted by the change mask only; Blend works this way,
+because it keeps the cut-out's inside exactly.
+
+The client sends closeness rather than steps, so it needs to know nothing
+about the schedule. It also chooses where the strip runs:
+
+- **Replace:** 64 render pixels all around the area.
+- **Expand:** along the picture's straight edges only
+  ([context, hole and fill](../frontend/expand.md#context-hole-and-fill)).
+
+A strip of 64 pixels changes the kept picture by about 2 to 4 of 255 levels
+on average. Twice the width hides an edge no better and starts to redraw
+details such as an eye.
+
 ## The recipe
 
 - **Repaint control:** the union ControlNet's repaint slot (slot 7, see
@@ -63,11 +111,13 @@ side, at render size:
 - **Full noise:** sampling starts from pure noise (Retain 0). The server's
   default start point for redraws does not apply.
 - **Solid latent mask:** the hole, scaled to latent resolution, pins
-  everything outside it to the extract at every step.
+  everything outside it to the extract at every step. With a strip, every
+  block the hole touches is redrawn from the first step and the strip's
+  blocks join at theirs.
 - **No auto-colour.**
 - **Paste-back:** the decode is blended over the extract by the paste
-  weight. This replaces Refine's restore step; pixels where the mask is 0
-  come back exactly as sent.
+  weight. This replaces Refine's restore step; pixels where the mask and the
+  strip are 0 come back exactly as sent.
 
 ### Why these values
 
@@ -100,6 +150,10 @@ matters:
 
 ## Known limits
 
+- The strip treats the edge, not the content: an area drawn sharper than
+  its surroundings, or in another light, still stands out.
+- A picture that already darkens towards its own edge keeps that shade
+  when it is expanded. Cropping the dark edge first avoids it.
 - Removing a part the subject is expected to have (an antenna, wings)
   fails: the part grows back.
 - On flat paper styles the redrawn area can shift a few levels warmer.

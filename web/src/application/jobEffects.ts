@@ -74,6 +74,7 @@ import {
   isPlainBand,
   paddingPx,
   spriteChangeMask,
+  stripSurface,
 } from '@/canvas/changeMask'
 import { BackendError } from '@/backend/base'
 import { submitJob, type JobHandle, type SubmitJobArgs } from '@/backend/jobs'
@@ -1023,12 +1024,14 @@ async function submitReplace(
   const mask = clearChangeWhereEmpty(built.shape.mask, extract)
 
   beginPreparation()
-  const [baseImage, maskImage] = await Promise.all([
+  const strip = stripSurface(mask)
+  const [baseImage, maskImage, stripImage] = await Promise.all([
     encodePng(extract.canvas),
     encodePng(changeMaskSurface(mask).canvas),
+    strip ? encodePng(strip.canvas) : Promise.resolve(null),
   ])
   if (preparationCancelled(kind)) return CANCELLED_SUBMISSION
-  if (!baseImage || !maskImage) {
+  if (!baseImage || !maskImage || (strip && !stripImage)) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
     return { submitted: false, reason: 'Failed to encode the redraw extract' }
@@ -1082,6 +1085,7 @@ async function submitReplace(
         schedule: { ...schedule, steps },
         extract: baseImage,
         mask: maskImage,
+        ...(stripImage ? { strip: stripImage } : {}),
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { width, height },
@@ -1134,12 +1138,14 @@ async function submitExpand(
   const { flattened, filled, mask } = built.extract
 
   beginPreparation()
-  const [baseImage, maskImage] = await Promise.all([
+  const strip = stripSurface(mask)
+  const [baseImage, maskImage, stripImage] = await Promise.all([
     encodePng(filled.canvas),
     encodePng(changeMaskSurface(mask).canvas),
+    strip ? encodePng(strip.canvas) : Promise.resolve(null),
   ])
   if (preparationCancelled('expand')) return CANCELLED_SUBMISSION
-  if (!baseImage || !maskImage) {
+  if (!baseImage || !maskImage || (strip && !stripImage)) {
     preparing.value = false
     useToastStore().push('Failed to encode the redraw extract', 'error')
     return { submitted: false, reason: 'Failed to encode the redraw extract' }
@@ -1194,6 +1200,7 @@ async function submitExpand(
         schedule: { ...schedule, steps },
         extract: baseImage,
         mask: maskImage,
+        ...(stripImage ? { strip: stripImage } : {}),
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { ...plan.render },

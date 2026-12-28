@@ -59,6 +59,16 @@ export interface ChangeMask {
    * rect wherever a side is positive.
    */
   readonly margins: { left: number; top: number; right: number; bottom: number }
+  /**
+   * Replace and Expand: the strip of kept picture beside the area, row-major
+   * [0, 1] (@doc docs/backend/replace.md#the-strip). Absent for Refine and Blend.
+   */
+  readonly strip?: Float32Array
+}
+
+/** Whether a redraw with `mask` can change pixel `i`: the mask itself or its strip. */
+export function changesPixel(mask: ChangeMask, i: number): boolean {
+  return (mask.values[i] ?? 0) > 0 || (mask.strip?.[i] ?? 0) > 0
 }
 
 /** Whether the band is cut off by the rect on any side. */
@@ -188,17 +198,46 @@ export function bandFitMargins(
 /**
  * The change mask as a real-alpha surface (white, alpha = value): the
  * upload's format (the backend reads an alpha-bearing mask PNG's alpha) and
- * the tint's source.
+ * Refine's tint.
  */
 export function changeMaskSurface(mask: ChangeMask): RasterSurface {
-  const surface = createRasterSurface(mask.width, mask.height)
-  const image = surface.ctx.createImageData(mask.width, mask.height)
+  return alphaSurface(mask.width, mask.height, (i) => mask.values[i] ?? 0)
+}
+
+/** The mask's strip in the upload's format, or null when it has none. */
+export function stripSurface(mask: ChangeMask): RasterSurface | null {
+  const { strip } = mask
+  if (!strip?.some((v) => v > 0)) return null
+  return alphaSurface(mask.width, mask.height, (i) => strip[i] ?? 0)
+}
+
+/** The strip's tint at its strongest, relative to the area drawn anew. */
+const STRIP_TINT = 0.4
+
+/**
+ * The live tint's source: the change mask, with its strip fainter beside it
+ * and fading out as the strip's paste weight does.
+ */
+export function changeTintSurface(mask: ChangeMask): RasterSurface {
+  return alphaSurface(mask.width, mask.height, (i) =>
+    Math.max(mask.values[i] ?? 0, STRIP_TINT * Math.min(1, 2 * (mask.strip?.[i] ?? 0))),
+  )
+}
+
+/** A white real-alpha surface with `valueAt(i)` as each pixel's alpha. */
+function alphaSurface(
+  width: number,
+  height: number,
+  valueAt: (i: number) => number,
+): RasterSurface {
+  const surface = createRasterSurface(width, height)
+  const image = surface.ctx.createImageData(width, height)
   const data = image.data
-  for (let i = 0; i < mask.values.length; i++) {
+  for (let i = 0; i < width * height; i++) {
     data[i * 4] = 255
     data[i * 4 + 1] = 255
     data[i * 4 + 2] = 255
-    data[i * 4 + 3] = Math.round((mask.values[i] ?? 0) * 255)
+    data[i * 4 + 3] = Math.round(valueAt(i) * 255)
   }
   surface.ctx.putImageData(image, 0, 0)
   surface.markDirty()
@@ -227,9 +266,9 @@ export function raiseAlphaTo(target: RasterSurface, mask: ChangeMask): void {
 }
 
 /**
- * Raise `target`'s alpha to 1 wherever `mask` is above 0, in place (same
- * size): the result sprite of a Replace or Blend redraw is opaque over the
- * whole redrawn area, because the backend already blended the new pixels
+ * Raise `target`'s alpha to 1 wherever `mask` or its strip is above 0, in
+ * place (same size): the result sprite of a Replace or Blend redraw is
+ * opaque over everything the redraw can change, because the backend already blended the new pixels
  * into the old ones by the mask value
  * (@doc docs/backend/replace.md#reading-the-change-mask); a soft alpha would
  * apply that fade a second time.
@@ -238,7 +277,7 @@ export function raiseAlphaToOpaqueWhereChanged(target: RasterSurface, mask: Chan
   const image = target.ctx.getImageData(0, 0, target.width, target.height)
   const data = image.data
   for (let i = 0; i < mask.values.length; i++) {
-    if ((mask.values[i] ?? 0) <= 0) continue
+    if (!changesPixel(mask, i)) continue
     data[i * 4] = 255
     data[i * 4 + 1] = 255
     data[i * 4 + 2] = 255

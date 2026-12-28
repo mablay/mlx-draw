@@ -17,7 +17,7 @@
 //
 // Executed by the self-check runner (@doc web/src/selfchecks/README.md).
 
-import { distanceTo } from '@/canvas/changeMask'
+import { changeTintSurface, distanceTo, stripSurface } from '@/canvas/changeMask'
 import { neutralEffects } from '@/canvas/effects'
 import { spriteWorldTransform } from '@/canvas/geometry'
 import { compositeThroughMask } from '@/canvas/raster'
@@ -244,6 +244,50 @@ function sceneChecks(assert: ReturnType<typeof makeAssert>): Promise<void>[] {
       expectEq(Array.from(values.slice(0, 4)), [1, 1, 1, 1], 'the input is not modified')
       const blank = clearChangeWhereEmpty(mask, createSurface(4, 4))
       expectTrue(blank === mask, 'no picture at all: unchanged')
+      // The strip needs a fully opaque picture beneath it.
+      extract.ctx.clearRect(0, 0, 4, 4)
+      extract.ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+      extract.ctx.fillRect(0, 0, 2, 4)
+      extract.ctx.fillStyle = '#123456'
+      extract.ctx.fillRect(3, 0, 1, 4)
+      const strip = new Float32Array(16).fill(0.5)
+      const joined = clearChangeWhereEmpty({ ...mask, strip }, extract)
+      expectEq(Array.from(joined.strip?.slice(0, 4) ?? []), [0, 0, 0, 0.5], 'strip row')
+      const alone = clearChangeWhereEmpty({ ...mask, strip }, createSurface(4, 4))
+      expectTrue(stripSurface(alone) === null, 'no picture at all: no strip')
+    }),
+
+    assert('Replace has a 64 px strip around its area, Blend and an empty scene none', () => {
+      const source = maskSprite('strip-src', 600, 600, blob(300, 300, 90))
+      const scene = { x0: 0, y0: 0, x1: 600, y1: 600 }
+      const built = replaceShape(source, 'replace', scene)
+      if (!built.ok) throw new Error('refused')
+      const { mask } = built.shape
+      const { strip, values, width, height } = mask
+      if (!strip) throw new Error('no strip')
+      // Along the middle row, outward from the area's right edge.
+      const row = Math.floor(height / 2) * width
+      let edge = width - 1
+      while ((values[row + edge] ?? 0) === 0) edge--
+      expectNear(strip[row + edge + 1] ?? 0, 63.5 / 64, 0.01, 'beside the area')
+      expectNear(strip[row + edge + 33] ?? 0, 0.49, 0.02, 'half way')
+      expectEq(strip[row + edge + 66], 0, 'past the strip')
+      expectTrue(
+        strip.every((v, i) => (values[i] ?? 0) === 0 || v === 1),
+        'fully set inside the area, so its fade never shows',
+      )
+      // The tint: the area at full strength, the strip fainter, nothing past it.
+      const tint = changeTintSurface(mask).ctx.getImageData(0, 0, width, height).data
+      const alpha = (x: number) => tint[(row + x) * 4 + 3] ?? 0
+      expectEq(alpha(Math.floor(width / 2)), 255, 'area tint')
+      expectEq(alpha(edge + 10), 102, 'strip tint')
+      expectEq(alpha(edge + 66), 0, 'no tint past the strip')
+
+      const blend = replaceShape(source, 'blend', scene)
+      const empty = replaceShape(source, 'replace', null)
+      if (!blend.ok || !empty.ok) throw new Error('refused')
+      expectTrue(stripSurface(blend.shape.mask) === null, 'Blend')
+      expectTrue(stripSurface(empty.shape.mask) === null, 'no scene')
     }),
   ]
 }

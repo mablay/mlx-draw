@@ -2,7 +2,7 @@
 //
 // The canvas side of Expand: whether the frame and its handles show, the
 // render plan for the session frame, and the tint of the hole a submission
-// would send, from the reduced build (at most 256 px on its longest side).
+// would send, with its strip fainter beside it, from the reduced build (at most 256 px on its longest side).
 // The frame shows while the Generate tool is active in Expand mode with
 // exactly one idle sprite selected; the tint follows the frame live during
 // a drag and is cut to the frame (the render's surplus beyond it is cut
@@ -20,7 +20,7 @@
 // first use.
 
 import { computed, effectScope, type ComputedRef } from 'vue'
-import { changeMaskSurface } from '@/canvas/changeMask'
+import { changeTintSurface } from '@/canvas/changeMask'
 import { expandTintPlacement, type ExpandTintPlacement } from '@/canvas/expandHandles'
 import { reducedExpandMask } from '@/canvas/expandMask'
 import { planExpand, type ExpandPlan, type ExpandPlanResult } from '@/canvas/expandPlan'
@@ -89,7 +89,7 @@ function createState(): ExpandPreviewState {
 
   const surface = computed(() => {
     const h = hole.value
-    return h && h.ok ? changeMaskSurface(h.mask) : null
+    return h && h.ok ? changeTintSurface(h.mask) : null
   })
 
   const tint = computed(() => {

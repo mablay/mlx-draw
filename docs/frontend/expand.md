@@ -81,6 +81,14 @@ so the picture is redrawn at most 7 pixels in from its edge. The change
 mask fades over 4 pixels at the hole's inner edge (the render's outer
 border does not count as an edge) and is 0 everywhere else.
 
+A [strip](../backend/replace.md#the-strip) of the picture beside the hole
+joins the redraw late, so the old edge leaves no line. It runs only along
+the straight edges of the sprite's rect, inside the rect, where the picture
+reaches them: around a cut-out's outline it would redraw the cut-out itself
+(a small face changes), and other sprites in the new area stay untouched.
+It is an eighth of the picture's shorter side wide in whole blocks, at most
+64 render pixels, so a small picture in a large frame is not mostly strip.
+
 Transparent pixels would reach the model as black, and the model would
 continue black. So the image sent never contains transparency: the
 flattened scene is composited over a **row-mean fill**. Across the left
@@ -97,10 +105,10 @@ The result sprite covers the window and is inserted directly above the
 source, which is never touched and still shows what the frame cropped
 away; one undo removes it. Its content is the
 render cut to the window. Its mask is the flattened alpha, fully set
-wherever the change mask is above 0 (the backend has already blended the
-fade once), and cleared beyond the frame. Over the picture outside the
-hole it shows exactly the context, so hiding or deleting it leaves no
-trace. Preview frames are cut to the window too. Cancellation, failure,
+wherever the change mask or the strip is above 0 (the backend has already
+blended the fade once), and cleared beyond the frame. Over the picture
+beyond the hole and the strip it shows exactly the context. The source is
+unchanged beneath it, so hiding or deleting it leaves no trace. Preview frames are cut to the window too. Cancellation, failure,
 settlement and SFW mode work as for Replace
 ([redraw modes](./redraw-modes.md#the-result-sprite)).
 
@@ -119,7 +127,8 @@ While the frame is shown, the stage tints the hole a submission would send
 inside the frame, following the frame live during a drag. The tint comes
 from a reduced build (at most 256 pixels on the long side, a few
 milliseconds per rebuild); the block extension shows as a thin tinted
-fringe just inside the sprite's edge. There is no dashed outline: the
+fringe just inside the sprite's edge, and the strip shows fainter beside it,
+fading out where its change does. There is no dashed outline: the
 frame is the outline.
 
 ## The panel
@@ -147,28 +156,9 @@ The hint line under the band guides and warns, never blocking:
   extending the other axis too helps.
 
 Warnings show only while nothing blocks the submission. The prompt's
-placeholder reads "describe what fills the new area…". The redraw hotkey
-submits Expand while the mode is selected.
-
-## Describe
-
-Describe in Expand mode asks the vision model two closed questions about
-the flattened sprite, one after the other, because a free description
-names the sprite's subject and a named subject gets drawn again:
-
-- the **medium**, exactly one of: photo; flat 2D vector illustration;
-  cartoon illustration; anime illustration; 3D render; oil painting;
-  watercolour painting; pencil drawing; pixel art;
-- the **light**, exactly one of: soft natural daylight; bright direct
-  sunlight; even studio light; warm indoor light; golden evening light;
-  overcast light; night light; flat even light.
-
-Each answer is matched against its list, ignoring case, surrounding space
-and trailing punctuation; an answer not on the list is dropped. The prompt
-becomes `<medium>, <light>, ` from the parts that matched, with the cursor
-at the end, so the user continues with what fills the new area. When
-neither matched, an information notice says so and the prompt is
-unchanged.
+placeholder reads "describe what fills the new area…"; Describe starts it
+with the picture's medium and light ([Describe](./expand-describe.md)). The
+redraw hotkey submits Expand while the mode is selected.
 
 ## Availability
 

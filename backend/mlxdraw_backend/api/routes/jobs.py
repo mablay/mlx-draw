@@ -43,6 +43,7 @@ def submit_job(
     params: str = Form(...),
     extract_png: Annotated[UploadFile | None, File()] = None,
     mask_png: Annotated[UploadFile | None, File()] = None,
+    strip_png: Annotated[UploadFile | None, File()] = None,
 ) -> JobSubmitResponse:
     jobs = request.app.state.jobs
     try:
@@ -56,13 +57,18 @@ def submit_job(
 
     extract_bytes = _read_blob(extract_png, "extract.png")
     mask_bytes = _read_blob(mask_png, "mask.png")
+    strip_bytes = _read_blob(strip_png, "strip.png")
     _validate_blobs(parsed, extract_bytes)
     _validate_mask(parsed, extract_bytes, mask_bytes)
+    _validate_strip(parsed, extract_bytes, strip_bytes)
     if parsed.mode == "generate":
         assert parsed.width is not None and parsed.height is not None  # validated
         validate_dims(parsed.width, parsed.height)  # InvalidDimensions -> 422
     job = jobs.submit(
-        dataclasses.replace(parsed.to_params(), mask_png=mask_bytes), extract_bytes
+        dataclasses.replace(
+            parsed.to_params(), mask_png=mask_bytes, strip_png=strip_bytes
+        ),
+        extract_bytes,
     )
     return JobSubmitResponse(job_id=job.id)
 
@@ -132,17 +138,36 @@ def _validate_mask(
             "feather is not accepted with mask.png (the mask carries its padding)",
         )
     assert extract_bytes is not None  # required for redraw, validated above
+    _validate_same_dims("mask.png", mask_bytes, extract_bytes)
+
+
+def _validate_strip(
+    parsed: JobParams, extract_bytes: bytes | None, strip_bytes: bytes | None
+) -> None:
+    """The strip beside the hole: replace variant only, at the extract's dims."""
+    if strip_bytes is None:
+        return
+    if parsed.mode != "redraw" or parsed.variant != "replace":
+        raise BackendError(
+            "invalid_params", "strip.png is only accepted for the replace variant"
+        )
+    assert extract_bytes is not None  # required for redraw, validated above
+    _validate_same_dims("strip.png", strip_bytes, extract_bytes)
+
+
+def _validate_same_dims(name: str, blob: bytes, extract_bytes: bytes) -> None:
+    """`blob` decodes as a PNG at exactly the extract's dims."""
     try:
-        mask_dims = png_dims(mask_bytes)
+        dims = png_dims(blob)
     except Exception as exc:  # noqa: BLE001 — any decode failure is a bad upload
         raise BackendError(
-            "invalid_params", f"mask.png is not a decodable PNG: {exc}"
+            "invalid_params", f"{name} is not a decodable PNG: {exc}"
         ) from None
     extract_dims = png_dims(extract_bytes)
-    if mask_dims != extract_dims:
+    if dims != extract_dims:
         raise BackendError(
             "invalid_params",
-            f"mask.png is {mask_dims[0]}x{mask_dims[1]}, extract.png is "
+            f"{name} is {dims[0]}x{dims[1]}, extract.png is "
             f"{extract_dims[0]}x{extract_dims[1]}",
         )
 
