@@ -3,10 +3,10 @@
 # MLX Draw
 
 An AI-assisted drawing app for Apple Silicon Macs. Paint, generate, redraw,
-cut out and compose images on an infinite canvas. All models run locally on
-your Mac with [MLX](https://github.com/ml-explore/mlx); there is no account
-and no cloud service. The app contacts Hugging Face to list and download
-models.
+cut out and compose images on an infinite canvas. Zoom in anywhere and refine
+again, as deep as you like. All models run locally on your Mac with
+[MLX](https://github.com/ml-explore/mlx); there is no account and no cloud
+service. The app contacts Hugging Face to list and download models.
 
 **[See what it can do on the project page](https://mablay.github.io/mlx-draw/)**
 

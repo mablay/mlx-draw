@@ -248,14 +248,22 @@ button {
   color: var(--ink);
 }
 
-.speed {
+.speed,
+.deep {
   padding-bottom: 0;
 }
-.speed p:not(.lead) {
+.speed p:not(.lead),
+.deep p {
   max-width: 34em;
   margin-top: 16px;
   font-size: clamp(1.2rem, 1.9vw, 1.55rem);
   line-height: 1.45;
+}
+
+.deep video {
+  height: auto;
+  aspect-ratio: 3 / 2;
+  margin-top: clamp(28px, 4vw, 48px);
 }
 
 /* Before and after */
@@ -336,20 +344,6 @@ button {
 }
 .compare:focus-within {
   outline-width: 4px;
-}
-
-/* Two pairs of pictures under each other, each with its two names below */
-.zoom .compare {
-  width: 100%;
-}
-.zoom p {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 10px;
-  font-size: 1rem;
-}
-.zoom p + .compare {
-  margin-top: 24px;
 }
 
 /* Feature cards and styles */
