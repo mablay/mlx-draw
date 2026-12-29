@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const SRC = fileURLToPath(new URL('../../web/src/', import.meta.url))
 registerHooks({
   resolve(specifier, context, next) {
+    // The project reader imports the canvas library but does not draw with it.
+    if (specifier === 'konva') return { url: 'data:text/javascript,export default {}', shortCircuit: true }
     if (!specifier.startsWith('@/')) return next(specifier, context)
     const file = SRC + specifier.slice(2)
     return next(pathToFileURL(existsSync(`${file}.ts`) ? `${file}.ts` : file).href, context)
@@ -25,6 +27,7 @@ class PixelCanvas {
       getImageData: () => ({ data: this.data }),
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       putImageData: (image) => { this.data = image.data },
+      drawImage() {},
     }
   }
 }
@@ -83,6 +86,13 @@ const commands = {
     save(stripOut, mask.strip ?? new Float32Array(mask.values.length))
     save(fillOut, rowMeanFill(picture, outer).ctx.getImageData().data)
     return { ok: true }
+  },
+  /** Opens a project as the app does; only the pictures themselves are not decoded. */
+  async readProject({ file }) {
+    globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} })
+    const { decode, PROJECT_FORMAT_VERSION } = await import('@/project/codec')
+    const { meta, triplets } = await decode(new Uint8Array(readFileSync(file)).buffer)
+    return { meta, rasters: triplets.length, currentVersion: PROJECT_FORMAT_VERSION }
   },
 }
 

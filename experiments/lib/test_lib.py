@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,9 +21,13 @@ from PIL import Image
 
 from lib.app import App, generate, refine, replace
 from lib.areas import Case, expand_case, refine_case, replace_case
+from lib.film import film, plan
 from lib.naming import BY_SCENE, picture_path
+from lib.project import Sprite, read_project, view, write_project
 from lib.runner import SettingsChanged, run
 from lib.sheets import context_picture, results_sheet
+from lib.web_code import call
+from lib.zoom import Step, ZoomChain
 
 PICTURE = Image.fromarray((np.random.default_rng(1).random((300, 400, 3)) * 255).astype(np.uint8))
 
@@ -111,3 +117,84 @@ def test_context_dims_what_the_model_did_not_see():
     assert case.crop is not None
     shown = np.asarray(context_picture(case))
     assert shown[2, 2, 0] < 100 and shown[150, 185, 0] == 255
+
+
+SCENE = Image.fromarray((np.random.default_rng(2).random((832, 1216, 3)) * 255).astype(np.uint8))
+CLOSER = Step(0.5, 0.5, 2, "hills")
+
+
+def test_zoom_steps_continue_from_the_picture_before(tmp_path):
+    chain = ZoomChain(tmp_path, SCENE, app=NoModel())
+    chain.add(CLOSER, Step(0.25, 0.5, 2, "a hut"))
+    assert [r["box"] for r in chain.steps] == [(304, 208, 608, 416), (304, 312, 304, 208)]
+    first, second = (Image.open(tmp_path / r["file"]) for r in chain.steps)
+    expected = np.asarray(first.convert("RGB").crop((0, 208, 608, 624)).resize((1216, 832), Image.Resampling.BILINEAR), int)
+    # the crop's rim differs: here it has no neighbours to mix in
+    assert np.abs(expected - np.asarray(second, int))[4:-4, 4:-4].max() <= 2
+    with pytest.raises(ValueError, match="beyond the scene"):
+        ZoomChain(tmp_path / "edge", SCENE, app=NoModel()).add(Step(0.9, 0.5, 2, "hills"))
+
+
+def test_tries_are_chosen_from_and_nothing_is_overwritten(tmp_path):
+    chain = ZoomChain(tmp_path, SCENE, app=NoModel())
+    chain.add(CLOSER)
+    chain.tries([CLOSER, Step(0.4, 0.5, 2, "a hut")], seeds=[1, 2])
+    chain.take(3)
+    assert [(r["prompt"], r["seed"]) for r in chain.steps] == [("hills", 101), ("a hut", 1)]
+    with pytest.raises(ValueError, match="changed"):
+        chain.take(1)
+    chain.back_to(1)
+    chain.add(CLOSER)
+    again = ZoomChain(tmp_path, SCENE, app=NoModel())
+    assert again.steps[1]["file"] == "pictures/step02-101-take05.png"
+    assert len(list((tmp_path / "pictures").iterdir())) == 6
+
+
+def test_the_app_opens_a_written_project(tmp_path):
+    chain, path = ZoomChain(tmp_path, SCENE, app=NoModel()), tmp_path / "zoom.webp"
+    chain.add(CLOSER)
+    write_project(path, "Hills", chain.sprites())
+    opened = call("readProject", file=str(path))
+    assert opened["meta"]["version"] == opened["currentVersion"], "the app's format has changed: update project.py"
+    assert opened["rasters"] == 2 and opened["meta"]["name"] == "Hills"
+    made = opened["meta"]["sprites"][1]["provenance"]
+    assert (made["prompt"], made["seed"], made["retainPercent"], made["effort"]) == ("hills", 101, 70, 4)
+    assert Image.open(path).size == (1216, 832)  # the cover, for viewers
+    for written, read in zip(chain.sprites(), read_project(path), strict=True):
+        assert read.box == pytest.approx(written.box) and read.name == written.name
+        assert np.array_equal(np.asarray(read.image.convert("RGB")), np.asarray(written.image))
+
+
+def test_view_draws_later_sprites_on_top():
+    red, blue = (Sprite(Image.new("RGB", (8, 8), c), b) for c, b in (("red", (0, 0, 8, 8)), ("blue", (4, 0, 4, 8))))
+    shown = view([red, blue], (0, 0, 8, 8), (16, 16))
+    assert shown.getpixel((7, 8)) == (255, 0, 0, 255) and shown.getpixel((8, 8)) == (0, 0, 255, 255)
+
+
+def test_the_way_back_shows_every_sprite_whole():
+    sprites = [Sprite(SCENE, (0, 0, 1216, 832)), Sprite(SCENE, (500, 300, 608, 416)), Sprite(SCENE, (510, 310, 60.8, 41.6))]
+    frames = plan(sprites, (300, 200), 1, (0.5, 0.5))
+    closest = min(range(len(frames)), key=lambda i: frames[i].camera.width)
+    x, y, w, h = sprites[1].box
+
+    def whole(camera):
+        half_w, half_h = camera.width / 2, camera.width / 3
+        return camera.x - half_w <= x and x + w <= camera.x + half_w and camera.y - half_h <= y and y + h <= camera.y + half_h
+
+    shown = [f.camera.width for f in frames[closest:] if whole(f.camera)]
+    assert min(shown) < 1.25 * w  # as close as on the way in
+
+
+def test_a_film_loops_and_reaches_the_last_sprite(tmp_path):
+    sprites = [Sprite(SCENE, (0, 0, 1216, 832)), Sprite(SCENE, (304, 208, 608, 416)), Sprite(SCENE, (456, 312, 304, 208))]
+    frames = plan(sprites, (300, 200), 1, (0.5, 0.5))
+    assert frames[0].camera == frames[-1].camera and frames[-1].alphas == (1, 0, 0)
+    closest = min(frames, key=lambda f: f.camera.width)
+    assert closest.alphas == (1, 1, 1) and closest.camera.width == pytest.approx(304 * 0.8, rel=0.01)
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("needs ffmpeg")
+    report = film(sprites, tmp_path / "zoom.mp4", size=(300, 200), poster=tmp_path / "poster.png")
+    assert report.vmaf is not None and report.vmaf > 80  # far lower when the wrong frames are compared
+    probe = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,color_space,nb_frames", "-of", "csv=p=0"]
+    found = subprocess.run([*probe, str(tmp_path / "zoom.mp4")], capture_output=True, text=True, check=True).stdout
+    assert found.strip() == f"h264,bt709,{round(report.seconds * 30)}"

@@ -81,6 +81,6 @@ ignored by git and may be absent. Where they exist, they **have no backup**:
 ## Experiments
 
 Tracked in `experiments/` are only its README and `lib/`, the code experiments
-share: the app's recipes, a runner and comparison sheets. Use it for new
-experiments (`experiments/README.md`). It is public, so it holds no pictures,
-results or private paths, and it passes `pnpm pycheck`.
+share: the app's recipes, a runner, comparison sheets, deep zooms, project files
+and films. Use it for new experiments (`experiments/README.md`). It is public,
+so it holds no pictures, results or private paths, and it passes `pnpm pycheck`.
