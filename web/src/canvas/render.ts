@@ -71,8 +71,17 @@ interface SceneRenderSpec {
   destination: SceneDestination
   width: number
   height: number
-  smoothingQuality?: ImageSmoothingQuality | undefined
+  /** `medium` when omitted; see DEFAULT_SMOOTHING. */
+  smoothingQuality?: ImageSmoothingQuality
 }
+
+/**
+ * Averages the pixels of a sprite drawn much smaller, where the canvas
+ * default (`low`) skips most of them and breaks thin lines into dots.
+ * Unlike `high`, it adds no overshoot at the edges of an enlarged sprite,
+ * so a redraw's input stays plain.
+ */
+const DEFAULT_SMOOTHING: ImageSmoothingQuality = 'medium'
 
 /**
  * The destination's pre-matrix: composed with each sprite's fresh
@@ -145,9 +154,7 @@ function clipToFilteredSprite(ctx: CanvasRenderingContext2D, sprite: CanvasSprit
  * after the destination's pre-matrix, `globalAlpha = opacity`, and its
  * effects filter (blur scaled by that matrix, so the radius stays
  * sprite-local); transform, alpha, filter, and composite operation are
- * reset afterwards, and the
- * result is marked dirty. Smoothing is set only when the spec asks for it —
- * operations that never set a quality keep their default.
+ * reset afterwards, and the result is marked dirty.
  */
 function renderScene(spec: SceneRenderSpec): RasterSurface {
   const scoped =
@@ -158,7 +165,7 @@ function renderScene(spec: SceneRenderSpec): RasterSurface {
   const sources = onlyIds ? scoped.filter((sprite) => onlyIds.has(sprite.id)) : scoped
   const destination = sceneDestinationTransform(spec)
   const output = createRasterSurface(spec.width, spec.height)
-  if (spec.smoothingQuality) output.ctx.imageSmoothingQuality = spec.smoothingQuality
+  output.ctx.imageSmoothingQuality = spec.smoothingQuality ?? DEFAULT_SMOOTHING
 
   for (const sprite of sources) {
     output.ctx.globalAlpha = sprite.opacity
@@ -329,10 +336,10 @@ export function extractFlattenedClipSized(
  * same scene-source composite pass rendered in the SOURCE sprite's
  * local space, but sized exactly `source.content.width ×
  * source.content.height` — the sprite's own native resolution, no
- * `computeDims` resample. The output is in the source's local space
- * and the source's rect maps exactly onto the surface bounds (scale 1:1),
- * so the sprite's transform needs no adjustment after its content is
- * swapped for this extract.
+ * `computeDims` resample — with high smoothing, as Merge. The output is in
+ * the source's local space and the source's rect maps exactly onto the
+ * surface bounds (scale 1:1), so the sprite's transform needs no adjustment
+ * after its content is swapped for this extract.
  */
 export function extractFlattenedClipNative(doc: Document, sourceSpriteId: SpriteId): RasterSurface {
   const source = doc.sprites.find((o) => o.id === sourceSpriteId)
@@ -344,6 +351,7 @@ export function extractFlattenedClipNative(doc: Document, sourceSpriteId: Sprite
     destination: { kind: 'spriteLocal', sourceSpriteId },
     width: source.content.width,
     height: source.content.height,
+    smoothingQuality: 'high',
   })
 }
 

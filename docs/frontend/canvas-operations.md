@@ -165,10 +165,10 @@ render spec names:
 - **Destination** — one of three mappings: a world offset with uniform
   scale, an arbitrary world rectangle with per-axis output scaling, or
   a source sprite's local space through its inverse world transform.
-- **Output** — explicit pixel dimensions and an optional smoothing
-  quality (operations that never set one keep the canvas default).
-- **Appearance** — always each sprite's own opacity and effects filter;
-  no other mode exists.
+- **Output** — explicit pixel dimensions and a smoothing quality: high, or
+  medium for model inputs (no overshoot at enlarged edges). Both average
+  the pixels of a sprite drawn smaller, so thin lines stay whole.
+- **Appearance** — always each sprite's own opacity and effects filter.
 
 The renderer composes the destination's pre-matrix with each sprite's
 fresh Konva-backed world matrix, draws in z-order, then resets

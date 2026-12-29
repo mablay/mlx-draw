@@ -3,7 +3,8 @@
 // Scene-rendering self-check: visible/z-ordered inclusion (own and group
 // visibility), own opacity as draw alpha, clipping, the fitted flatten's blank fallback
 // and 1MP floor, native versus generation-sized extracts, per-axis rect
-// scaling, and the scope composite's below-frame restriction. Also pins the
+// scaling, the scope composite's below-frame restriction, and a thin line
+// staying whole when its sprite is drawn much smaller. Also pins the
 // individual sprite export (`renderSpriteForExport`): own opacity,
 // native dimensions, no neighbor bake-in, source left unmutated, and the
 // intentional hidden/pending exception to scene-source filtering.
@@ -15,16 +16,19 @@
 // fixture covers rotation/fractional geometry through aggregate probes.
 
 import { computeDims } from '@/backend/sizes'
+import { NO_MARGINS } from '@/canvas/changeMask'
 import { spriteWorldRect } from '@/canvas/geometry'
 import { visibleContentBounds } from '@/canvas/bounds'
 import {
   extractFlattenedClip,
   extractFlattenedClipInRect,
   extractFlattenedClipNative,
+  extractFlattenedClipSized,
   flattenDocument,
   flattenDocumentFitted,
   fittedFlattenSize,
   renderScopeComposite,
+  renderSelectionMerge,
   renderSpriteForExport,
 } from '@/canvas/render'
 import {
@@ -676,6 +680,58 @@ export function runCanvasSceneSelfCheck(): CheckResult[] {
     )
     expectEq([scope.width, scope.height], [1000, 1000], '2000² rect → 1000² scope')
     expectPixel(scope, 500, 500, [255, 0, 0, 255], 1, 'content composited through the downscale')
+  })
+
+  // -- smoothing of sprites drawn much smaller ----------------------------------------
+
+  assert('a thin line stays whole when its sprite is baked in 8 times smaller', () => {
+    const size = 1024
+    const small = size / 8
+    const at = 448
+    const parent = solidSprite('scene-line-parent', size, size, 'rgb(255, 255, 255)')
+    const line = solidSprite('scene-line', size, size, 'rgb(255, 255, 255)', {
+      x: at,
+      y: at,
+      scaleX: 1 / 8,
+      scaleY: 1 / 8,
+    })
+    const { ctx } = line.composite
+    ctx.lineWidth = 3
+    ctx.moveTo(100, 0)
+    ctx.lineTo(920, size)
+    ctx.stroke()
+    const doc = makeDoc([parent, line], { width: size, height: size })
+    const world = { x: 0, y: 0, width: size, height: size }
+
+    // The line's darkness summed per output row, and its spread in percent
+    // of the mean: near 0 for a whole line, about 80 for a dotted one.
+    const unevenness = (surface: RasterSurface): number => {
+      const { data } = surface.ctx.getImageData(at, at, small, small)
+      const rows: number[] = []
+      for (let y = 24; y < small - 24; y++) {
+        let dark = 0
+        for (let x = 0; x < small; x++) dark += 255 - (data[(y * small + x) * 4] ?? 0)
+        rows.push(dark)
+      }
+      const mean = rows.reduce((a, b) => a + b) / rows.length
+      const variance = rows.reduce((a, b) => a + (b - mean) ** 2, 0) / rows.length
+      return (100 * Math.sqrt(variance)) / mean
+    }
+
+    const renders: Record<string, RasterSurface> = {
+      flatten: extractFlattenedClipNative(doc, parent.id),
+      merge: renderSelectionMerge(doc, new Set([parent.id, line.id]), world),
+      'redraw extract': extractFlattenedClip(doc, parent.id),
+      'sized extract': extractFlattenedClipSized(doc, parent.id, NO_MARGINS, world),
+      'rect extract': extractFlattenedClipInRect(doc, world),
+    }
+    for (const [name, surface] of Object.entries(renders)) {
+      expectEq([surface.width, surface.height], [size, size], `${name} dims`)
+      const value = unevenness(surface)
+      // Negated, so a missing line (NaN) fails too.
+      if (!(value < 15))
+        throw new Error(`${name}: line unevenness ${value.toFixed(1)}, expected < 15`)
+    }
   })
 
   logResults('canvas-scene', results)
