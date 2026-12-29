@@ -25,12 +25,14 @@ Runs on the extract and the decoded redraw, both at render size, as floats in
    border. Clean is below 13.
 4. **Apply**: redraw plus correction, clipped to [0, 1].
 
-The correction is weighted per pixel by the redraw mask, so preserved pixels
-stay bit-identical and the feather ramps blend the correction in.
+The correction covers the whole picture. The result is then pasted over the
+extract by the redraw's paste weight
+([masked redraw conditioning](generation.md#masked-redraw-conditioning)), so
+preserved pixels stay bit-identical and the ramps blend the correction in.
 
 ## Where it runs
 
-In the redraw job directly after the VAE decode, before the PNG is encoded.
+In the redraw job directly after the VAE decode, before the result is pasted.
 Streamed previews are not corrected. Cancellation is checked before the step;
 the step itself is not interruptible. The blur is numpy only: each axis is a
 banded matrix product that folds mirrored borders into the weights.

@@ -2,14 +2,18 @@
 
 How MLX Draw lets an image model draw one part of a picture and join it to
 the rest without a visible edge. This document explains the idea and needs no
-prior knowledge. The exact rules are in [Replace](backend/replace.md) and
-[Expand](frontend/expand.md).
+prior knowledge. The exact rules are in [Replace](backend/replace.md),
+[Expand](frontend/expand.md) and, for Refine, the
+[redraw change mask](frontend/redraw-change-mask.md) and its
+[conditioning](backend/generation.md#masked-redraw-conditioning).
 
 ## The task
 
 **Replace** draws an area inside the picture anew. **Expand** draws an area
 beyond the picture's edge. For the model both are the same task: draw the new
-area, keep everything else, and make the two fit together.
+area, keep everything else, and make the two fit together. **Refine** is
+different: it keeps the picture and improves it. It has
+[its own section](#refine-improving-what-is-there).
 
 ![Replace puts a cat on a kitchen floor, Expand continues a portrait downwards into a full figure](images/diffusion-mechanics/task.webp)
 
@@ -129,6 +133,56 @@ step has no later step to join at, so its strip is not redrawn.
 
 The app's Blend mode uses the same way of drawing without a strip, because
 it has to keep the inside of a cut-out exactly.
+
+## Refine: improving what is there
+
+Refine does not invent an area, it improves one: more detail in a small face,
+cleaner fingers, crisper lines. So it does not begin with noise but with the
+picture itself, with some noise mixed in. Two settings control the run:
+
+- **Retain** decides how much of the picture is still visible at the start,
+  usually 70 %. The higher it is, the less can change.
+- **Effort** is the number of steps from there to the finished picture. More
+  steps add detail. If the field is empty, the app picks a number that suits
+  Retain.
+
+Your mask says how much each place may change: fully, not at all, or something
+in between. In-between values come from a soft brush, from **Padding** along
+the border, or from the **Fade** slider.
+
+But what does "change by half" mean? Laying the old and the new picture over
+each other half transparent would blur both, as hair or knitwear never match
+exactly. Refine uses start steps instead, as the strip does:
+
+- **Fully marked cells** join at the first step and change the most.
+- **Partly marked cells** join later, the weaker the mark, the later. They see
+  more of the original and change less, but what they show is one sharp
+  picture.
+- **Unmarked cells** are held throughout.
+
+![Three mask edges: a hard brush, a soft brush, and a hard brush with the Fade slider, each with the steps in which its cells are drawn, how strongly they are pasted, and the resulting change](images/diffusion-mechanics/refine-ramp.webp)
+
+Read each column from top to bottom:
+
+1. **Your mask** at its edge, seen from the side.
+2. **When each cell joins.** A soft edge becomes a staircase: with every step,
+   a few more cells take part. The cells are always spread over all steps of
+   the run, so more steps make a finer staircase.
+3. **How strongly it is pasted.** The model's picture counts fully down to
+   half strength and fades into the original below that. Cells that join late
+   have changed only a little, so an earlier fade would make them almost
+   disappear.
+4. **What you see.** The change falls with your mask, though it stays somewhat
+   below it. How closely it follows depends on the picture and the number of
+   steps.
+
+The edge is your choice. With a **hard brush** the change stops exactly where
+you painted, which can show as a line on smooth areas such as a sky. A soft
+brush or the Fade slider avoids that. The app never softens a hard edge by
+itself.
+
+Refine works without the ControlNet: the picture is still visible, so the
+model knows what belongs there.
 
 ## Limits
 

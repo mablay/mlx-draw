@@ -480,10 +480,17 @@ def test_masked_request_uses_uploaded_change_mask():
     with_mask = dataclasses.replace(params, mask_png=mask01_to_png(mask))
     request = _masked_request(with_mask, _png(1024, 1024))
     assert np.array_equal(request.mask, mask)
+    # a hard mask stays hard: drawn from the first step or never, pasted fully or not at all
+    assert request.start_steps is not None
+    assert set(np.unique(request.start_steps)) == {0, params.steps}
+    assert np.array_equal(request.paste_alpha, mask)
 
     # without a mask: the full-rect feathered default
     request = _masked_request(params, _png(1024, 1024))
     assert request.mask[512, 512] == 1.0 and request.mask[0, 512] < 0.01
+    assert request.start_steps is not None
+    assert request.start_steps[64, 64] == 0 and request.start_steps[0, 64] == params.steps - 1
+    assert request.paste_alpha[512, 512] == 1.0 and request.paste_alpha[0, 512] < 0.02
 
     # a mask at the wrong size is a typed error
     small = dataclasses.replace(params, mask_png=mask01_to_png(mask[:512, :512]))
@@ -704,7 +711,7 @@ def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: 
     assert res.status_code == 200
     _stream_events(client, res.json()["job_id"])
     assert loads == []
-    assert seen["request"].control is None and seen["request"].paste_alpha is None
+    assert seen["request"].control is None and seen["request"].start_steps is not None
 
 
 @pytest.mark.parametrize("stage", ["load", "lora", "prompt", "encode", "decode", "done"])

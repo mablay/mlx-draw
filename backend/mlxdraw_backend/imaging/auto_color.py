@@ -78,19 +78,13 @@ def choose_correction(
     return corr, radius
 
 
-def auto_color(
-    source: np.ndarray, redraw: np.ndarray, mask: np.ndarray | None = None
-) -> np.ndarray:
-    """Redraw plus the slow-varying correction, weighted by the redraw mask.
+def auto_color(source: np.ndarray, redraw: np.ndarray) -> np.ndarray:
+    """Redraw plus the slow-varying correction, over the whole picture.
 
-    source/redraw: (H, W, 3) float [0, 1] at the same size. mask: optional
-    (H, W) float [0, 1]; 0 leaves a pixel bit-identical to the redraw.
+    source/redraw: (H, W, 3) float [0, 1] at the same size. The caller pastes
+    the result over the source, which keeps preserved pixels exact.
     """
     source = source.astype(np.float32, copy=False)
     redraw = redraw.astype(np.float32, copy=False)
     corr, _ = choose_correction(source, redraw)
-    if mask is not None:
-        w = mask.astype(np.float32)[:, :, None]
-        out = np.clip(redraw + corr * w, 0.0, 1.0)
-        return np.where(w > 0, out, redraw).astype(np.float32)
     return np.clip(redraw + corr, 0.0, 1.0).astype(np.float32)

@@ -93,30 +93,26 @@ cfg is 1: a single positive UNet pass per step.
 ## Masked redraw conditioning
 
 There is no UNet concat conditioning path for base SDXL (4 latent channels);
-Refine comes entirely from a latent noise mask ([Replace](replace.md) differs):
+Refine holds and releases blocks of the latent ([Replace](replace.md) differs):
 
-- **Latent blend, input side**: every model call re-derives the unmasked
-  region from the composite latent plus the *fixed* seed noise at the
-  current sigma, then blends: `x_in = x·mask + (latent_orig + noise·sigma)·(1 − mask)`.
-  The fixed noise is the seed noise tensor, not a per-step draw.
-- **Output side**: `out = denoised·mask + latent_orig·(1 − mask)` — the
-  unmasked region is pinned to the composite latent, restored exactly at
-  every step and in the final x0 (bitwise preservation of unmasked regions).
-- **Mask geometry**: the mask is bilinear-resized to the pixel size, both
-  center-cropped to a multiple of 8 (a no-op under the size contract), and
-  the sampler's denoise mask is additionally bilinear-downscaled to latent
-  resolution — the per-step blend runs in latent space. The bilinear
-  geometry is numpy (half-pixel centers; validated exact against the
-  reference bilinear implementation).
+- **Held blocks**: before every model call they are set to the composite
+  latent plus the *fixed* seed noise (one tensor, not a per-step draw) at
+  the current sigma, after it to the clean composite latent. A block that
+  is never released is preserved bitwise.
+- **Start steps**: each 8 × 8 pixel block has a step from which it is
+  redrawn. The mask's range is divided evenly over the run: 1 starts at the
+  first step, a lower value later, 0 never. A block counts by its highest
+  value. A late block sees more of the source and changes less, without the
+  blur that mixing old and new content at every step would cause
+  ([explained with pictures](../diffusion-mechanics.md#refine-improving-what-is-there)).
 - **The mask**: the uploaded change-mask PNG at the extract's size (its
   alpha; padding included; never with a feather), else a full-coverage
   mask with linear inward ramps over the feather px on each edge,
-  multiplied in the corners (default ≈ 10% of the extract's min side). The
-  sampler predicts composite content in the outer half of every ramp, so
-  the render fades into the preserved region.
-- **Pixel restore**: after decode and auto-color, the result fades back to
-  the exact extract pixels where the mask is below 1/16 (decode drift);
-  above it the decode stays, as the latent blend applied the value once.
+  multiplied in the corners (default ≈ 10% of the extract's min side).
+- **Paste weight**: after decode and auto-color, the result is blended over
+  the extract by twice the mask value, at most 1. A late start already
+  weakens the change; a weight equal to the mask would weaken it twice.
+  Pixels with mask 0 are exactly the extract's.
 - **VAE encode**: the deterministic posterior mode (the mean), already in
   raw eps space (mean × 0.13025, no shift). The VAE expects pixels in
   **[−1, 1], not [0, 1]** — feeding [0, 1] loads silently fine but produces

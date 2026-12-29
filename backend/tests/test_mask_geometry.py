@@ -1,5 +1,5 @@
 """Mask-geometry tests (CPU-only): feather ramps, silhouette softening,
-bilinear mask downscale.
+bilinear mask downscale, start steps and paste weight.
 
 These pin the invariants the masked render path relies on: linear edge
 ramps with multiplicative corners, an unchanged full-coverage mask under
@@ -11,10 +11,10 @@ import numpy as np
 import pytest
 
 from mlxdraw_backend.pipeline.inpaint import (
-    RESTORE_RAMP,
     feathered_frame,
+    ramp_paste_weight,
+    ramp_start_steps,
     resize_bilinear,
-    restore_unchanged,
     soften_mask,
 )
 
@@ -90,15 +90,28 @@ def test_resize_bilinear_matches_torch_bilinear():
         assert np.abs(ref - resize_bilinear(a, int(ho), int(wo))).max() < 1e-5
 
 
-def test_restore_unchanged_exact_where_kept_untouched_where_changed():
-    rng = np.random.default_rng(0)
-    source = rng.random((16, 16, 3), dtype=np.float32)
-    image = rng.random((16, 16, 3), dtype=np.float32)
-    mask = np.zeros((16, 16), dtype=np.float32)
-    mask[:, 8:] = 0.5  # partial change: applied once by the sampler, kept
-    mask[:, 12:] = 1.0
-    mask[:, 4] = RESTORE_RAMP / 2  # inside the restore ramp: half way
-    out = restore_unchanged(source, image, mask)
-    assert np.array_equal(out[:, :4], source[:, :4])  # 0 -> source, bitwise
-    assert np.allclose(out[:, 8:], image[:, 8:])  # partial or full -> decoded
-    assert np.allclose(out[:, 4], (source[:, 4] + image[:, 4]) / 2)
+@pytest.mark.parametrize("steps", [1, 4, 8])
+def test_a_ramp_is_divided_evenly_over_the_steps(steps: int):
+    # one block per value, from full strength down to just above 0
+    values = 1 - np.arange(steps * 4, dtype=np.float32) / (steps * 4)
+    start = ramp_start_steps(np.repeat(np.tile(values, (8, 1)), 8, axis=1), steps)
+    assert start.shape == (1, steps * 4)
+    assert start[0].tolist() == [k for k in range(steps) for _ in range(4)]
+
+
+def test_full_strength_starts_at_once_and_zero_never():
+    mask = np.zeros((8, 24), dtype=np.float32)
+    mask[:, :8] = 1.0
+    mask[3, 10] = 1 / 255  # the faintest value still joins, at the last step
+    assert ramp_start_steps(mask, 4)[0].tolist() == [0, 3, 4]
+
+
+def test_a_block_counts_by_its_highest_value():
+    mask = np.full((8, 8), 0.1, dtype=np.float32)
+    mask[7, 7] = 1.0
+    assert ramp_start_steps(mask, 4)[0, 0] == 0
+
+
+def test_paste_weight_is_full_down_to_half_strength_then_fades():
+    ramp = np.array([[1.0, 0.75, 0.5, 0.25, 0.0]], dtype=np.float32)
+    assert ramp_paste_weight(ramp)[0].tolist() == [1.0, 1.0, 1.0, 0.5, 0.0]

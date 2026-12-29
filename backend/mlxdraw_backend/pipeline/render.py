@@ -15,8 +15,8 @@ Rendering conventions carried from the validated pipeline:
 - fp16-VAE decode via `decode_checked` (fp32 fallback for overflow-prone VAEs);
   the JobManager casts the bundle's VAE to fp16 before rendering.
 - Masked path (redraw): the composite is VAE-encoded to the
-  deterministic posterior-mode latent and the sampler blends every step
-  against it through the latent noise mask (see pipeline.inpaint) — the
+  deterministic posterior-mode latent and the sampler holds every step to
+  it where the step's latent mask keeps it (see pipeline.inpaint) — the
   unmasked region is preserved bitwise and previews decode the blended x0,
   so they show the composite outside the mask while the fill evolves.
 """
@@ -38,7 +38,6 @@ from .inpaint import (
     encode_composite,
     preservation_report,
     resize_bilinear,
-    restore_unchanged,
     sample_inpaint,
     sdxl_time_ids,
     step_masks,
@@ -89,13 +88,16 @@ class Img2ImgRequest:
     """Fully resolved redraw request.
 
     pixels: (H, W, 3) float [0, 1] composite (the extract). mask: (H, W)
-    float [0, 1] sampler mask in PIXEL space — 1 = repaint — with feathering
-    and any silhouette softening already applied by the caller; it is
-    downscaled to latent resolution here.
+    float [0, 1] sampler mask in PIXEL space — 1 = repaint — with every ramp
+    already applied by the caller. Without `start_steps` it is downscaled to
+    latent resolution and used at every step. paste_alpha: (H, W) float
+    [0, 1], the weight that blends the decode over the source; 0 keeps the
+    source pixel exactly.
     """
 
     pixels: np.ndarray
     mask: np.ndarray
+    paste_alpha: np.ndarray
     seed: int
     prompt: str
     schedule_kind: str
@@ -113,9 +115,6 @@ class Img2ImgRequest:
     conditioning: tuple[mx.array, mx.array] | None = None
     # Restore the source's smooth light and colour after the decode.
     auto_color: bool = False
-    # (H, W) float [0, 1]: when set, the decode is blended over the source by
-    # this alpha instead of the restore by `mask` (Replace's paste-back).
-    paste_alpha: np.ndarray | None = None
     # (H/8, W/8) int: when set, the sampler redraws each latent block from
     # this step on (0-based; `steps` or more = never) instead of by `mask`.
     start_steps: np.ndarray | None = None
@@ -331,12 +330,9 @@ def render_img2img(
         # interruptible.
         if hooks.cancel is not None and hooks.cancel():
             raise CancelledGeneration("cancelled before auto-color")
-        image = auto_color(pixels, image, request.mask)
-    if request.paste_alpha is not None:
-        a = request.paste_alpha.astype(np.float32)[..., None]
-        image = (pixels * (1.0 - a) + image * a).astype(np.float32)
-    else:
-        image = restore_unchanged(pixels, image, request.mask)
+        image = auto_color(pixels, image)
+    a = request.paste_alpha.astype(np.float32)[..., None]
+    image = (pixels * (1.0 - a) + image * a).astype(np.float32)
     t1, t2 = count_prompt_tokens(bundle, request.prompt)
     n1, n2 = count_prompt_tokens(bundle, request.negative) if request.negative else (0, 0)
     return Img2ImgResult(

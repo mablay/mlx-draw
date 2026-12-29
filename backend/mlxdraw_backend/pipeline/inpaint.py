@@ -3,13 +3,14 @@
 - The change mask acts only in the sampling loop. An SDXL base checkpoint
   has 4 latent input channels, so the UNet never sees the mask. Each step
   blends the source back in where the mask keeps it (blended latent
-  diffusion, Avrahami et al., arXiv 2206.02779). The mask is used as a
-  float, so a partial value is a partial change. The mask can differ per
+  diffusion, Avrahami et al., arXiv 2206.02779). The mask can differ per
   step: a block released only from some step on is held at the source until
   then, so it keeps what is already visible at that noise level.
-- The mask arrives at the extract's exact pixel size and is downscaled
-  bilinearly (half-pixel centers) to latent resolution. This runs in numpy;
-  the runtime has no torch.
+- A partial change comes from a later start step, not from a grey mask:
+  mixing old and new content at every step blurs fine detail.
+- The mask arrives at the extract's exact pixel size. It is read once per
+  sampler block, or downscaled bilinearly (half-pixel centers) to latent
+  resolution. This runs in numpy; the runtime has no torch.
 - The VAE encode takes the posterior mean, scaled by SDXL's 0.13025.
 - **The VAE expects pixels in [-1, 1], NOT [0, 1].** Feeding [0, 1] raises
   no error but lifts the decoded output by about +0.3: washed-out fills and
@@ -114,28 +115,6 @@ def soften_mask(mask: np.ndarray, radius: int) -> np.ndarray:
     return _box_mean(out, 1, r)
 
 
-# Mask strength below which the decoded result fades back to the exact
-# source pixels (see restore_unchanged).
-RESTORE_RAMP = 1.0 / 16.0
-
-
-def restore_unchanged(
-    source: np.ndarray, image: np.ndarray, mask: np.ndarray
-) -> np.ndarray:
-    """Pixel-space restore of what the mask keeps.
-
-    The sampler already weakens the change by the mask in latent space, so
-    the decoded image is used as is wherever the mask is meaningfully set.
-    Only where the mask falls below RESTORE_RAMP does the result fade to the
-    source, reaching it exactly at 0: the VAE decode drifts latent-preserved
-    pixels by a level or two, and the latent mask (8x coarser) bleeds a
-    little past the pixel mask. A partial mask is thus applied once, not
-    twice.
-    """
-    weight = np.clip(mask / RESTORE_RAMP, 0.0, 1.0).astype(np.float32)[..., None]
-    return (source * (1.0 - weight) + image * weight).astype(np.float32)
-
-
 # ---------------------------------------------------------------------------
 # Conditioning
 # ---------------------------------------------------------------------------
@@ -162,6 +141,37 @@ def encode_composite(bundle, pixels: np.ndarray) -> mx.array:
 # ---------------------------------------------------------------------------
 # Sampling (masked inpaint loop)
 # ---------------------------------------------------------------------------
+
+
+# The sampler's block, in pixels.
+BLOCK = 8
+
+
+def block_max(values: np.ndarray) -> np.ndarray:
+    """The largest value in each sampler block, (H/8, W/8)."""
+    h, w = values.shape
+    return values.reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).max(axis=(1, 3))
+
+
+def ramp_start_steps(mask: np.ndarray, steps: int) -> np.ndarray:
+    """The step from which each latent block is redrawn, (H/8, W/8) int.
+
+    The mask's range is divided evenly over the run: 1 starts at step 0, a
+    lower value later, and 0 gets `steps`, which is never reached. A block
+    counts by its highest value.
+    @doc docs/backend/generation.md#masked-redraw-conditioning
+    """
+    nearest = block_max(mask)
+    # The small addend keeps values on a band's edge in the later band.
+    band = np.minimum(np.floor((1.0 - nearest) * steps + 1e-6), steps - 1).astype(int)
+    return np.where(nearest > 0, band, steps)
+
+
+def ramp_paste_weight(ramp: np.ndarray) -> np.ndarray:
+    """How strongly the decode is pasted over the source: fully down to half
+    the ramp, then fading to 0. A late start already weakens the change, so a
+    weight equal to the ramp would weaken it twice."""
+    return np.clip(2.0 * ramp, 0.0, 1.0).astype(np.float32)
 
 
 def step_masks(start_steps: np.ndarray, total: int) -> list[mx.array]:

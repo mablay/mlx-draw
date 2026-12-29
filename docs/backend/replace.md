@@ -117,8 +117,8 @@ details such as an eye.
   blocks join at theirs.
 - **No auto-colour.**
 - **Paste-back:** the decode is blended over the extract by the paste
-  weight. This replaces Refine's restore step; pixels where the mask and the
-  strip are 0 come back exactly as sent.
+  weight. Pixels where the mask and the strip are 0 come back exactly as
+  sent.
 
 ### Why these values
 

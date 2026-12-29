@@ -45,20 +45,9 @@ def test_moved_edge_pushes_radius_up():
     assert radius > LADDER[0]
 
 
-def test_mask_gating_and_determinism():
-    s = _scene()
-    r = np.clip(s - 0.1, 0, 1)
-    mask = np.zeros(s.shape[:2], dtype=np.float32)
-    mask[50:150, 50:150] = 1.0
-    out = auto_color(s, r, mask)
-    assert np.array_equal(out[mask == 0], r[mask == 0])
-    assert np.abs(out[80:120, 80:120] - s[80:120, 80:120]).max() < 1e-3
-    assert np.array_equal(out, auto_color(s, r, mask))
-
-
 def test_non_square_float32_result_shape():
     rng = np.random.default_rng(1)
     s = rng.random((128, 192, 3), dtype=np.float32)
     r = rng.random((128, 192, 3), dtype=np.float32)
-    out = auto_color(s, r, np.ones((128, 192), dtype=np.float32))
+    out = auto_color(s, r)
     assert out.shape == (128, 192, 3) and out.dtype == np.float32

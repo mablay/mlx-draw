@@ -30,6 +30,7 @@ import mlx.core as mx
 import numpy as np
 
 from .controlnet import CONTROL_TYPE_REPAINT, ControlSpec
+from .inpaint import block_max, ramp_paste_weight
 from .render import Img2ImgRequest
 
 REPAINT_SCALE = 0.5
@@ -39,8 +40,6 @@ REPAINT_SCALE = 0.5
 # at the nearest noise level.
 STRIP_REFERENCE_STEPS = 8
 STRIP_START_STEPS = (2, 3, 4, 5, 6)
-# The sampler's block, in pixels.
-BLOCK = 8
 
 
 class EmptySelectionError(ValueError):
@@ -72,12 +71,6 @@ def strip_band_steps(steps: int) -> list[int]:
     return [max(1, math.floor(k * scale + 0.5)) for k in STRIP_START_STEPS]
 
 
-def _block_max(values: np.ndarray) -> np.ndarray:
-    """The largest value in each sampler block, (H/8, W/8)."""
-    h, w = values.shape
-    return values.reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).max(axis=(1, 3))
-
-
 def strip_start_steps(hole: np.ndarray, strip01: np.ndarray, steps: int) -> np.ndarray:
     """The step from which each latent block is redrawn, (H/8, W/8) int.
 
@@ -86,17 +79,17 @@ def strip_start_steps(hole: np.ndarray, strip01: np.ndarray, steps: int) -> np.n
     pixel; every other block gets `steps`, which is never reached.
     """
     bands = strip_band_steps(steps)
-    nearest = _block_max(strip01)
+    nearest = block_max(strip01)
     band = np.minimum((1.0 - nearest) * len(bands), len(bands) - 1).astype(int)
     start = np.where(nearest > 0, np.array(bands)[band], steps)
-    return np.where(_block_max(hole) > 0, 0, start)
+    return np.where(block_max(hole) > 0, 0, start)
 
 
 def strip_paste_weight(alpha: np.ndarray, strip01: np.ndarray) -> np.ndarray:
     """The paste weight with the strip: full over its nearer half, fading to
     0 over the farther half, never below the change mask's own weight. The
     strip is 1 in the hole beside it, so the mask's fade does not show there."""
-    return np.maximum(alpha, np.clip(2.0 * strip01, 0.0, 1.0)).astype(np.float32)
+    return np.maximum(alpha, ramp_paste_weight(strip01))
 
 
 def repaint_condition(pixels: np.ndarray, hole: np.ndarray) -> np.ndarray:

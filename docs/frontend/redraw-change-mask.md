@@ -128,16 +128,20 @@ Automation asks for the same with the redraw action's `extend` option (see
 
 ## What the redraw does with the mask
 
-- **The change mask is the diffusion model's noise mask.** The model only
-  changes what the mask allows, which a protected interior requires: if the
+- **The change mask decides when each place joins the redraw.** Full
+  strength is redrawn from the first step, a partial value joins later and
+  so changes less but stays sharp, and 0 never joins. The model only changes
+  what the mask allows, which a protected interior requires: if the
   model regenerated everything and a mask only hid part of it, the object
   would still change. The mask travels with the submission as a PNG at the
   extract's size, with padding already applied.
 - **Kept pixels come back exactly.** The model holds kept areas in its
   compressed internal form, which shifts pixels slightly when decoded. The
-  backend restores the original pixels where the mask is (close to) zero,
-  so a protected interior is exact. A partial value weakens the change
-  once, not twice (see the [generation pipeline](../backend/generation.md)).
+  backend pastes the result over the original pixels: fully down to half
+  strength, then fading to nothing at 0, so a protected interior is exact
+  (see the [generation pipeline](../backend/generation.md#masked-redraw-conditioning)).
+- **A hard edge stays hard.** Only ramps the user makes (a soft brush,
+  Fade, Edge, Padding) become gradual.
 - **A sprite without a shaped mask needs no upload.** With the whole rect
   fully set and the interior included, the change mask is the padding
   alone, which the backend builds itself from the padding width.
@@ -154,6 +158,6 @@ source's mask exactly.
 
 ## Auto-color
 
-Auto-color restores the source's smooth light and colour after the decode,
-weighted by the same change mask, so kept pixels stay exact and the band's
+Auto-color restores the source's smooth light and colour after the decode
+and before the result is pasted, so kept pixels stay exact and the band's
 ramps blend the correction in (see [auto-color](../backend/auto-color.md)).

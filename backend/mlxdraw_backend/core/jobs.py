@@ -42,7 +42,12 @@ from ..models.assets import TAESD_DECODER_SPEC, AssetError, ensure_asset
 from ..pipeline.bundle import text_conditioning
 from ..pipeline.controlnet import download_controlnet_weights, load_controlnet
 from ..pipeline.fp16_vae import cast_vae_fp16, restore_fp32
-from ..pipeline.inpaint import encode_composite, feathered_frame
+from ..pipeline.inpaint import (
+    encode_composite,
+    feathered_frame,
+    ramp_paste_weight,
+    ramp_start_steps,
+)
 from ..pipeline.lcm import CancelledGeneration
 from ..pipeline.lora import LoraMergeError, merge_lora_unet
 from ..pipeline.render import (
@@ -245,7 +250,8 @@ def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequ
     The sampler mask is the uploaded change mask when the request carries one
     (its dims must equal the extract's); otherwise a full-coverage solid mask
     with linear ramps feathering all four image edges (the feather comes from
-    the request or the server default).
+    the request or the server default). The mask sets both the step from
+    which each block is redrawn and how strongly the result is pasted.
     """
     pixels = png_to_pixels01(extract_png)
     height, width = pixels.shape[:2]
@@ -274,13 +280,16 @@ def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequ
             # extract's min side.
             feather = max(1, round(REDRAW_FEATHER_FRACTION * min(width, height)))
         mask = feathered_frame(width, height, feather)
+    mask = np.asarray(mask, dtype=np.float32)
 
     start_sigma = params.start_sigma
     if start_sigma is None and params.schedule_kind == "exponential":
         start_sigma = REDRAW_DEFAULT_START_SIGMA
     return Img2ImgRequest(
         pixels=pixels,
-        mask=np.asarray(mask, dtype=np.float32),
+        mask=mask,
+        paste_alpha=ramp_paste_weight(mask),
+        start_steps=ramp_start_steps(mask, params.steps),
         seed=params.seed,
         prompt=params.prompt,
         schedule_kind=params.schedule_kind,

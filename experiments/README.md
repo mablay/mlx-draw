@@ -34,9 +34,7 @@ OUT = Path(__file__).resolve().parents[1] / "01_more_steps"
 
 
 def more_steps(case, seed):
-    request = refine(case, seed)  # exactly what the app runs
-    request.steps = 8  # the idea
-    return request
+    return refine(case, seed, effort=8)  # what the app runs, with the idea: 8 steps
 
 
 picture = Image.open("/path/to/picture.png")
