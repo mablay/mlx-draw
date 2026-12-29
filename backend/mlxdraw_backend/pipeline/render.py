@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 import mlx.core as mx
 import numpy as np
 
-from ..imaging.auto_color import auto_color
+from ..imaging.auto_color import Stretch, auto_color
 from .bundle import SdxlBundle, count_prompt_tokens, text_conditioning
 from .controlnet import ControlSpec
 from .fp16_vae import decode_checked
@@ -109,15 +109,22 @@ class Img2ImgRequest:
     # full denoise); `steps` log-even steps run from it down to the floor.
     start_sigma: float | None = None
     preview_steps: frozenset[int] = frozenset()  # 1-based
-    latent: mx.array | None = None  # precomputed composite latent (encode skip)
+    # Precomputed latent of `model_input(pixels, auto_color)` (encode skip).
+    latent: mx.array | None = None
     control: ControlSpec | None = None  # optional ControlNet
     # The encoded prompt, when the caller has it already.
     conditioning: tuple[mx.array, mx.array] | None = None
-    # Restore the source's smooth light and colour after the decode.
+    # Keep the source's light and colour (@doc docs/backend/auto-color.md).
     auto_color: bool = False
     # (H/8, W/8) int: when set, the sampler redraws each latent block from
     # this step on (0-based; `steps` or more = never) instead of by `mask`.
     start_steps: np.ndarray | None = None
+
+
+def model_input(pixels: np.ndarray, auto_color: bool) -> np.ndarray:
+    """The picture a redraw encodes: the extract, at full contrast with
+    auto-color."""
+    return Stretch.of(pixels).apply(pixels) if auto_color else pixels
 
 
 @dataclass
@@ -159,11 +166,13 @@ def _step_hook(
     previewer: TaesdPreviewer | None,
     preview_steps: frozenset[int],
     total_steps: int,
+    stretch: Stretch | None = None,
 ) -> Callable[[int, mx.array], mx.array | None]:
     """The sampler's per-step callback: progress, screening, previews.
 
     The x0 decode is shared by the screen and the preview of the same step;
     a screen that raises stops the job before the step's preview is sent.
+    Both see the picture without the model's contrast `stretch`.
     """
 
     def on_step(i: int, x0: mx.array) -> mx.array | None:
@@ -176,7 +185,9 @@ def _step_hook(
         screened = hooks.screen is not None and step in hooks.screen_steps
         if not (preview or screened):
             return None
-        image = previewer.decode(x0)
+        image: mx.array | np.ndarray = previewer.decode(x0)
+        if stretch is not None:
+            image = stretch.undo(np.asarray(image, dtype=np.float32))
         hidden = False
         if screened:
             assert hooks.screen is not None
@@ -277,11 +288,13 @@ def render_img2img(
     )
     _log_schedule("redraw", sigmas, sampler.table)
 
+    stretch = Stretch.of(pixels) if request.auto_color else None
+    shown = pixels if stretch is None else stretch.apply(pixels)
     # A request may carry a precomputed composite latent (cache hit on an
-    # identical resubmit); it must equal encode_composite of the pixels
+    # identical resubmit); it must equal encode_composite of the model input
     # bitwise — the caller is responsible for that keying.
     latent_orig = (
-        request.latent if request.latent is not None else encode_composite(bundle, pixels)
+        request.latent if request.latent is not None else encode_composite(bundle, shown)
     )
     mx.eval(latent_orig)
 
@@ -305,7 +318,7 @@ def render_img2img(
 
     step_times: list[float] = []
 
-    on_step = _step_hook(hooks, previewer, request.preview_steps, total_steps)
+    on_step = _step_hook(hooks, previewer, request.preview_steps, total_steps, stretch)
 
     frames, _final = sample_inpaint(
         sampler,
@@ -325,12 +338,12 @@ def render_img2img(
     )
     if image.ndim == 4:  # the decoder returns a batch of one
         image = image[0]
-    if request.auto_color:
+    if stretch is not None:
         # Cancellation is checked before the step; the step itself is not
         # interruptible.
         if hooks.cancel is not None and hooks.cancel():
             raise CancelledGeneration("cancelled before auto-color")
-        image = auto_color(pixels, image)
+        image = stretch.undo_redraw(auto_color(shown, image), pixels)
     a = request.paste_alpha.astype(np.float32)[..., None]
     image = (pixels * (1.0 - a) + image * a).astype(np.float32)
     t1, t2 = count_prompt_tokens(bundle, request.prompt)

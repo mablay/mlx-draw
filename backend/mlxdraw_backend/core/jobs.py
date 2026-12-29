@@ -54,6 +54,7 @@ from ..pipeline.render import (
     Img2ImgRequest,
     RenderHooks,
     Txt2ImgRequest,
+    model_input,
     render_img2img,
     render_txt2img,
 )
@@ -416,15 +417,17 @@ def _run_generation(
             if params.variant == "replace"
             else _masked_request(params, extract_png)
         )
-        # The composite encode is deterministic in the decoded extract pixels,
-        # so a resubmit with unchanged blobs (and checkpoint) reuses the cached
-        # latent bitwise; any byte change misses by construction.
+        # The composite encode is deterministic in the decoded extract pixels
+        # and the auto-color switch, so a resubmit with both unchanged (and the
+        # same checkpoint) reuses the cached latent bitwise; any byte change
+        # misses by construction.
         def encode() -> Any:
             memory.before_encode(bundle)
-            return encode_composite(bundle, png_to_pixels01(extract_png))
+            pixels = png_to_pixels01(extract_png)
+            return encode_composite(bundle, model_input(pixels, params.auto_color))
 
         latent, encode_hit = manager.latents.get_or_encode(
-            params.model, extract_png, None, encode=encode
+            params.model, extract_png, params.auto_color, encode=encode
         )
         job.stop_if_cancelled()
         memory.before_sampling(bundle)

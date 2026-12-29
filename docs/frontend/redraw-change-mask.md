@@ -158,6 +158,6 @@ source's mask exactly.
 
 ## Auto-color
 
-Auto-color restores the source's smooth light and colour after the decode
-and before the result is pasted, so kept pixels stay exact and the band's
+Auto-color restores the source's light and colour, area by area, after the
+decode and before the result is pasted, so kept pixels stay exact and the band's
 ramps blend the correction in (see [auto-color](../backend/auto-color.md)).

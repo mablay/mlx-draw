@@ -48,8 +48,8 @@ width, height   generate mode only: the /64-aligned output dims (also used
                 uploaded extract
 feather         redraw optional; server default ≈ the app's 10% of the
                 extract's min side: mask edge feather px
-auto_color      redraw optional boolean, default false: restore the source's
-                smooth light and colour after the decode (auto-color.md)
+auto_color      redraw optional boolean, default false: keep the source's
+                light and colour (auto-color.md)
 variant         redraw optional: refine (the default) keeps the content and
                 improves it; replace draws the change mask's area anew and
                 rejects feather, start_sigma and auto_color (replace.md)
@@ -114,8 +114,9 @@ Redraw VAE-encodes the extract composite into the conditioning latent the
 masked sampler blends against (the mask itself is not encoded — base SDXL
 has no concat conditioning path; it is downscaled to latent resolution and
 drives the per-step blend, see [generation](generation.md)). The encode is
-cached under one entry, keyed by the checkpoint id plus the **content hash
-of the extract PNG bytes**:
+cached under one entry, keyed by the checkpoint id, the **content hash of
+the extract PNG bytes** and the auto-color switch, which encodes the extract
+at full contrast ([auto-color](auto-color.md)):
 
 - Changing prompt or seed while keeping the same source extract skips the
   re-encode (~1 s at 1MP).

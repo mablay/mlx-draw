@@ -25,6 +25,7 @@ from mlxdraw_backend.pipeline.lora import merge_lora_unet
 from mlxdraw_backend.pipeline.render import (
     Img2ImgRequest,
     Txt2ImgRequest,
+    model_input,
     render_img2img,
     render_txt2img,
 )
@@ -143,5 +144,5 @@ class App:
             image = render_txt2img(bundle, request).image
             return image[0] if image.ndim == 4 else image
         if request.latent is None:
-            request.latent = self._encoded(request.pixels)
+            request.latent = self._encoded(model_input(request.pixels, request.auto_color))
         return render_img2img(bundle, request).image
