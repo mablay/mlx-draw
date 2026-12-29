@@ -4,7 +4,7 @@
   Always-expanded vertical strip of icon buttons, placed by default directly
   below the burger menu and as wide as it; draggable as a screen-space UI
   element whose position is persisted to useUiPrefs.toolboxPosition. Clicking
-  a tool updates useSessionState.activeTool, which downstream panels (Brush
+  a tool requests it (useToolSwitch) and so sets useSessionState.activeTool, which downstream panels (Brush
   Settings, Generation Panel, etc.) react to via usePanelVisibility. The
   brush's paint, erase and mask modes each have a button; they select the
   one brush tool in that mode, and the mask button flips reveal ↔ hide when
@@ -36,6 +36,7 @@ import { ref } from 'vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import type { IconName } from '@/components/icons/iconRegistry'
 import { useSessionState, type ActiveTool } from '@/composables/useSessionState'
+import { requestTool } from '@/composables/useToolSwitch'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { selectBrushMode, toggleBrushMask } from '@/composables/useBrushMode'
 import { titleWithHotkey } from '@/hotkeys/format'
@@ -110,7 +111,7 @@ const tools: ToolDef[] = [
 ]
 
 function toolButton(tool: ActiveTool, hotkey: HotkeyId, label: string, icon: IconName): ToolDef {
-  return { id: tool, tool, hotkey, label, icon, select: () => session.setActiveTool(tool) }
+  return { id: tool, tool, hotkey, label, icon, select: () => void requestTool(tool) }
 }
 
 function isActive(def: ToolDef): boolean {

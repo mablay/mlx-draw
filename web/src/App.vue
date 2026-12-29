@@ -76,6 +76,7 @@ import { useAutosave } from '@/composables/useAutosave'
 import { useEyedropperGesture } from '@/composables/useEyedropperGesture'
 import { startFirstStart } from '@/composables/useFirstStart'
 import { useHotkeyDispatch } from '@/composables/useHotkeyDispatch'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { usePasteListener } from '@/composables/usePasteListener'
 import { useStartupRestore } from '@/composables/useStartupRestore'
 import { startProjectsFolder } from '@/composables/useProjectsFolder'
@@ -84,6 +85,7 @@ useHotkeyDispatch()
 usePasteListener()
 useEyedropperGesture()
 useAutosave()
+useLeaveGuard()
 useStartupRestore()
 void startProjectsFolder()
 void startFirstStart()

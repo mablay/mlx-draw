@@ -18,6 +18,7 @@
 // decodes). The fixture swaps the real document and the models status for
 // crafted ones and restores them afterwards.
 
+import { nextTick } from 'vue'
 import type { CheckResult } from './sizes.spec'
 import { jsonResponse } from './backend.spec'
 import {
@@ -1534,4 +1535,70 @@ function logResults(label: string, results: CheckResult[]): void {
   else console.error(summary)
 }
 
-export { runMagicMaskSelfCheck }
+/** Placed points hold the session: only applying or cancelling leaves it. */
+async function runMagicMaskLeavingSelfCheck(): Promise<CheckResult[]> {
+  const results: CheckResult[] = []
+  function check(name: string, actual: unknown, expected: unknown): void {
+    const a = JSON.stringify(actual)
+    const e = JSON.stringify(expected)
+    results.push({ name, pass: a === e, actual: a, expected: e })
+  }
+  const press = (key: string): void => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  }
+  const unloadAsks = (): boolean =>
+    !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+  const doc = useDocumentStore()
+  const session = useSessionState()
+  const mm = useMagicMask()
+  const saved = doc.document.value
+  const toolBefore = session.activeTool.value
+  const stub = stubSegment(256, 256)
+  const now = (): unknown[] => [session.activeTool.value, mm.state.value, mm.points.value.length]
+  const start = async (): Promise<void> => {
+    session.setActiveTool('select')
+    await nextTick()
+    session.replaceSelection([SPRITE_ID])
+    session.setActiveTool('entity-mask')
+    await nextTick()
+  }
+  try {
+    doc.replaceDocument(buildFixtureDocument())
+
+    await start()
+    check('a frame alone does not hold the page', unloadAsks(), false)
+    press('s')
+    await nextTick()
+    check('without points the tool switches', now(), ['select', 'idle', 0])
+
+    await start()
+    mm.commitPoint(PAINTED_POINT, 1)
+    for (const key of ['s', 's', 'x', 'g', 'l']) press(key)
+    await nextTick()
+    check('tool keys leave the session alone', now(), ['entity-mask', 'refining', 1])
+    const hints = useToastStore().messages.filter((t) => t.message.endsWith('Magic Mask first'))
+    check('one hint, however many presses', hints.length, 1)
+    const adopted = await dispatchAction({ type: 'project-new' })
+    check('a new project is refused', adopted.status, 'rejected')
+    check('the page asks before closing', unloadAsks(), true)
+
+    press('Escape')
+    await nextTick()
+    check('Esc still cancels at once', now(), ['entity-mask', 'framing', 0])
+    check('nothing left to ask about', unloadAsks(), false)
+    press('s')
+    await nextTick()
+    check('after the cancel the tool switches', now(), ['select', 'idle', 0])
+  } finally {
+    session.setActiveTool('select')
+    await nextTick()
+    stub.restore()
+    doc.replaceDocument(saved)
+    session.setActiveTool(toolBefore)
+  }
+  logResults('useMagicMask leaving', results)
+  return results
+}
+
+export { runMagicMaskSelfCheck, runMagicMaskLeavingSelfCheck }

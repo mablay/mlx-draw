@@ -149,6 +149,8 @@ const adoptedSpriteId = ref<SpriteId | null>(null)
 const frameDragRect = ref<{ start: Vector2; current: Vector2 } | null>(null)
 const scope = ref<MagicMaskScope | null>(null)
 const points = ref<readonly MagicMaskPoint[]>([])
+/** Whether ending the session now would lose work: a point is placed. */
+const hasPoints = computed(() => active.value && points.value.length > 0)
 const liveMask = ref<MagicMaskLiveMask | null>(null)
 const requestInFlight = ref(false)
 /** Decoded candidates of the newest answer (small → large); `liveMask` is the one at `candidateIndex`. */
@@ -206,6 +208,7 @@ export function useMagicMask() {
     frameDragRect,
     scope,
     points,
+    hasPoints,
     liveMask,
     requestInFlight,
     candidateIndex,

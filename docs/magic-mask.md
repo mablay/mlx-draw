@@ -50,7 +50,8 @@ gesture happens inside it:
 After a cancel the tool stays armed — the session ends back in framing,
 and the next drag starts a fresh one. Applying an action ends the session
 and switches to the **select tool** with the result selected: Remove's
-patch, or Isolate's or Copy's cut-out.
+patch, or Isolate's or Copy's cut-out. While points are placed, only applying
+or cancelling leaves the session.
 
 ## Pointing at the entity
 
@@ -150,7 +151,7 @@ then, consumed by the command.
 The frame is a real sprite while the session lives — it participates in
 hit-testing but not in the document's life: it is excluded from autosave,
 save, export, and every flatten and bounds pass, never on the command
-stack, and every ending (Esc, a tool switch, an action) removes it once.
+stack, and every ending (Esc, a tool switch without points, an action) removes it once.
 
 ## On-canvas communication
 

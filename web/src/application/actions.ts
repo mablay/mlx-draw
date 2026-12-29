@@ -1368,6 +1368,7 @@ const registry: Registry = {
     summary: 'Start a new empty project (replaces the live document).',
     describe:
       'Adopts a fresh empty document through the shared adoption transition. The current document is discarded (autosave has already persisted it if enabled). ' +
+      'Rejected while a generation is in flight or a Liquify or Magic Mask session has unapplied strokes or points. ' +
       'Reports no affected ids.',
     schema: z.strictObject({ type: z.literal('project-new') }),
     available: () => true,
@@ -1405,6 +1406,7 @@ const registry: Registry = {
       'Reads `fileName` (a top-level file of the projects folder, e.g. "Sketch.webp") and adopts it through the shared adoption transition; the document name becomes the file name without its extension, and the file becomes the document\'s save target with no unsaved changes. ' +
       'Unsaved changes of the current document are discarded without asking (the browser dialog asks; this action does not). ' +
       'Available only while the projects folder is connected with access granted (`snapshot().projectsFolder.status` is `ready`). ' +
+      'Rejected while a generation is in flight or a Liquify or Magic Mask session has unapplied strokes or points. ' +
       'A missing or non-project file rejects with the load-failure toast. Reports no affected ids.',
     schema: z.strictObject({ type: z.literal('project-open'), fileName: z.string().min(1) }),
     available: () => useProjectsFolder().status.value === 'ready',

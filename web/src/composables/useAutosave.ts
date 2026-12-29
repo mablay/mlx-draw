@@ -2,7 +2,7 @@
 //
 // Debounced autosave: 1.5 s idle after any
 // document mutation, plus a final write on visibilitychange(hidden) and
-// pagehide (no beforeunload dialog). The mutation signal is a deep watch
+// pagehide (so the document needs no beforeunload dialog). The mutation signal is a deep watch
 // on the document store's reactive document,
 // so no store API churn: every mutator funnels through reactive state,
 // including the brush engine's fresh-surface swaps through

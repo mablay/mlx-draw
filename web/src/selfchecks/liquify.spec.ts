@@ -35,6 +35,7 @@ import { useCommandStack } from '@/composables/useCommandStack'
 import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useLiquify } from '@/composables/useLiquify'
 import { useSessionState } from '@/composables/useSessionState'
+import { useToastStore } from '@/composables/useToastStore'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { neutralEffects } from '@/canvas/effects'
 
@@ -396,6 +397,73 @@ export async function runLiquifySelfCheck(): Promise<CheckResult[]> {
       expectEq(stack.stack.value.undoable.length, 1, 'one command')
       expectEq([...session.selectedSpriteIds.value], [source.id], 'the sprite is selected')
       expectTrue(rgbaAt(doc.sprites.value[0]!.content, 64, 48)[0]! < 124, 'the content moved')
+      reset()
+    })
+
+    await assert('strokes hold the session until Apply or Cancel', async () => {
+      const source = gradientSprite('guard')
+      doc.addSprite(source)
+      session.replaceSelection([source.id])
+      prefs.liquifyMode.value = 'warp'
+      session.setActiveTool('liquify')
+      await nextTick()
+
+      const press = (key: string): void => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      }
+      const unloadAsks = (): boolean =>
+        !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+      const paint = (): void => {
+        liquify.beginStroke({ x: 60, y: 48 }, false)
+        liquify.moveStroke({ x: 70, y: 48 })
+        liquify.endStroke()
+      }
+      const hints = (): number =>
+        useToastStore().messages.filter((t) => t.message.endsWith('Liquify first')).length
+
+      expectEq(unloadAsks(), false, 'no strokes: the page may close')
+      paint()
+      const brushMode = prefs.lastBrushMode.value
+      const documentId = doc.document.value.id
+      for (const key of ['s', 's', 'x', 'v', 'g']) press(key)
+      const button = document.querySelector<HTMLButtonElement>(
+        '.floating-toolbox [aria-label="Select"]',
+      )
+      expectTrue(button !== null, 'the toolbox has a Select button')
+      button!.click()
+      await nextTick()
+      expectEq(
+        [session.activeTool.value, liquify.state.value, liquify.cursor.value],
+        ['liquify', 'editing', 1],
+        'tool keys and the toolbox leave the session alone',
+      )
+      expectEq(prefs.lastBrushMode.value, brushMode, 'the brush mode is unchanged')
+      expectEq(hints(), 1, 'one hint, however many presses')
+      const adopted = await dispatchAction({ type: 'project-new' })
+      expectEq(adopted.status, 'rejected', 'a new project is refused')
+      expectEq(doc.document.value.id, documentId, 'the document is kept')
+      expectEq(unloadAsks(), true, 'the page asks before closing')
+
+      press('Escape')
+      await nextTick()
+      expectEq(
+        [session.activeTool.value, liquify.state.value],
+        ['select', 'idle'],
+        'Esc still cancels at once',
+      )
+      expectEq(unloadAsks(), false, 'nothing left to ask about')
+
+      session.setActiveTool('liquify')
+      await nextTick()
+      paint()
+      liquify.undoStroke()
+      press('s')
+      await nextTick()
+      expectEq(
+        [session.activeTool.value, liquify.state.value],
+        ['select', 'idle'],
+        'with every stroke undone the tool switches',
+      )
       reset()
     })
 

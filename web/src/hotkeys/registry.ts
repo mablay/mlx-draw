@@ -50,6 +50,7 @@ import { useCrop } from '@/composables/useCrop'
 import { useTurn3d } from '@/composables/useTurn3d'
 import { selectBrushMode, toggleBrushMask } from '@/composables/useBrushMode'
 import { useLiquify } from '@/composables/useLiquify'
+import { requestTool } from '@/composables/useToolSwitch'
 import type { LiquifyMode } from '@/types/liquify'
 import { useAreaPatch } from '@/composables/useAreaPatch'
 import { useObjectPick } from '@/composables/useObjectPick'
@@ -546,7 +547,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 's', modifiers: [] },
     description: 'Switch to the select tool',
     available: () => true,
-    run: () => useSessionState().setActiveTool('select'),
+    run: () => void requestTool('select'),
   },
   // Brush mode keys: each selects its paint mode AND switches to the
   // brush tool, so one press from any tool means "paint / erase / mask
@@ -586,7 +587,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 'e', modifiers: [] },
     description: 'Switch to the empty-sprite tool',
     available: () => true,
-    run: () => useSessionState().setActiveTool('empty-sprite'),
+    run: () => void requestTool('empty-sprite'),
   },
   {
     // Plain `c` composites the clip space into an empty sprite.
@@ -596,7 +597,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 'c', modifiers: ['shift'] },
     description: 'Crop the selected sprite (Crop tool)',
     available: () => !useCrop().active.value,
-    run: () => useSessionState().setActiveTool('crop'),
+    run: () => void requestTool('crop'),
   },
   {
     id: 'entity-mask-tool',
@@ -605,7 +606,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 't', modifiers: [] },
     description: 'Switch to the entity-mask tool',
     available: () => true,
-    run: () => useSessionState().setActiveTool('entity-mask'),
+    run: () => void requestTool('entity-mask'),
   },
   {
     // `r` (free, and a plain key on German layouts too).
@@ -615,7 +616,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 'r', modifiers: [] },
     description: 'Turn the selected sprite in 3D (3D Turn tool)',
     available: () => !useTurn3d().active.value,
-    run: () => useSessionState().setActiveTool('turn-3d'),
+    run: () => void requestTool('turn-3d'),
   },
   {
     id: 'generate-tool',
@@ -625,7 +626,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     description:
       'Generate or redraw: opens the Generation Panel, asking for a sprite if none is selected',
     available: () => true,
-    run: () => useSessionState().setActiveTool('generate'),
+    run: () => void requestTool('generate'),
   },
   {
     // `t` is the Magic Mask tool's key; `k` is free on common layouts.
@@ -635,7 +636,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 'k', modifiers: [] },
     description: 'Place and edit text boxes (Text tool)',
     available: () => true,
-    run: () => useSessionState().setActiveTool('text'),
+    run: () => void requestTool('text'),
   },
   {
     id: 'liquify-tool',
@@ -644,7 +645,7 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     defaultCombo: { key: 'l', modifiers: [] },
     description: 'Liquify the selected sprite, or a dragged rect (Liquify tool)',
     available: () => !useLiquify().active.value,
-    run: () => useSessionState().setActiveTool('liquify'),
+    run: () => void requestTool('liquify'),
   },
   bindingFor(
     'undo',

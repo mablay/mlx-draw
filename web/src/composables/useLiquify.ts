@@ -129,6 +129,9 @@ const canRedoStroke = computed(
   () => state.value === 'editing' && !stroking.value && strokeTotal.value > cursor.value,
 )
 
+/** Whether ending the session now would lose work: a stroke shows or is being painted. */
+const hasStrokes = computed(() => active.value && (cursor.value > 0 || stroking.value))
+
 export function useLiquify() {
   return {
     state,
@@ -138,6 +141,7 @@ export function useLiquify() {
     view,
     frameDragRect,
     cursor,
+    hasStrokes,
     canUndoStroke,
     canRedoStroke,
     stroking,

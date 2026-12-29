@@ -118,8 +118,10 @@ Autosave shows no progress.
 
 Opening a project from the folder (a card in the project browser, or the
 `project-open` action) adopts it through the same path as an upload: it is
-refused while a generation is running, and it clears undo history and the
-selection. The document name becomes the file name without `.webp` — the
+refused while a generation is running or unapplied
+[Liquify strokes](../liquify.md#the-session) or
+[Magic Mask points](../magic-mask.md#the-session) exist, and it clears undo
+history and the selection. The document name becomes the file name without `.webp` — the
 file name is the truth, so a rename in the operating system's file manager
 carries over. The file becomes the document's save target, without unsaved
 changes.

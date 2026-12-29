@@ -9,6 +9,9 @@
 //  - the active-job guard: a running generation is never orphaned by the
 //    swap (its pending sprite would vanish and its result be lost) — the
 //    adoption is refused with a toast instead;
+//  - the session guard: unapplied Liquify strokes and Magic Mask points are
+//    not part of any document, so the adoption is refused with a toast until
+//    they are applied or cancelled;
 //  - the command stack is cleared: undo history refers to the replaced
 //    document's sprites, so an undo across the swap would resurrect stale
 //    rasters into the new document;
@@ -28,6 +31,7 @@ import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useJobsStore } from '@/composables/useJobsStore'
 import { useSessionState } from '@/composables/useSessionState'
 import { useToastStore } from '@/composables/useToastStore'
+import { sessionBlocksLeaving } from '@/composables/useToolSwitch'
 import { useProjectsFolder } from '@/composables/useProjectsFolder'
 import { isProjectFile } from '@/project/codec'
 import { openProject } from '@/project/openProject'
@@ -36,7 +40,7 @@ import { recordDocumentTransition } from './journal'
 
 /**
  * Swap the whole document in. Refused with a toast while a generation is
- * in flight (see the header); otherwise the swap, the stack clear, the
+ * in flight or a session has unapplied work (see the header); otherwise the swap, the stack clear, the
  * selection clear and the starting tool happen together — callers own their own success
  * toasts.
  */
@@ -47,6 +51,7 @@ function adoptDocument(next: Document): ActionResult {
     useToastStore().push('Cancel the running generation first', 'error')
     return actionRejected('a generation is in flight')
   }
+  if (sessionBlocksLeaving()) return actionRejected('a session has unapplied work')
   useDocumentStore().replaceDocument(next)
   useCommandStack().clear()
   useSessionState().clearSelection()

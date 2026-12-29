@@ -76,7 +76,9 @@ while editing, branching on session state as the magic-mask tool does; the
 alt drag paints a stroke with the brush mode reversed. Its mode letters,
 backspace, Enter, Escape, the size nudges and Cmd+Z / Shift+Cmd+Z (stroke undo
 and redo) sit in the hotkey table, available only while a session is live, so
-they pre-empt the global bindings on the same keys for exactly that long.
+they pre-empt the global bindings on the same keys for exactly that long. While
+unapplied Liquify strokes or [Magic Mask](magic-mask.md#the-session) points
+exist, the other tools' keys and toolbox buttons are refused with a hint.
 
 **The text tool** binds a plain drag on both canvas and sprites. A press on a
 text box hands the gesture to the select tool's click-and-move session; any

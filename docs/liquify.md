@@ -52,6 +52,8 @@ unavailable. Escape ends a sprite-scope session at the select tool, with the
 source selected again. A rect-scope session returns to framing (its frame
 removed) for the next drag, and Escape while framing leaves the tool.
 
+While strokes are unapplied, only Apply or Cancel leaves the session.
+
 ## Brushes
 
 Every brush weighs its effect with a smooth falloff: full at the centre,

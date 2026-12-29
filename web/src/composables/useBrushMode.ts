@@ -5,13 +5,13 @@
 // thing. Each one selects a paint mode AND makes the brush the active tool.
 
 import { useSessionState } from '@/composables/useSessionState'
+import { requestTool } from '@/composables/useToolSwitch'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { isMaskMode, type BrushPaintMode } from '@/types/brush'
 
-/** Select a brush paint mode and make the brush the active tool. */
+/** Make the brush the active tool in a paint mode; a refused switch leaves the mode alone. */
 export function selectBrushMode(mode: BrushPaintMode): void {
-  useUiPrefs().lastBrushMode.value = mode
-  useSessionState().setActiveTool('brush')
+  if (requestTool('brush')) useUiPrefs().lastBrushMode.value = mode
 }
 
 /**
