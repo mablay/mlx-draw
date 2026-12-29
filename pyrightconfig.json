@@ -8,12 +8,13 @@
   // Vendored reference code (mlx-examples stable diffusion) must stay
   // unmodified; ruff excludes the backend's copy
   // (backend/mlxdraw_backend/pipeline/mlx_vendor) via its pyproject.
+  // Of the experiments only the shared library is tracked and checked.
+  "include": ["backend", "experiments/lib"],
+  "extraPaths": ["backend"],
   "exclude": [
-    "node_modules",
-    "dist",
+    "**/node_modules",
+    "**/__pycache__",
     ".venv",
-    // Local, untracked experiment output and archived scripts.
-    "spike-results",
     "backend/mlxdraw_backend/pipeline/mlx_vendor"
   ]
 }

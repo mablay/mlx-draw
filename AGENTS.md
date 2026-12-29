@@ -68,12 +68,19 @@ Concise markdown files. Each with one purpose.
 
 ## Local folders
 
-`.local/` (plans and discussions) and `spike-results/` (experiments) are
+`.local/` (plans and discussions) and the experiments in `experiments/` are
 ignored by git and may be absent. Where they exist, they **have no backup**:
 
 - Never delete, move or overwrite them, and never run `git clean` with `-x`
   or `-X`.
 - Read a file in `.local/` only when the user names it, and never as a
   description of the app: plans may be unbuilt or outdated.
-- Old experiment scripts in `spike-results/` are a reference for new ones, not
+- Old experiment scripts in `experiments/` are a reference for new ones, not
   code the app depends on.
+
+## Experiments
+
+Tracked in `experiments/` are only its README and `lib/`, the code experiments
+share: the app's recipes, a runner and comparison sheets. Use it for new
+experiments (`experiments/README.md`). It is public, so it holds no pictures,
+results or private paths, and it passes `pnpm pycheck`.

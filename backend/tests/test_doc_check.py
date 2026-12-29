@@ -247,6 +247,18 @@ class TestExclusions:
             write(tmp_path, rel, "[" + SECTION + "](./missing.md)\n")
         assert run_check(tmp_path) == []
 
+    def test_only_the_shared_part_of_experiments_is_scanned(self, tmp_path):
+        for rel in (
+            "experiments/README.md",
+            "experiments/lib/a.md",
+            "experiments/261223-outpainting/README.md",
+        ):
+            write(tmp_path, rel, "[a](./missing.md)\n")
+        assert {issue.file for issue in run_check(tmp_path)} == {
+            "experiments/README.md",
+            "experiments/lib/a.md",
+        }
+
 
 class TestLineLimit:
     def make_doc(self, line_count: int) -> str:

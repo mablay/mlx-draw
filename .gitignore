@@ -64,8 +64,10 @@ web/test-gfx/artifacts/
 # Playwright transient run state (failure reports from aborted runs).
 web/test-results/
 
-# Local experiment output (never committed)
-/spike-results/
+# Local experiments (never committed); only the shared library and its README are.
+/experiments/*
+!/experiments/README.md
+!/experiments/lib/
 
 # Local plans and discussions (never committed)
 /.local/

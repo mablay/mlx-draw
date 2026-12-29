@@ -49,8 +49,11 @@ EXCLUDED_DIR_NAMES = {
     "test-results",
     "mlx_vendor",
     "runs",
-    "spike-results",
 }
+
+# Experiments are local and untracked, except these shared folders.
+EXPERIMENTS_DIR = "experiments"
+SHARED_EXPERIMENT_DIRS = {"lib"}
 
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".vue"}
 MARKDOWN_SUFFIXES = {".md"}
@@ -101,7 +104,10 @@ class _Comment:
     text: str
 
 
-def _is_excluded_dir(name: str) -> bool:
+def _is_excluded_dir(root: Path, directory: Path) -> bool:
+    name = directory.name
+    if directory.parent == root / EXPERIMENTS_DIR and name not in SHARED_EXPERIMENT_DIRS:
+        return True
     return name in EXCLUDED_DIR_NAMES or name.startswith(".")
 
 
@@ -114,7 +120,7 @@ def discover(root: Path) -> tuple[list[Path], list[Path]]:
         current = stack.pop()
         for entry in sorted(current.iterdir()):
             if entry.is_dir():
-                if not _is_excluded_dir(entry.name):
+                if not _is_excluded_dir(root, entry):
                     stack.append(entry)
                 continue
             suffix = entry.suffix.lower()
