@@ -249,11 +249,13 @@ button {
 }
 
 .speed,
-.deep {
+.deep,
+.pixels {
   padding-bottom: 0;
 }
 .speed p:not(.lead),
-.deep p {
+.deep p,
+.pixels p:not(.lead) {
   max-width: 34em;
   margin-top: 16px;
   font-size: clamp(1.2rem, 1.9vw, 1.55rem);
@@ -264,6 +266,33 @@ button {
   height: auto;
   aspect-ratio: 3 / 2;
   margin-top: clamp(28px, 4vw, 48px);
+}
+
+/* Pictures inside pictures: a frame marks where the next one sits */
+.nested {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 16px;
+  margin: clamp(28px, 4vw, 48px) 0 20px;
+}
+.nested div {
+  position: relative;
+}
+.nested img {
+  display: block;
+  width: 100%;
+}
+.nested i {
+  position: absolute;
+  outline: 2px solid var(--blue);
+  box-shadow: 0 0 0 3px #fffc;
+}
+.nested figcaption {
+  margin-top: 10px;
+  color: var(--soft);
+}
+.nested strong {
+  color: var(--ink);
 }
 
 /* Before and after */
@@ -588,6 +617,7 @@ footer p + p {
   .tool:nth-of-type(even) > :first-child {
     order: 0;
   }
+  .nested,
   .styles {
     grid-template-columns: repeat(2, 1fr);
   }
