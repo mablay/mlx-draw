@@ -66,6 +66,12 @@ Sizes, schedules, masks, strips and fills come from the frontend's own code, run
 backend. So "today" always means the app as it is now. It covers one picture; scenes of several sprites, Blend and
 Refine's band controls are not included.
 
+## Naming settings
+
+State every setting that differs from the app's default, each under its own name, on sheets, pages and in notes. For
+Refine that is always both "Retain 0 %" and "ControlNet 4 / 4" (`end_at` in steps, the app's Layout
+guide): the start and the ControlNet are two values, and one name for both hides which of them caused a difference.
+
 ## A comparison page
 
 Sheets give an overview; a page is better for judging, because small differences only show when pictures swap in place.

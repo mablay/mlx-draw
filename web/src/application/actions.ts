@@ -126,11 +126,7 @@ import { useProjectsFolder } from '@/composables/useProjectsFolder'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { useRedrawExtension } from '@/composables/useRedrawExtension'
 import { useCheckpoints } from '@/composables/useCheckpoints'
-import {
-  MAX_HOLD_LAYOUT_PERCENT,
-  MIN_HOLD_LAYOUT_PERCENT,
-  redrawVariantForMode,
-} from './generationModes'
+import { redrawVariantForMode } from './generationModes'
 import { expandUnavailableReason, replaceUnavailableReason } from './replaceAvailability'
 import { useAreaBrush } from '@/composables/useAreaBrush'
 import { useAreaPatch } from '@/composables/useAreaPatch'
@@ -255,11 +251,7 @@ const zGenerationParams = z.strictObject({
   autoColor: z.boolean().optional(),
   // Refine only (@doc docs/frontend/redraw-modes.md#hold-layout).
   holdLayout: z.boolean().optional(),
-  holdLayoutPercent: z
-    .number()
-    .min(MIN_HOLD_LAYOUT_PERCENT)
-    .max(MAX_HOLD_LAYOUT_PERCENT)
-    .optional(),
+  holdLayoutPercent: z.number().min(0).max(100).optional(),
   // Single-sprite redraw only (@doc docs/frontend/redraw-change-mask.md#the-band).
   band: z
     .strictObject({

@@ -62,19 +62,23 @@ const DEFAULT_TEXT_STYLE: TextStyle = {
 // source signal kept at that schedule entry.
 const LEGACY_START_RETAIN_PERCENT = [7, 13, 25, 45, 70, 89, 97, 99]
 
+// Settings that persisted params may still carry but the panel does not have.
+const UNKNOWN_PARAM_KEYS: readonly string[] = [
+  'controlnetStrengthPercent',
+  'controlnetActivePercent',
+  'layoutGuidePercent',
+]
+
 /**
  * Persisted params may carry the legacy `startAtStep`; it becomes the
  * equivalent Retain %. Returns null when nothing changes.
  */
 function migrateGenerationParams(stored: GenerationParams): GenerationParams | null {
   // Unknown keys would make the actions refuse the params.
-  if ('controlnetStrengthPercent' in stored || 'controlnetActivePercent' in stored) {
-    const {
-      controlnetStrengthPercent: _strength,
-      controlnetActivePercent: _active,
-      ...known
-    } = stored as GenerationParams & Record<string, unknown>
-    const params = known as GenerationParams
+  if (UNKNOWN_PARAM_KEYS.some((key) => key in stored)) {
+    const params = Object.fromEntries(
+      Object.entries(stored).filter(([key]) => !UNKNOWN_PARAM_KEYS.includes(key)),
+    ) as unknown as GenerationParams
     return migrateGenerationParams(params) ?? params
   }
   if (!('startAtStep' in stored)) return null

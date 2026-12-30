@@ -89,7 +89,12 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
   // Settings the panel no longer has are dropped, the others stay.
   const paramsBefore = prefs.lastGenerationParams.value
   try {
-    const stored = { ...PARAMS, retainPercent: 65, controlnetActivePercent: 50 }
+    const stored = {
+      ...PARAMS,
+      retainPercent: 65,
+      controlnetActivePercent: 50,
+      layoutGuidePercent: 50,
+    }
     localStorage.setItem(PARAMS_KEY, JSON.stringify(stored))
     check('unknown stored settings are dropped', useUiPrefs().lastGenerationParams.value, {
       ...PARAMS,
@@ -115,13 +120,13 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
     })
   }
   // Hold layout: off, Retain sets the start as ever; on, the start is fixed
-  // and Retain is the share of the steps the ControlNet runs in.
+  // and the Layout guide sets the steps the ControlNet runs in.
   const refine = (patch: Partial<GenerationParams>) => {
     const r = resolveRefine({ ...PARAMS, effort: undefined, ...patch })
-    return [r.retainPercent, r.effort, r.holdLayoutPercent ?? null, r.controlnet ?? null]
+    return [r.retainPercent, r.effort, r.guideSteps ?? null, r.controlnet ?? null]
   }
   check('no ControlNet by default', refine({ retainPercent: 70 }), [70, 4, null, null])
-  check('off ignores its Retain', refine({ retainPercent: 70, holdLayoutPercent: 50 }), [
+  check('off ignores the guide', refine({ retainPercent: 70, holdLayoutPercent: 50 }), [
     70,
     4,
     null,
@@ -130,16 +135,34 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
   check(
     'on starts at 30 %',
     refine({ holdLayout: true, holdLayoutPercent: 50, retainPercent: 90 }),
-    [30, 4, 50, { strength: 0.5, endAt: 0.5 }],
+    [30, 4, 2, { strength: 0.5, endAt: 0.5 }],
   )
-  check('on defaults to 70 %', refine({ holdLayout: true }), [
+  check('on defaults to 70 % of the steps', refine({ holdLayout: true }), [
     30,
     4,
-    70,
-    { strength: 0.5, endAt: 0.7 },
+    3,
+    { strength: 0.5, endAt: 0.75 },
   ])
   check('on keeps a chosen effort', refine({ holdLayout: true, effort: 9 })[1], 9)
-  check('on has a minimum', refine({ holdLayout: true, holdLayoutPercent: 5 })[2], 30)
+  check('on has at least one step', refine({ holdLayout: true, holdLayoutPercent: 5 })[2], 1)
+  check(
+    'the share follows the effort',
+    refine({ holdLayout: true, holdLayoutPercent: 50, effort: 8 })[2],
+    4,
+  )
+  // Every slider position survives being stored as a share.
+  const drifted: string[] = []
+  for (let effort = 1; effort <= 12; effort++) {
+    for (let steps = 1; steps <= effort; steps++) {
+      const held = { ...PARAMS, effort, holdLayout: true }
+      const once = resolveRefine({ ...held, holdLayoutPercent: (steps / effort) * 100 })
+      const twice = resolveRefine({ ...held, holdLayoutPercent: once.holdLayoutPercent })
+      if (once.guideSteps !== steps || twice.guideSteps !== steps) {
+        drifted.push(`${steps} / ${effort}`)
+      }
+    }
+  }
+  check('stored shares give the same steps', drifted, [])
   check(
     'who needs the ControlNet',
     [
@@ -151,10 +174,10 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
     [false, false, true, true],
   )
 
-  // Selecting a result: the two Retain values never overwrite each other.
+  // Selecting a result: Retain and the guide never overwrite each other.
   const held = { ...PARAMS, retainPercent: 65, holdLayout: true, holdLayoutPercent: 80 }
   check(
-    'a held result brings its own Retain back',
+    'a held result brings its guide back',
     restoredRetain(provenance({ retainPercent: 30, holdLayoutPercent: 50 }), {
       ...held,
       holdLayout: false,

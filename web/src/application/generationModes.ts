@@ -55,55 +55,60 @@ export function generationPanelFields(mode: GenerationPanelMode): GenerationPane
   return { retain: refine, padding: refine, band: refine, autoColor: refine }
 }
 
-/** Bounds of Retain while the layout is held, in %. */
-export const MIN_HOLD_LAYOUT_PERCENT = 30
-export const MAX_HOLD_LAYOUT_PERCENT = 100
 /** The start every Refine that holds the layout uses, as a Retain %. */
-const HOLD_LAYOUT_START_RETAIN_PERCENT = 30
+export const HOLD_LAYOUT_START_RETAIN_PERCENT = 30
 /** The ControlNet's strength while the layout is held. */
 const HOLD_LAYOUT_STRENGTH = 0.5
-
-const clampPercent = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, Math.round(value)))
 
 /** What a Refine's params resolve to. */
 interface RefineSettings extends ReturnType<typeof redrawSchedule> {
   /** Share of the source's signal kept at the denoise start, in %. */
   retainPercent: number
-  /** Retain while the layout is held; undefined without the ControlNet. */
+  /** Layout guide: the steps the ControlNet runs in, from the first one on;
+   *  undefined without the ControlNet. */
+  guideSteps?: number
+  /** `guideSteps` as a share of the effort, in %. */
   holdLayoutPercent?: number
   controlnet?: RefineControlnet
 }
 
+/** A share of the effort in whole steps, at least one. */
+function guideStepsFor(percent: number, effort: number): number {
+  // The small offset keeps 1 of 3 steps, stored as 33.3… %, at one step.
+  const steps = Math.ceil((percent * effort) / 100 - 1e-6)
+  return Math.min(effort, Math.max(1, steps))
+}
+
 /**
- * Resolves Retain and effort. Without Hold layout, Retain sets the start.
- * With it, the start is fixed and Retain sets the share of the steps the
+ * Resolves Refine's two paths. Without Hold layout, Retain sets the start.
+ * With it, the start is fixed and the Layout guide sets the steps the
  * ControlNet runs in
  * (@doc docs/frontend/redraw-modes.md#hold-layout).
  */
 export function resolveRefine(params: GenerationParams): RefineSettings {
   if (params.holdLayout) {
-    const holdLayoutPercent = clampPercent(
+    const schedule = redrawSchedule(HOLD_LAYOUT_START_RETAIN_PERCENT, params.effort)
+    const guideSteps = guideStepsFor(
       params.holdLayoutPercent ?? DEFAULT_HOLD_LAYOUT_PERCENT,
-      MIN_HOLD_LAYOUT_PERCENT,
-      MAX_HOLD_LAYOUT_PERCENT,
+      schedule.effort,
     )
+    const endAt = guideSteps / schedule.effort
     return {
-      ...redrawSchedule(HOLD_LAYOUT_START_RETAIN_PERCENT, params.effort),
+      ...schedule,
       retainPercent: HOLD_LAYOUT_START_RETAIN_PERCENT,
-      holdLayoutPercent,
-      controlnet: { strength: HOLD_LAYOUT_STRENGTH, endAt: holdLayoutPercent / 100 },
+      guideSteps,
+      holdLayoutPercent: endAt * 100,
+      controlnet: { strength: HOLD_LAYOUT_STRENGTH, endAt },
     }
   }
-  const retainPercent = clampPercent(
-    params.retainPercent ?? DEFAULT_RETAIN_PERCENT,
-    MIN_RETAIN_PERCENT,
+  const retainPercent = Math.min(
     MAX_RETAIN_PERCENT,
+    Math.max(MIN_RETAIN_PERCENT, Math.round(params.retainPercent ?? DEFAULT_RETAIN_PERCENT)),
   )
   return { ...redrawSchedule(retainPercent, params.effort), retainPercent }
 }
 
-/** The Retain settings a selected result brings back into the panel. */
+/** The Hold layout switch and the value a selected result brings back into the panel. */
 export function restoredRetain(
   provenance: GenerationProvenance,
   current: GenerationParams,

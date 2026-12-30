@@ -37,24 +37,26 @@ Retain.
 
 ## Hold layout
 
-A switch of Refine, off by default and remembered. It decides what Retain
-means:
+A switch of Refine, off by default and remembered. It chooses between two
+ways to redraw, each with its own slider in the same place:
 
 | | Off | On |
 |---|---|---|
-| Retain | 0 to 99 %: share of the source kept at the start | 30 to 100 %: share of the steps the [ControlNet](../backend/refine-controlnet.md) runs in |
-| Start | set by Retain | fixed at 30 % |
+| Slider | **Retain**, 0 to 99 %: how much of the source is visible when the redraw starts | **Layout guide** (ControlNet, `end_at`), 1 to all steps: how many steps, from the first one on, the [ControlNet](../backend/refine-controlnet.md) shows the model the source |
+| Start | set by Retain | fixed at Retain 30 % |
 | ControlNet | not used | strength 50 % |
 
 Off, a higher Retain keeps more of the source but draws less new detail. A
 low one may move shapes, which can repair a broken layout. On, detail is
-always drawn anew, and Retain only decides how closely shapes follow the
-source: at 100 % they stay in place, faults included; lower values leave the
-last steps free to redesign details.
+always drawn anew, and the Layout guide only decides how closely shapes
+follow the source: in all steps they stay in place, faults included; fewer
+leave the last steps free to redesign details. The switch's tooltip names the
+fixed start and strength.
 
-Each position of the switch remembers its own Retain (default 70 % for both).
-A result records which one it was made with, and selecting it restores the
-switch and that value.
+Each slider remembers its own value (default 70 %). The guide is remembered as
+a share of the steps, so 2 / 4 becomes 4 / 8 when Effort doubles. A result
+records which way it was made, and selecting it restores the switch and that
+slider's value.
 
 The ControlNet is the model Replace uses. While it is not downloaded,
 turning the switch on opens the [feature dialog](models-dialog.md#features)

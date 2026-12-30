@@ -121,8 +121,9 @@ export interface GenerationProvenance {
   /** Redraw: share of the base image's signal kept at the denoise start,
    *  in %. Absent for the other modes. */
   retainPercent?: number
-  /** Refine that held the layout: the Retain it was submitted with
-   *  (`retainPercent` is then the fixed start). Absent otherwise. */
+  /** Refine that held the layout: its Layout guide, the share of the steps
+   *  the ControlNet ran in, in % (`retainPercent` is then the fixed start).
+   *  Absent otherwise. */
   holdLayoutPercent?: number
   /** Redraw: resolved step count (auto or user-chosen). Absent for the
    *  other modes. */
@@ -439,11 +440,12 @@ export interface GenerationParams {
    *  decode; undefined = on. */
   autoColor?: boolean | undefined
   /** Refine only: hold the source's layout with the ControlNet; undefined =
-   *  off. While on, `holdLayoutPercent` takes the place of `retainPercent`
+   *  off. While on, `holdLayoutPercent` applies and `retainPercent` does not
    *  (@doc docs/frontend/redraw-modes.md#hold-layout). */
   holdLayout?: boolean | undefined
-  /** Refine only: Retain while the layout is held, which is the share of the
-   *  steps the ControlNet runs in, from the first one on, in %; undefined =
+  /** Refine only: the Layout guide (ControlNet, `end_at`) while the layout is
+   *  held, the share of the steps the ControlNet runs in, from the first one
+   *  on, in %. A share, so it survives a change of effort; undefined =
    *  `DEFAULT_HOLD_LAYOUT_PERCENT`. */
   holdLayoutPercent?: number | undefined
   /** Single-sprite redraw only: the change mask's band around the edge of
@@ -486,8 +488,7 @@ export const DEFAULT_PADDING_PERCENT = 10
  *  math in backend/quality. */
 export const DEFAULT_RETAIN_PERCENT = 70
 
-/** UI default for `holdLayoutPercent`; its bounds live with the Refine
- *  settings in application/generationModes. */
+/** UI default for `holdLayoutPercent`. */
 export const DEFAULT_HOLD_LAYOUT_PERCENT = 70
 
 /** Default for `effort` (denoise steps), in every mode. */

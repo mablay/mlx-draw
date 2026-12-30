@@ -13,7 +13,7 @@
   (Generate / Refine / Replace / Blend / Expand — the only place the mode is
   named),
   the settings in two columns: the Effort slider (every mode)
-  with Refine's Auto-color to its left; Refine's Hold layout switch and Retain; and under
+  with Refine's Auto-color to its left; Refine's Hold layout switch and Retain, or Layout guide while it is on; and under
   a line what bounds the change: Padding and, for a single selection, the
   change mask's Grow and Fade sliders, the Protect interior toggle
   (revealing Edge), and the Extend to fit band toggle when the band is clipped at the rect (a session for the next
@@ -159,7 +159,7 @@
               >
                 <label
                   class="band-toggle"
-                  title="Keep shapes, pose and expression in place while the details are drawn anew (ControlNet). Slower, and needs more memory. Turn off to repair a broken layout"
+                  :title="`Keep shapes, pose and expression in place while the details are drawn anew. Uses a ControlNet at 50 % strength and always starts at Retain ${HOLD_LAYOUT_START_RETAIN_PERCENT} %; slower and needs more memory. Turn off to repair a broken layout.`"
                 >
                   <input
                     type="checkbox"
@@ -169,20 +169,45 @@
                   />
                   Hold layout
                 </label>
-                <label class="band-slider" :title="retainField.title">
+                <!-- One slider per path: Retain, or the Layout guide while the
+                   layout is held. Each keeps its own name and value. -->
+                <label
+                  v-if="refine.guideSteps === undefined"
+                  key="retain"
+                  class="band-slider"
+                  title="How much of the source is still visible when the redraw starts. Lower = more freedom and new detail."
+                >
                   <span>Retain</span>
-                  <!-- The bounds come before the value: the browser clamps a
-                     value to the bounds it has at that moment. -->
                   <input
                     type="range"
-                    :min="retainField.min"
-                    :max="retainField.max"
+                    :min="MIN_RETAIN_PERCENT"
+                    :max="MAX_RETAIN_PERCENT"
                     step="1"
                     aria-label="Retain %"
-                    :value="retainField.value"
+                    :value="retainValue"
                     @input="onRetain($event)"
                   />
-                  <b>{{ retainField.value }} %</b>
+                  <b>{{ retainValue }} %</b>
+                </label>
+                <label
+                  v-else
+                  key="layout-guide"
+                  class="band-slider"
+                  title="Shows the model your source as a guide during the first steps, so shapes and poses stay in place. More steps = closer to the source; the steps after it are free to change details."
+                >
+                  <span>Layout guide</span>
+                  <!-- The maximum comes before the value: the browser clamps
+                     a value to the bounds it has at that moment. -->
+                  <input
+                    type="range"
+                    min="1"
+                    :max="refine.effort"
+                    step="1"
+                    aria-label="Layout guide (steps)"
+                    :value="refine.guideSteps"
+                    @input="onLayoutGuide($event)"
+                  />
+                  <b>{{ refine.guideSteps }} / {{ refine.effort }}</b>
                 </label>
                 <hr />
                 <label
@@ -507,8 +532,7 @@ import {
   REDRAW_VARIANT_LABEL,
   busyLabelForJob,
   generationPanelFields,
-  MAX_HOLD_LAYOUT_PERCENT,
-  MIN_HOLD_LAYOUT_PERCENT,
+  HOLD_LAYOUT_START_RETAIN_PERCENT,
   needsControlnet,
   panelModeForProvenance,
   redrawVariantForMode,
@@ -960,29 +984,7 @@ const effortValue = computed(() => resolveEffort(prefs.lastGenerationParams.valu
 const paddingValue = computed(
   () => prefs.lastGenerationParams.value.paddingPercent ?? DEFAULT_PADDING_PERCENT,
 )
-// While the layout is held, the Retain slider edits its own value.
 const holdLayout = computed(() => prefs.lastGenerationParams.value.holdLayout ?? false)
-const retainField = computed(() => {
-  const { holdLayoutPercent, effort } = refine.value
-  if (holdLayoutPercent === undefined) {
-    return {
-      min: MIN_RETAIN_PERCENT,
-      max: MAX_RETAIN_PERCENT,
-      value: retainValue.value,
-      title: 'Share of the source kept at the start — higher keeps more structure',
-    }
-  }
-  const held = Math.ceil((holdLayoutPercent * effort) / 100)
-  return {
-    min: MIN_HOLD_LAYOUT_PERCENT,
-    max: MAX_HOLD_LAYOUT_PERCENT,
-    value: holdLayoutPercent,
-    title:
-      held >= effort
-        ? 'Higher stays closer to the source — the layout is held in every step'
-        : `Higher stays closer to the source — the layout is held in the first ${held} of ${effort} steps, the rest are free to change details`,
-  }
-})
 
 // Model picker: local-only list from useCheckpoints (installing happens in
 // the Models dialog). Until the fetch resolves (or if it fails) the dropdown
@@ -1117,7 +1119,11 @@ function onPadding(event: Event): void {
 }
 function onRetain(event: Event): void {
   const value = Number((event.target as HTMLInputElement).value)
-  setParams(holdLayout.value ? { holdLayoutPercent: value } : { retainPercent: value })
+  setParams({ retainPercent: value })
+}
+function onLayoutGuide(event: Event): void {
+  const steps = Number((event.target as HTMLInputElement).value)
+  setParams({ holdLayoutPercent: (steps / refine.value.effort) * 100 })
 }
 function onAutoColor(event: Event): void {
   setParams({ autoColor: (event.target as HTMLInputElement).checked })
@@ -1463,7 +1469,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   white-space: nowrap;
 }
 .band-slider > span {
-  min-width: 42px;
+  min-width: 64px;
 }
 .band-slider input[type='range'] {
   width: 84px;
@@ -1472,7 +1478,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   background: transparent;
 }
 .band-slider b {
-  min-width: 36px;
+  min-width: 40px;
   text-align: right;
   font-weight: normal;
   color: #ddd;
