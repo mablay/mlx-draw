@@ -12,7 +12,7 @@
   Models… jump spans the top, and below it sit the segmented mode switch
   (Generate / Refine / Replace / Blend / Expand — the only place the mode is
   named),
-  the effort field (every mode; blank is auto) with Refine's retain % and
+  the effort field (every mode) with Refine's retain % and
   padding fields, and — reserved for a single selection, shown in Refine —
   the change mask's Grow and Fade sliders, the Protect interior toggle
   (revealing Edge), and the Extend to fit
@@ -34,8 +34,7 @@
   selects on the canvas anew with the scene as context, Blend only the edge
   band of the sprite's mask, both with a fixed recipe; Expand makes the sprite larger: the
   sprite's session frame is drawn anew past the picture's edges, with the
-  same fixed recipe. Effort left blank is auto: the remaining
-  steps at the retain start point in Refine, the whole schedule otherwise.
+  same fixed recipe.
   Submit dispatches the job-generate / job-redraw actions (the MLX backend
   through the generation effect runtime). Replace shows the area's controls
   in the band's place and two buttons instead of one: Patch fills the area
@@ -122,9 +121,8 @@
                 :max="MAX_EFFORT"
                 step="1"
                 aria-label="Effort (steps)"
-                title="Denoise steps — more steps, more detail, longer render; blank = auto"
-                :placeholder="`auto ${autoEffortValue}`"
-                :value="prefs.lastGenerationParams.value.effort ?? ''"
+                title="Denoise steps — more steps, more detail, longer render"
+                :value="effortValue"
                 @input="onEffort($event)"
               />
             </div>
@@ -514,7 +512,6 @@ import {
   panelModeForProvenance,
   redrawVariantForMode,
   refineControlnet,
-  runsFullSchedule,
 } from '@/application/generationModes'
 import type { IconName } from '@/components/icons/iconRegistry'
 import { useJobsStore } from '@/composables/useJobsStore'
@@ -534,7 +531,6 @@ import { extractFlattenedClip } from '@/canvas/render'
 import { expandReadoutLines } from '@/canvas/expandHandles'
 import { EXPAND_ZERO_FRAME_HINT, expandWarningMessage } from '@/canvas/expandPlan'
 import {
-  DEFAULT_EFFORT,
   DEFAULT_PADDING_PERCENT,
   DEFAULT_CONTROLNET_STRENGTH_PERCENT,
   DEFAULT_RETAIN_PERCENT,
@@ -549,9 +545,7 @@ import {
   MAX_RETAIN_PERCENT,
   MIN_EFFORT,
   MIN_RETAIN_PERCENT,
-  autoEffort,
-  clampEffort,
-  schedule,
+  resolveEffort,
 } from '@/backend/quality'
 import { useCheckpoints, type CheckpointOption } from '@/composables/useCheckpoints'
 import { useModelsDialog } from '@/composables/useModelsDialog'
@@ -958,10 +952,9 @@ const tokenOver77 = computed(() =>
     : Math.ceil(prefs.lastGenerationParams.value.prompt.length / 4) > 77,
 )
 
-// Retain % sets the redraw start point; Effort left blank resolves to the
-// fixed schedule's remaining steps there (the whole schedule for generate),
-// shown as the placeholder.
+// Retain % sets the redraw start point, Effort the steps from there.
 // @doc docs/backend/generation.md#redraw-start-point-and-effort
+const effortValue = computed(() => resolveEffort(prefs.lastGenerationParams.value.effort))
 const retainValue = computed(
   () => prefs.lastGenerationParams.value.retainPercent ?? DEFAULT_RETAIN_PERCENT,
 )
@@ -975,14 +968,10 @@ const controlnetActive = computed(
 )
 const controlnetActiveTitle = computed(() => {
   if (controlnetActive.value === 0) return 'How long the ControlNet runs; 0 = off'
-  const total = prefs.lastGenerationParams.value.effort ?? autoEffortValue.value
+  const total = effortValue.value
   const steps = Math.ceil((controlnetActive.value * total) / 100)
   return `The ControlNet runs in the first ${steps} of ${total} steps; the rest are free to change details`
 })
-const autoEffortValue = computed(() =>
-  runsFullSchedule(mode.value) ? schedule.steps : autoEffort(retainValue.value),
-)
-
 // Model picker: local-only list from useCheckpoints (installing happens in
 // the Models dialog). Until the fetch resolves (or if it fails) the dropdown
 // offers the persisted value alone; the persisted default '' shows a
@@ -1021,11 +1010,6 @@ watch(
     const p = sprite.provenance
     const restoredMode = panelModeForProvenance(p)
     const current = prefs.lastGenerationParams.value
-    // Blank effort's value in the restored mode: the whole schedule outside
-    // Refine, the remaining steps at the recorded retain in Refine.
-    const autoAtRestore = runsFullSchedule(restoredMode)
-      ? schedule.steps
-      : autoEffort(p.retainPercent ?? DEFAULT_RETAIN_PERCENT)
     prefs.lastGenerationMode.value = restoredMode
     prefs.lastGenerationParams.value = {
       prompt: p.prompt,
@@ -1051,8 +1035,7 @@ watch(
         : prefs.lastGenerationParams.value.band !== undefined
           ? { band: prefs.lastGenerationParams.value.band }
           : {}),
-      // An effort equal to auto in the restored mode stays auto.
-      ...(p.effort !== undefined && p.effort !== autoAtRestore ? { effort: p.effort } : {}),
+      effort: p.effort ?? current.effort,
       // Provenance does not record auto color; it is a user preference.
       ...(prefs.lastGenerationParams.value.autoColor !== undefined
         ? { autoColor: prefs.lastGenerationParams.value.autoColor }
@@ -1074,7 +1057,6 @@ watch(
     const params = prefs.lastGenerationParams.value
     if (params.paddingPercent === undefined || params.retainPercent === undefined) {
       setParams({
-        ...(params.effort === undefined ? { effort: DEFAULT_EFFORT } : {}),
         ...(params.paddingPercent === undefined ? { paddingPercent: DEFAULT_PADDING_PERCENT } : {}),
         ...(params.retainPercent === undefined ? { retainPercent: DEFAULT_RETAIN_PERCENT } : {}),
       })
@@ -1149,10 +1131,10 @@ function onControlnet(
 ): void {
   setParams({ [key]: Number((event.target as HTMLInputElement).value) })
 }
-// A cleared field returns to auto.
+// A cleared field returns to the default.
 function onEffort(event: Event): void {
   const text = (event.target as HTMLInputElement).value.trim()
-  setParams({ effort: text === '' ? undefined : clampEffort(Number(text)) })
+  setParams({ effort: text === '' ? undefined : resolveEffort(Number(text)) })
 }
 
 async function onDescribe(): Promise<void> {

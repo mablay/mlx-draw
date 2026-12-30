@@ -21,13 +21,13 @@ import { spriteWorldTransform } from '@/canvas/geometry'
 import { compositeThroughMask, createRasterSurface } from '@/canvas/raster'
 import { replaceShape, sceneBoundsInSource, type ReplaceShapeKind } from '@/canvas/replaceMask'
 import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
-import { schedule } from '@/backend/quality'
 import { useCommandStack } from '@/composables/useCommandStack'
 import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useJobsStore } from '@/composables/useJobsStore'
 import { useSessionState } from '@/composables/useSessionState'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import type { CanvasSprite, GenerationParams, SpriteId, Transform } from '@/types/canvas'
+import { DEFAULT_EFFORT } from '@/types/canvas'
 
 const PARAMS: GenerationParams = {
   prompt: 'a cat on the sill',
@@ -226,7 +226,7 @@ export async function runReplaceSubmitSelfCheck(): Promise<CheckResult[]> {
       const sent = FORBIDDEN.filter((name) => name in p)
       check(`${c.label}: no forbidden fields`, sent.length === 0, sent, [])
       const steps = (p.schedule as { steps?: number } | undefined)?.steps
-      check(`${c.label}: full schedule`, steps === schedule.steps, steps, schedule.steps)
+      check(`${c.label}: default effort`, steps === DEFAULT_EFFORT, steps, DEFAULT_EFFORT)
       check(`${c.label}: mask uploaded`, post.hasMask, post.hasMask, true)
 
       const built = replaceShape(source, c.kind, scene)

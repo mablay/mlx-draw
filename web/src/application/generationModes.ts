@@ -66,11 +66,6 @@ export function refineControlnet(params: GenerationParams): RefineControlnet | u
   return { strength: strength / 100, endAt: active / 100 }
 }
 
-/** Whether a mode's effort runs the whole fixed schedule (blank = all its steps). */
-export function runsFullSchedule(mode: GenerationPanelMode): boolean {
-  return mode !== 'refine'
-}
-
 /** The submit button's label while a job of `mode` runs. */
 export function busyLabel(mode: GenerationPanelMode): string {
   switch (mode) {

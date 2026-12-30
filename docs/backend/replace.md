@@ -86,7 +86,7 @@ strip's far end, for kept and redrawn pixels alike, 0 everywhere else. The backe
 With another number of steps each band starts at the step whose noise level
 is closest to that of its step in the 8-step run, but never at step 0,
 which would draw the strip from nothing: with 4 steps at 1, 1, 2, 2 and 3,
-with 20 steps at 5, 8, 11, 14 and 16. A single-step run has no later step,
+with 12 steps at 3, 5, 6, 8 and 9. A single-step run has no later step,
 so its strip is not redrawn.
 
 The hole the ControlNet sees is the change mask alone. Without a strip the

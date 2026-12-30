@@ -58,8 +58,7 @@ whatever width the controls below it need; below it sit the segmented mode
 switch (Generate, Refine, Replace, Blend, Expand — the only place the mode
 is named; [redraw modes](./redraw-modes.md)) with its cells stacked
 vertically, then a column of labeled number inputs: effort (step count in
-every mode; blank is auto, shown as the placeholder: the remaining steps at
-the retain start in Refine, the whole schedule otherwise), and in Refine
+every mode, 1 to 12 and 4 by default), and in Refine
 retain % (share of the source kept at the denoise start; default 70) and
 padding. With exactly one sprite selected a further column holds the
 change mask's band controls in Refine: Grow and Fade sliders, a Protect

@@ -314,11 +314,11 @@ function qualityFixtures(): CheckResult[] {
   }
 
   check(
-    'fixed schedule = exponential@8, offset 20, slope 1',
+    'fixed schedule = exponential, offset 20, slope 1',
     JSON.stringify(schedule) ===
-      JSON.stringify({ kind: 'exponential', steps: 8, timestep_offset: 20, slope: 1 }),
+      JSON.stringify({ kind: 'exponential', timestep_offset: 20, slope: 1 }),
     JSON.stringify(schedule),
-    '{"kind":"exponential","steps":8,"timestep_offset":20,"slope":1}',
+    '{"kind":"exponential","timestep_offset":20,"slope":1}',
   )
   return results
 }

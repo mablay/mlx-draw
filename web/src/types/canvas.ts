@@ -430,8 +430,7 @@ export interface GenerationParams {
   /** Redraw only: share of the source's signal kept at the denoise start, in %;
    *  higher retains more of the source. */
   retainPercent?: number | undefined
-  /** Denoise step count; undefined = auto (generate: the fixed schedule's
-   *  steps; redraw: its remaining steps at the retain start point). */
+  /** Denoise step count; undefined = `DEFAULT_EFFORT`. */
   effort?: number | undefined
   /** Redraw only: restore the source's smooth light and colour after the
    *  decode; undefined = on. */
@@ -486,8 +485,8 @@ export const DEFAULT_RETAIN_PERCENT = 70
 /** UI default for `controlnetStrengthPercent`. */
 export const DEFAULT_CONTROLNET_STRENGTH_PERCENT = 50
 
-/** UI default for `effort` (denoise steps). */
-export const DEFAULT_EFFORT = 8
+/** Default for `effort` (denoise steps), in every mode. */
+export const DEFAULT_EFFORT = 4
 
 export interface GenerationJob {
   id: JobId

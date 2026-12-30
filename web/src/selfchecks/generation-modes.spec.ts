@@ -16,7 +16,6 @@ import {
   panelModeForProvenance,
   redrawVariantForMode,
   refineControlnet,
-  runsFullSchedule,
 } from '@/application/generationModes'
 import { dispatchAction, isAvailable } from '@/application/actions'
 import { createEmptySprite } from '@/canvas/sprite'
@@ -113,11 +112,6 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
   check('no ControlNet when active for 0', controlnet(50, 0), null)
   check('both above 0 use it', controlnet(60, 25), { strength: 0.6, endAt: 0.25 })
   check('the default strength is 50 %', controlnet(undefined, 100), { strength: 0.5, endAt: 1 })
-  check(
-    'blank effort runs the whole schedule outside Refine',
-    (['generate', 'refine', 'replace', 'blend', 'expand'] as const).map(runsFullSchedule),
-    [true, false, true, true, true],
-  )
 
   // The redraw a mode runs (the panel's redraw hotkey and the prompt's
   // keydown): the mode itself, Refine while Generate shows.

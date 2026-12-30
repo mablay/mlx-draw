@@ -5,8 +5,7 @@ the existing picture is kept and the area past its edges is drawn anew from
 the prompt, with the picture as context. The frame can also crop into the
 picture, to limit that context. It uses the backend's fixed
 Replace recipe ([Replace](../backend/replace.md)) with a change mask of its
-own; like Replace it starts from pure noise, so a blank effort runs the
-whole fixed schedule. The busy label reads "Expanding…".
+own; like Replace it starts from pure noise. The busy label reads "Expanding…".
 
 ## The frame
 

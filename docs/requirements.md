@@ -71,7 +71,7 @@ The user wants to generate a new image based on a prompt.
 
 - Requires exactly one selected sprite; it is used to derive native resolution and transformation. The target may be a freshly-created transparent sprite (this is how a placed bbox becomes a generation target).
 - On submission, a new pending sprite is created at the source sprite's transform, appended on top of the stack.
-- Params: prompt, seed, model, effort (denoise step count; blank = auto, the full fixed 8-step schedule).
+- Params: prompt, seed, model, effort (denoise step count, 1 to 12; default 4).
 
 ### Redraw
 
@@ -79,7 +79,7 @@ The user wants some part of the canvas redrawn. Fits well, if the user drafted o
 
 - With one sprite selected: extract the flattened canvas composite clipped to the selected sprite's bounds, at 1MP. Only the change mask may change — the source's alpha mask with an optional band around its edge (grow, fade, a protected interior with an edge ramp), times padding; an empty change mask blocks the submission ([redraw change mask](./frontend/redraw-change-mask.md)). Output is a new sprite at the same transform whose mask is the source's alpha mask together with the band, placed directly above its source inside its group block.
 - With 2+ sprites selected (selection-bbox redraw): the extract covers the selection's combined world bounds; the new pending sprite covers that bbox with an all-white mask (provenance parent null), joining the sources' group block only when they all share one, else landing on top of the stack.
-- Params: prompt, seed, model, padding size (feathered mask retains borders), the change mask's band (single sprite only), retain % (share of the source kept at the denoise start; default 70), effort (denoise step count; blank = auto, the step count the fixed 8-step schedule has left at that start). Raising effort at a high retain keeps the structure while adding detail.
+- Params: prompt, seed, model, padding size (feathered mask retains borders), the change mask's band (single sprite only), retain % (share of the source kept at the denoise start; default 70), effort (denoise step count, 1 to 12; default 4). Raising effort at a high retain keeps the structure while adding detail.
 
 **Submission, undo/redo, and deletion:**
 

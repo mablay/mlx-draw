@@ -21,7 +21,7 @@ different: it keeps the picture and improves it. It has
 
 A diffusion model does not draw line by line. It starts with noise and
 removes some of it in every step, guided by the prompt, until a picture is
-left. MLX Draw uses 8 steps unless the user chooses another number.
+left. The user chooses how many steps with **Effort**; MLX Draw starts with 4.
 
 The early steps settle the large things: what is where, which shapes, which
 light. The late steps only add fine detail.
@@ -32,7 +32,7 @@ the step at which the model takes over decides how much may change:
 - **Early:** hardly anything of the picture is visible, so the model invents.
 - **Late:** almost everything is visible, so the model only touches up.
 
-![The same picture at the start of each of the 8 steps, from almost pure noise to almost clean](images/diffusion-mechanics/steps.webp)
+![The same picture at the start of each step of a run with 8, from almost pure noise to almost clean](images/diffusion-mechanics/steps.webp)
 
 ## Drawing only one part
 

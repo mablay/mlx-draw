@@ -64,7 +64,7 @@ const LEGACY_START_RETAIN_PERCENT = [7, 13, 25, 45, 70, 89, 97, 99]
 
 /**
  * Persisted params may carry the legacy `startAtStep`; it becomes the
- * equivalent Retain % (effort auto). Returns null when nothing changes.
+ * equivalent Retain %. Returns null when nothing changes.
  */
 function migrateGenerationParams(stored: GenerationParams): GenerationParams | null {
   if (!('startAtStep' in stored)) return null

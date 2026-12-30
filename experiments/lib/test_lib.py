@@ -69,7 +69,7 @@ def test_refine_takes_the_controlnet():
 
 def test_replace_draws_the_area_anew_with_a_strip_around_it():
     case = replace_case("a", PICTURE, area(), "hills")
-    request = replace(case, 7)
+    request = replace(case, 7, effort=8)
     assert request.steps == 8 and request.start_sigma is None
     assert request.start_steps is not None and set(np.unique(request.start_steps)) == {0, 2, 3, 4, 5, 6, 8}
     assert case.crop is not None and case.crop[0] < 150 and case.crop[2] > 220
@@ -91,7 +91,7 @@ def test_refused_areas_raise():
 
 
 def test_text_to_image_runs_the_whole_schedule():
-    assert generate("hills", 7).steps == 8
+    assert generate("hills", 7).steps == 4
 
 
 def test_names_sort_by_scene_seed_and_variant():

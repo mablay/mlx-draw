@@ -49,9 +49,6 @@ const commands = {
     const { DEFAULT_RETAIN_PERCENT } = await import('@/types/canvas')
     return redrawSchedule(retain ?? DEFAULT_RETAIN_PERCENT, effort ?? undefined)
   },
-  async fullSchedule() {
-    return (await import('@/backend/quality')).schedule
-  },
   async refineMask({ user, width, height, padding, maskOut }) {
     const { buildChangeMask } = await import('@/canvas/changeMask')
     const { DEFAULT_PADDING_PERCENT } = await import('@/types/canvas')

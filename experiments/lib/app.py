@@ -63,7 +63,7 @@ def job_params(case: Case, seed: int, variant: str, model: str = MODEL, *, retai
                controlnet: TileControl | None = None) -> jobs.GenerationParams:
     """The job the app submits for this case."""
     refines = variant == "refine"
-    # Replace starts from full noise and runs the whole schedule.
+    # Replace starts from full noise.
     plan = _redraw_schedule(retain if refines else 0, effort)
     schedule = plan["schedule"]
     return jobs.GenerationParams(
@@ -78,7 +78,7 @@ def job_params(case: Case, seed: int, variant: str, model: str = MODEL, *, retai
 
 def refine(case: Case, seed: int, *, retain: float | None = None, effort: int | None = None,
            auto_color: bool = False, controlnet: TileControl | None = None) -> Img2ImgRequest:
-    """The app's Refine; `retain` and `effort` default to the panel's (70 %, automatic). `controlnet` holds the layout, for
+    """The app's Refine; `retain` and `effort` default to the panel's (70 %, 4 steps). `controlnet` holds the layout, for
     example `TileControl(strength=0.5, end_at=0.5)`; `App.render` adds its weights."""
     params = job_params(case, seed, "refine", retain=retain, effort=effort, auto_color=auto_color, controlnet=controlnet)
     return jobs._masked_request(params, to_png(case.pixels))

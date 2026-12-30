@@ -132,9 +132,8 @@ differs) and can [hold its layout with the ControlNet](refine-controlnet.md):
   init); values at or below the floor sigma are rejected.
 - **Effort** (`steps`): log-even steps from the start down to the floor —
   more steps add detail; only the start decides how much source survives.
-  The app's *auto* effort is what the fixed 8-step schedule has left at that
-  start (slope 1: its i-th sigma with `8 − i` steps reproduces it from entry
-  i on). Text-to-image uses effort from the full-denoise start; auto is 8.
+  The user chooses it in every mode; the app's default is 4. Text-to-image
+  uses it from the full-denoise start.
 
 ## Mid-step previews (TAESD)
 

@@ -127,6 +127,13 @@ def test_an_empty_prompt_runs(client: TestClient):
     assert events[-2]["type"] == "done"
 
 
+@pytest.mark.parametrize(("steps", "status"), [(0, 422), (1, 200), (12, 200), (13, 422)])
+def test_the_step_count_is_limited(client: TestClient, steps: int, status: int):
+    _install_stub(client, steps=1, delay=0)
+    res = _submit(client, schedule={**EXPONENTIAL_8, "steps": steps})
+    assert res.status_code == status
+
+
 def test_a_missing_prompt_is_rejected(client: TestClient):
     params = {k: v for k, v in VALID_PARAMS.items() if k != "prompt"}
     res = client.post("/jobs", data={"params": json.dumps(params)})
@@ -822,7 +829,7 @@ def test_memory_is_planned_for_the_controlnet_only_when_used(
 
 @pytest.mark.parametrize(
     ("steps", "end_at", "covered"),
-    [(8, 0.5, 4), (4, 0.5, 2), (5, 0.5, 3), (8, 1.0, 8), (1, 0.1, 1), (20, 0.05, 1)],
+    [(8, 0.5, 4), (4, 0.5, 2), (5, 0.5, 3), (8, 1.0, 8), (1, 0.1, 1), (12, 0.05, 1)],
 )
 def test_end_at_is_a_share_of_the_steps(steps: int, end_at: float, covered: int):
     from mlxdraw_backend.core.jobs import _masked_request  # pyright: ignore[reportPrivateUsage]

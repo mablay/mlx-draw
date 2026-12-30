@@ -212,7 +212,7 @@ class ScheduleParams(_Strict):
     """
 
     kind: Literal["normal", "exponential"]
-    steps: int = Field(ge=1, le=20)
+    steps: int = Field(ge=1, le=12)
     timestep_offset: int = Field(
         default=0,
         ge=0,

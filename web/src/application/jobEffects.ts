@@ -81,7 +81,7 @@ import { submitJob, type JobHandle, type SubmitJobArgs } from '@/backend/jobs'
 import {
   MAX_RETAIN_PERCENT,
   MIN_RETAIN_PERCENT,
-  clampEffort,
+  resolveEffort,
   redrawSchedule,
   schedule,
 } from '@/backend/quality'
@@ -344,7 +344,7 @@ function formatJobFailure(err: unknown): string {
 
 /**
  * Redraw's Retain % (clamped, default when absent) and the schedule it
- * resolves to with the requested effort (undefined = auto).
+ * resolves to with the requested effort.
  * @doc docs/backend/generation.md#redraw-start-point-and-effort
  */
 function resolveRedrawSchedule(params: GenerationParams): {
@@ -824,8 +824,7 @@ function submitGenerate(targetSpriteId: SpriteId, params: GenerationParams): Gen
         model: params.model,
         prompt: params.prompt,
         seed,
-        // Effort left blank (auto) runs the whole fixed schedule.
-        schedule: { ...schedule, steps: clampEffort(params.effort) ?? schedule.steps },
+        schedule: { ...schedule, steps: resolveEffort(params.effort) },
         width: dims.width,
         height: dims.height,
         sfw: useUiPrefs().sfwMode.value,
@@ -1044,8 +1043,7 @@ async function submitReplace(
     return { submitted: false, reason: 'Source sprite not found' }
   }
 
-  // Replace starts from pure noise: blank effort runs the whole schedule.
-  const steps = clampEffort(params.effort) ?? schedule.steps
+  const steps = resolveEffort(params.effort)
   const seed = resolveSeed(params)
   useUiPrefs().lastGenerationParams.value = { ...params, seed }
 
@@ -1158,9 +1156,7 @@ async function submitExpand(
     return { submitted: false, reason: 'Source sprite not found' }
   }
 
-  // Expand starts from pure noise in the hole: blank effort runs the whole
-  // schedule.
-  const steps = clampEffort(params.effort) ?? schedule.steps
+  const steps = resolveEffort(params.effort)
   const seed = resolveSeed(params)
   useUiPrefs().lastGenerationParams.value = { ...params, seed }
 

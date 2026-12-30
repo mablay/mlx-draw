@@ -26,7 +26,6 @@ import { planExpand, type ExpandPlan } from '@/canvas/expandPlan'
 import { spriteWorldTransform } from '@/canvas/geometry'
 import { compositeThroughMask, createRasterSurface } from '@/canvas/raster'
 import { assembleSprite, createCanvasSpriteTriplet } from '@/canvas/sprite'
-import { schedule } from '@/backend/quality'
 import { useCommandStack } from '@/composables/useCommandStack'
 import { useDocumentStore } from '@/composables/useDocumentStore'
 import { useExpandFrame } from '@/composables/useExpandFrame'
@@ -40,6 +39,7 @@ import type {
   SpriteMargins,
   Transform,
 } from '@/types/canvas'
+import { DEFAULT_EFFORT } from '@/types/canvas'
 
 const PARAMS: GenerationParams = {
   prompt: 'a meadow under the sky',
@@ -293,7 +293,7 @@ export async function runExpandSubmitSelfCheck(): Promise<CheckResult[]> {
       const sent = FORBIDDEN.filter((name) => name in p)
       check(`${c.label}: no forbidden fields`, sent.length === 0, sent, [])
       const steps = (p.schedule as { steps?: number } | undefined)?.steps
-      check(`${c.label}: full schedule`, steps === schedule.steps, steps, schedule.steps)
+      check(`${c.label}: default effort`, steps === DEFAULT_EFFORT, steps, DEFAULT_EFFORT)
       check(`${c.label}: mask uploaded`, post.hasMask, post.hasMask, true)
       check(
         `${c.label}: extract and mask at the render size`,
@@ -380,12 +380,12 @@ export async function runExpandSubmitSelfCheck(): Promise<CheckResult[]> {
           recorded.variant === 'expand' &&
           JSON.stringify(recorded.expand) === JSON.stringify(e) &&
           recorded.parent === source.id &&
-          recorded.effort === schedule.steps &&
+          recorded.effort === DEFAULT_EFFORT &&
           recorded.band === undefined &&
           recorded.retain === undefined &&
           recorded.padding === undefined,
         recorded,
-        { variant: 'expand', expand: e, parent: source.id, effort: schedule.steps },
+        { variant: 'expand', expand: e, parent: source.id, effort: DEFAULT_EFFORT },
       )
       const label = jobs.activeJob.value?.variant
       check(`${c.label}: the active job carries the variant`, label === 'expand', label, 'expand')

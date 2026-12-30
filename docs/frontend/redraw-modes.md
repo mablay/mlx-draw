@@ -113,8 +113,7 @@ extract. Undo,
 cancellation, failure and settlement work as for Refine; the busy labels
 read "Replacing…" and "Blending…".
 
-A blank effort runs the whole fixed schedule, since Replace and Blend start
-from pure noise. Selecting a result restores the mode and parameters it was
+Replace and Blend start from pure noise. Selecting a result restores the mode and parameters it was
 made with.
 
 ## Seeing the change before submitting
