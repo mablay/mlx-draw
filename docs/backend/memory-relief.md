@@ -13,8 +13,8 @@ object removal. The safety detector and the preview decoder are too small to
 matter and stay.
 
 A model that is in use is never released. A generation job uses its
-checkpoint, and the ControlNet for a Replace job, from the moment it needs
-them until the job ends.
+checkpoint, and the ControlNet for Replace or for a Refine that asks for it,
+from the moment it needs them until the job ends.
 
 Pressure, idle time and other models release a model as a whole. A generation
 job can also release parts of its own checkpoint ([the budget](#the-budget)).

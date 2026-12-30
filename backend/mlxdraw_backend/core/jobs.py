@@ -29,6 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import mlx.core as mx
 import numpy as np
 from PIL import Image
 
@@ -40,7 +41,12 @@ from ..imaging.pixels import (
 )
 from ..models.assets import TAESD_DECODER_SPEC, AssetError, ensure_asset
 from ..pipeline.bundle import text_conditioning
-from ..pipeline.controlnet import download_controlnet_weights, load_controlnet
+from ..pipeline.controlnet import (
+    CONTROL_TYPE_TILE,
+    ControlSpec,
+    download_controlnet_weights,
+    load_controlnet,
+)
 from ..pipeline.fp16_vae import cast_vae_fp16, restore_fp32
 from ..pipeline.inpaint import (
     encode_composite,
@@ -133,6 +139,15 @@ def error_payload(exc: BaseException) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
+class TileControl:
+    """Refine guided by its own source through the union ControlNet's tile
+    slot (@doc docs/backend/refine-controlnet.md)."""
+
+    strength: float
+    end_at: float  # share of the steps: step i runs with it while i / steps < end_at
+
+
+@dataclass(frozen=True)
 class GenerationParams:
     """Validated, mode-resolved generation request (core-layer shape)."""
 
@@ -162,6 +177,14 @@ class GenerationParams:
     # replace only: the strip PNG at the extract's size, kept picture that
     # joins the redraw late (@doc docs/backend/replace.md#the-strip).
     strip_png: bytes | None = None
+    controlnet: TileControl | None = None  # refine only
+
+    @property
+    def uses_controlnet(self) -> bool:
+        """Replace always runs with the ControlNet, Refine only on request."""
+        return self.mode == "redraw" and (
+            self.variant == "replace" or self.controlnet is not None
+        )
 
 
 class Job:
@@ -253,6 +276,10 @@ def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequ
     with linear ramps feathering all four image edges (the feather comes from
     the request or the server default). The mask sets both the step from
     which each block is redrawn and how strongly the result is pasted.
+
+    A requested ControlNet comes without its weights (`net` is None): the
+    caller adds them right before sampling, so that the encode runs without
+    them in memory.
     """
     pixels = png_to_pixels01(extract_png)
     height, width = pixels.shape[:2]
@@ -286,6 +313,16 @@ def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequ
     start_sigma = params.start_sigma
     if start_sigma is None and params.schedule_kind == "exponential":
         start_sigma = REDRAW_DEFAULT_START_SIGMA
+    control = None
+    if params.controlnet is not None:
+        shown = model_input(pixels, params.auto_color).astype(np.float32)
+        control = ControlSpec(
+            net=None,
+            conditions=[mx.array(shown[None])],
+            control_types=[CONTROL_TYPE_TILE],
+            scale=params.controlnet.strength,
+            end=params.controlnet.end_at,
+        )
     return Img2ImgRequest(
         pixels=pixels,
         mask=mask,
@@ -301,6 +338,7 @@ def _masked_request(params: GenerationParams, extract_png: bytes) -> Img2ImgRequ
         start_sigma=start_sigma,
         preview_steps=frozenset(params.preview_steps),
         auto_color=params.auto_color,
+        control=control,
     )
 
 
@@ -337,7 +375,7 @@ def _run_generation(
         if source_score >= BLOCK_THRESHOLD:
             raise NsfwBlockedError("source", source_score)
     memory = job.memory or manager.job_memory(params, extract_png)
-    if params.variant == "replace":
+    if params.uses_controlnet:
         manager.keep_controlnet()
     if models.resident_bundle(params.model) is None:
         memory.before_load(None)
@@ -431,8 +469,11 @@ def _run_generation(
         )
         job.stop_if_cancelled()
         memory.before_sampling(bundle)
-        if request is None:  # loads the ControlNet, which the encode did not need
+        # The ControlNet is loaded only now: the encode did not need it.
+        if request is None:
             request = _replace_request(params, extract_png, manager)
+        elif request.control is not None:
+            request.control.net = manager.require_controlnet()
         request.latent = latent
         request.conditioning = conditioning
         result = render_img2img(
@@ -491,8 +532,8 @@ class JobManager:
         # SFW detector: loaded on first SFW job, swap-able in tests.
         self.detector_loader: Callable[[], NsfwScorer] = load_detector
         self._detector: NsfwScorer | None = None
-        # Union ControlNet: loaded on the first Replace job (a Refine job never
-        # loads it), swap-able in tests.
+        # Union ControlNet: loaded on the first job that uses it, swap-able in
+        # tests.
         self.controlnet_loader: Callable[[], Any] = _load_cached_controlnet
         self._controlnet: Any = None
         # A job is one session of the group it shares with the checkpoints.
@@ -516,12 +557,11 @@ class JobManager:
         width, height = params.width or 0, params.height or 0
         if extract_png is not None:
             width, height = Image.open(io.BytesIO(extract_png)).size
-        replaces = params.mode == "redraw" and params.variant == "replace"
         return JobMemory(
             self.keeper,
             self.group,
             width * height / 1024**2,
-            controlnet=self._controlnet_holding if replaces else None,
+            controlnet=self._controlnet_holding if params.uses_controlnet else None,
             full_precision_vae=params.model in self.overflowing_vaes,
         )
 
@@ -554,7 +594,7 @@ class JobManager:
             except AssetError as exc:
                 raise JobError(
                     "asset_not_ready",
-                    "Replace needs the union ControlNet, which is not downloaded yet "
+                    "This redraw needs the union ControlNet, which is not downloaded yet "
                     f"(support asset 'controlnet'): {exc}",
                 ) from None
         self.group.mark(self._controlnet_holding)

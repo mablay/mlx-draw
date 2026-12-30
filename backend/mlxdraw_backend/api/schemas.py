@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..core.jobs import GenerationParams
+from ..core.jobs import GenerationParams, TileControl
 from ..pipeline.schedules import sdxl_sigmas, sigma_at
 
 
@@ -232,6 +232,16 @@ class LoraParams(_Strict):
     strength: float = Field(ge=0, le=1.5)
 
 
+class ControlNetParams(_Strict):
+    """The ControlNet of a Refine redraw; `tile` keeps the source's layout."""
+
+    type: Literal["tile"]
+    strength: float = Field(gt=0, le=1.5)
+    # Share of the steps, from the first one on: step i (from 0) runs with
+    # the ControlNet while i / steps < end_at.
+    end_at: float = Field(gt=0, le=1)
+
+
 class PreviewParams(_Strict):
     """1-based step indices to preview at; strictly increasing, each < steps."""
 
@@ -275,6 +285,10 @@ class JobParams(_Strict):
     # how strongly the new pixel covers the old one;
     # @doc docs/backend/replace.md#reading-the-change-mask).
     variant: Literal["refine", "replace"] | None = None
+    # refine only: hold the layout with the source as the ControlNet's picture
+    # (@doc docs/backend/refine-controlnet.md). A missing field
+    # means without, and then the ControlNet need not be downloaded.
+    controlnet: ControlNetParams | None = None
     preview: PreviewParams | None = None
     # SFW screening of the redraw source, the per-step previews and the final
     # image (@doc docs/backend/sfw-screening.md). A missing field means off.
@@ -294,8 +308,10 @@ class JobParams(_Strict):
                 problems.append("auto_color is only accepted in redraw mode")
             if self.variant is not None:
                 problems.append("variant is only accepted in redraw mode")
+            if self.controlnet is not None:
+                problems.append("controlnet is only accepted in redraw mode")
         elif self.variant == "replace":
-            for name in ("feather", "start_sigma", "auto_color"):
+            for name in ("feather", "start_sigma", "auto_color", "controlnet"):
                 if getattr(self, name) is not None:
                     problems.append(
                         f"{name} is not accepted for the replace variant (its recipe fixes it)"
@@ -349,6 +365,9 @@ class JobParams(_Strict):
             auto_color=self.auto_color is True,
             sfw=self.sfw,
             variant=self.variant or "refine",
+            controlnet=TileControl(self.controlnet.strength, self.controlnet.end_at)
+            if self.controlnet is not None
+            else None,
             preview_steps=tuple(
                 self.preview.at
                 if self.preview is not None

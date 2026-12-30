@@ -107,6 +107,7 @@ class LcmSampler:
                 xc, timestep, encoder_x=conditioning, text_time=text_time
             )
         control.check_shape(xc.shape)
+        assert control.net is not None  # set before sampling
         down, mid = control.net(
             xc,
             timestep,

@@ -685,12 +685,10 @@ def test_replace_job_builds_the_fixed_recipe(client: TestClient, monkeypatch: py
     assert cond[0, 500, 500].max() == 0.0 and cond[0, 100, 100].max() > 0.0
 
 
-def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+def _capture_render(manager: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The default runner without models: what reaches the render and the encode."""
     import mlxdraw_backend.core.jobs as jobs_mod
 
-    manager = cast(Any, client.app).state.jobs
-    loads: list[int] = []
-    manager.controlnet_loader = lambda: loads.append(1)
     seen: dict[str, Any] = {}
 
     def fake_render(bundle: Any, request: Any, previewer: Any = None, hooks: Any = None):
@@ -702,16 +700,150 @@ def test_refine_job_never_loads_the_controlnet(client: TestClient, monkeypatch: 
             preservation={"preserved_max_abs_diff": 0.0, "masked_mean_abs_diff": 0.0},
         )
 
+    def fake_encode(bundle: Any, pixels: np.ndarray) -> str:
+        seen["encoded"] = pixels
+        seen["loaded_at_encode"] = manager._controlnet is not None
+        return "latent"
+
     monkeypatch.setattr(manager.models, "get_bundle", lambda model: stub_bundle())
     monkeypatch.setattr(jobs_mod, "text_conditioning", lambda bundle, prompt: ())
     monkeypatch.setattr(manager, "_ensure_lora", lambda params, bundle, memory: None)
     monkeypatch.setattr(jobs_mod, "render_img2img", fake_render)
-    monkeypatch.setattr(jobs_mod, "encode_composite", lambda bundle, pixels: "latent")
-    res = _submit_files(client, mode="redraw", width=None, height=None, _extract=_png(1024, 1024))
+    monkeypatch.setattr(jobs_mod, "encode_composite", fake_encode)
+    return seen
+
+
+def _refine(client: TestClient, extract: bytes, **overrides: Any) -> list[Any]:
+    res = _submit_files(
+        client, mode="redraw", width=None, height=None, _extract=extract, **overrides
+    )
     assert res.status_code == 200
-    _stream_events(client, res.json()["job_id"])
-    assert loads == []
+    return _stream_events(client, res.json()["job_id"])
+
+
+TILE: dict[str, Any] = {"type": "tile", "strength": 0.5, "end_at": 0.5}
+
+
+def _not_downloaded() -> Any:
+    from mlxdraw_backend.models.assets import AssetError
+
+    raise AssetError("not downloaded")
+
+
+def test_refine_without_the_field_never_touches_the_controlnet(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    manager = cast(Any, client.app).state.jobs
+    calls: list[int] = []
+    manager.controlnet_loader = lambda: calls.append(1) or _not_downloaded()
+    seen = _capture_render(manager, monkeypatch)
+    events = _refine(client, _png(1024, 1024))
+    assert events[-2]["type"] == "done"
+    assert calls == []
     assert seen["request"].control is None and seen["request"].start_steps is not None
+
+
+@pytest.mark.parametrize("auto_color", [False, True])
+def test_refine_controlnet_sees_what_the_model_sees(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, auto_color: bool
+):
+    import io
+
+    from PIL import Image
+
+    from mlxdraw_backend.pipeline.controlnet import CONTROL_TYPE_TILE
+
+    manager = cast(Any, client.app).state.jobs
+    loads: list[int] = []
+    sentinel = object()
+    manager.controlnet_loader = lambda: loads.append(1) or sentinel
+    seen = _capture_render(manager, monkeypatch)
+    # a hazy picture: auto-color raises its contrast before the model sees it
+    ramp = np.linspace(100, 160, 1024).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(np.broadcast_to(ramp[None, :, None], (1024, 1024, 3))).save(buf, "PNG")
+    for seed in (1, 2):
+        controlnet = {**TILE, "strength": 0.6, "end_at": 0.25}
+        events = _refine(
+            client, buf.getvalue(), seed=seed, auto_color=auto_color, controlnet=controlnet
+        )
+        assert events[-2]["type"] == "done"
+        if seed == 1:
+            assert not seen["loaded_at_encode"]  # read only when sampling starts
+    assert loads == [1]  # loaded once, kept
+    control = seen["request"].control
+    assert control.net is sentinel
+    assert list(control.control_types) == [CONTROL_TYPE_TILE]
+    assert (control.scale, control.start, control.end) == (0.6, 0.0, 0.25)
+    shown = np.asarray(control.conditions[0])
+    assert shown.shape == (1, 1024, 1024, 3)
+    assert np.array_equal(shown[0], seen["encoded"].astype(np.float32))
+    assert bool(np.ptp(shown) > 0.5) is auto_color
+
+
+def test_refine_with_a_missing_controlnet_is_a_typed_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    manager = cast(Any, client.app).state.jobs
+    manager.controlnet_loader = _not_downloaded
+    seen = _capture_render(manager, monkeypatch)
+    last = _refine(client, _png(1024, 1024), controlnet=TILE)[-1]
+    assert (last["type"], last["code"]) == ("error", "asset_not_ready")
+    assert "union ControlNet" in last["message"] and "Replace" not in last["message"]
+    assert "request" not in seen  # never rendered without it
+
+
+@pytest.mark.parametrize(
+    ("overrides", "planned"),
+    [({}, False), ({"controlnet": TILE}, True), ({"variant": "replace"}, True)],
+)
+def test_memory_is_planned_for_the_controlnet_only_when_used(
+    client: TestClient, overrides: dict[str, Any], planned: bool
+):
+    manager = cast(Any, client.app).state.jobs
+    params = JobParams.model_validate({**REDRAW, **overrides}).to_params()
+    memory = manager.job_memory(params, _png(1024, 1024))
+    assert (memory._controlnet is manager._controlnet_holding) is planned
+
+
+@pytest.mark.parametrize(
+    ("steps", "end_at", "covered"),
+    [(8, 0.5, 4), (4, 0.5, 2), (5, 0.5, 3), (8, 1.0, 8), (1, 0.1, 1), (20, 0.05, 1)],
+)
+def test_end_at_is_a_share_of_the_steps(steps: int, end_at: float, covered: int):
+    from mlxdraw_backend.core.jobs import _masked_request  # pyright: ignore[reportPrivateUsage]
+
+    params = JobParams.model_validate(
+        {
+            **REDRAW,
+            "schedule": {**EXPONENTIAL_8, "steps": steps},
+            "controlnet": {**TILE, "end_at": end_at},
+        }
+    ).to_params()
+    control = _masked_request(params, _png(1024, 1024)).control
+    assert control is not None
+    assert [control.active(i, steps) for i in range(steps)] == [i < covered for i in range(steps)]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "needle"),
+    [
+        ({"mode": "generate", "width": 1024, "height": 1024}, "only accepted in redraw mode"),
+        ({"variant": "replace"}, "controlnet is not accepted for the replace"),
+        ({"controlnet": {**TILE, "type": "depth"}}, "tile"),
+        ({"controlnet": {**TILE, "strength": 0}}, "greater than 0"),
+        ({"controlnet": {**TILE, "strength": 1.6}}, "less than or equal to 1.5"),
+        ({"controlnet": {**TILE, "end_at": 0}}, "greater than 0"),
+        ({"controlnet": {**TILE, "end_at": 1.1}}, "less than or equal to 1"),
+        ({"controlnet": {"type": "tile"}}, "Field required"),
+    ],
+)
+def test_controlnet_param_rules_422(client: TestClient, overrides: dict[str, Any], needle: str):
+    _install_stub(client)
+    res = _submit(client, **{**REDRAW, "controlnet": TILE, **overrides})
+    assert res.status_code == 422
+    assert res.json()["error"]["code"] == "invalid_params"
+    assert needle in json.dumps(res.json())
 
 
 @pytest.mark.parametrize("stage", ["load", "lora", "prompt", "encode", "decode", "done"])

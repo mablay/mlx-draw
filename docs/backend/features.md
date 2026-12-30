@@ -7,7 +7,7 @@ enables them:
 | --- | --- | --- |
 | `captions` (sprite names, Describe) | Qwen3.5 VLM | 1.75 GB |
 | `voice` (voice prompt) | Qwen3-ASR | 1.01 GB |
-| `replace` (Replace, Blend, Expand) | union ControlNet | 2.51 GB |
+| `replace` (Replace, Blend, Expand, Refine with the ControlNet) | union ControlNet | 2.51 GB |
 | `turn3d` (3D Turn) | MoGe-3 | 5.00 GB |
 
 `POST /features/enable` takes a list of features, remembers them in a small
@@ -21,6 +21,9 @@ available without enabling it.
 
 `GET /models` lists every feature with its status, the size of the download
 and the bytes received so far. A queued model counts as downloading.
+
+Refine needs none of them, unless its request asks for the
+[ControlNet](refine-controlnet.md).
 
 No request downloads one of these models by itself: until it is present, the
 endpoint that needs it answers with its typed "unavailable" error.

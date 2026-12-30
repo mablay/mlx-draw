@@ -165,8 +165,9 @@ matters:
 
 The union ControlNet (2.5 GB) is a support asset like the DMD2 LoRA
 ([model management](model-management.md)), downloaded once the user enables
-the `replace` [feature](features.md). The first Replace job loads it
+the `replace` [feature](features.md). The first job that uses it loads it
 from the cache; it then stays resident beside the checkpoint
 ([GPU memory](memory.md)) until it is released
-([memory relief](memory-relief.md)). A Refine job never loads it. While the asset is
-not downloaded, a Replace job ends with `asset_not_ready`, naming the asset.
+([memory relief](memory-relief.md)). Besides Replace, only a Refine that
+[asks for it](refine-controlnet.md) uses it. While the asset is not
+downloaded, such a job ends with `asset_not_ready`, naming the asset.

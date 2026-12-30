@@ -15,6 +15,7 @@ from typing import Any
 import mlx.core as mx
 import numpy as np
 from mlxdraw_backend.core import jobs
+from mlxdraw_backend.core.jobs import TileControl
 from mlxdraw_backend.core.prompt_cache import PromptCache
 from mlxdraw_backend.core.settings import Settings
 from mlxdraw_backend.imaging.pixels import png_to_mask01, png_to_pixels01
@@ -58,7 +59,8 @@ def _redraw_schedule(retain: float | None, effort: int | None) -> dict[str, Any]
 
 
 def job_params(case: Case, seed: int, variant: str, model: str = MODEL, *, retain: float | None = None,
-               effort: int | None = None, auto_color: bool = False) -> jobs.GenerationParams:
+               effort: int | None = None, auto_color: bool = False,
+               controlnet: TileControl | None = None) -> jobs.GenerationParams:
     """The job the app submits for this case."""
     refines = variant == "refine"
     # Replace starts from full noise and runs the whole schedule.
@@ -70,14 +72,15 @@ def job_params(case: Case, seed: int, variant: str, model: str = MODEL, *, retai
         slope=schedule["slope"], lora_asset=LORA[0], lora_strength=LORA[1], width=None, height=None, feather=None,
         start_sigma=plan["startSigma"] if refines else None, preview_steps=(), auto_color=auto_color,
         mask_png=to_png(case.mask), variant=variant,
-        strip_png=None if refines or case.strip is None else to_png(case.strip),
+        strip_png=None if refines or case.strip is None else to_png(case.strip), controlnet=controlnet,
     )
 
 
 def refine(case: Case, seed: int, *, retain: float | None = None, effort: int | None = None,
-           auto_color: bool = False) -> Img2ImgRequest:
-    """The app's Refine; `retain` and `effort` default to the panel's (70 %, automatic)."""
-    params = job_params(case, seed, "refine", retain=retain, effort=effort, auto_color=auto_color)
+           auto_color: bool = False, controlnet: TileControl | None = None) -> Img2ImgRequest:
+    """The app's Refine; `retain` and `effort` default to the panel's (70 %, automatic). `controlnet` holds the layout, for
+    example `TileControl(strength=0.5, end_at=0.5)`; `App.render` adds its weights."""
+    params = job_params(case, seed, "refine", retain=retain, effort=effort, auto_color=auto_color, controlnet=controlnet)
     return jobs._masked_request(params, to_png(case.pixels))
 
 

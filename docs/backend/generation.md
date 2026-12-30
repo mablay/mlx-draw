@@ -93,7 +93,8 @@ cfg is 1: a single positive UNet pass per step.
 ## Masked redraw conditioning
 
 There is no UNet concat conditioning path for base SDXL (4 latent channels);
-Refine holds and releases blocks of the latent ([Replace](replace.md) differs):
+Refine holds and releases blocks of the latent ([Replace](replace.md)
+differs) and can [hold its layout with the ControlNet](refine-controlnet.md):
 
 - **Held blocks**: before every model call they are set to the composite
   latent plus the *fixed* seed noise (one tensor, not a per-step draw) at

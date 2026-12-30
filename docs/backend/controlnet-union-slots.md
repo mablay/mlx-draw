@@ -70,6 +70,9 @@ smaller scribble scale, and compare against a small Retain.
 Slot 7 alone, at strength 0.5 from full noise with a solid mask, is what the
 Replace redraw uses; see [replace](replace.md).
 
+The tile slot (6) alone, with the source as its picture, keeps the layout of a
+Refine; see [Refine with the ControlNet](refine-controlnet.md).
+
 ## Sources
 
 - Model card: huggingface.co/xinsir/controlnet-union-sdxl-1.0 (no slot list).

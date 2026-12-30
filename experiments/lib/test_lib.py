@@ -20,7 +20,7 @@ import pytest
 from mlxdraw_backend.pipeline.render import Img2ImgRequest
 from PIL import Image
 
-from lib.app import App, generate, refine, replace
+from lib.app import App, TileControl, generate, refine, replace
 from lib.areas import Case, expand_case, refine_case, replace_case
 from lib.film import film, plan
 from lib.naming import BY_SCENE, picture_path
@@ -57,6 +57,14 @@ def test_refine_uses_the_panels_defaults():
     assert (request.steps, request.timestep_offset, request.schedule_kind) == (4, 20, "exponential")
     assert request.start_sigma == pytest.approx(1.0202, abs=1e-4)
     assert request.mask[0, 0] < 0.01 and request.mask[request.mask.shape[0] // 2, request.mask.shape[1] // 2] == 1
+
+
+def test_refine_takes_the_controlnet():
+    case = refine_case("a", PICTURE, "hills")
+    assert refine(case, 7).control is None
+    control = refine(case, 7, retain=0, effort=8, controlnet=TileControl(strength=0.5, end_at=0.5)).control
+    assert control is not None and (control.scale, control.end) == (0.5, 0.5)
+    assert np.array_equal(np.asarray(control.conditions[0])[0], refine(case, 7).pixels)
 
 
 def test_replace_draws_the_area_anew_with_a_strip_around_it():

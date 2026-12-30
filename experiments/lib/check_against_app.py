@@ -1,4 +1,5 @@
-"""Renders a Refine, a Replace and an Expand through the app's own job and through this library; both must be identical.
+"""Renders a Refine, one with the ControlNet, a Replace and an Expand through the app's own job and through this library; both
+must be identical.
 
     uv run --directory backend python ../experiments/lib/check_against_app.py
 
@@ -23,7 +24,7 @@ from mlxdraw_backend.imaging.pixels import pixels01_to_png, png_to_pixels01
 from mlxdraw_backend.models.manager import ModelManager
 from PIL import Image, ImageDraw
 
-from lib.app import App, job_params, refine, replace, to_png
+from lib.app import App, TileControl, job_params, refine, replace, to_png
 from lib.areas import Case, expand_case, refine_case, replace_case
 
 SEED = 101
@@ -55,20 +56,23 @@ def main() -> int:
     area = np.zeros((640, 960), np.float32)
     area[60:240, 610:790] = 1
     prompt = "photo of green hills under a soft evening sky, warm sun low above the ridge"
+    whole = refine_case("refine", picture, prompt)
+    tile = {"retain": 0, "effort": 8, "auto_color": True, "controlnet": TileControl(strength=0.5, end_at=0.5)}
     checks = [
-        ("refine", refine_case("refine", picture, prompt), "refine", refine),
-        ("replace", replace_case("replace", picture, area, prompt), "replace", replace),
-        ("expand", expand_case("expand", picture, prompt, right=320), "replace", replace),
+        ("refine", whole, "refine", refine, {}),
+        ("refine with ControlNet", whole, "refine", refine, tile),
+        ("replace", replace_case("replace", picture, area, prompt), "replace", replace, {}),
+        ("expand", expand_case("expand", picture, prompt, right=320), "replace", replace, {}),
     ]
     app = App()
-    ours = {name: png_to_pixels01(pixels01_to_png(app.render(recipe(case, SEED)))) for name, case, _, recipe in checks}
+    ours = {name: png_to_pixels01(pixels01_to_png(app.render(recipe(case, SEED, **settings)))) for name, case, _, recipe, settings in checks}
     del app  # the job runs in its own thread and cannot use a model loaded in this one
     mx.clear_cache()
     manager = JobManager(ModelManager(Settings.from_env()))
     failed = False
-    for name, case, variant, _ in checks:
+    for name, case, variant, _, settings in checks:
         began = time.time()
-        theirs = through_job(manager, job_params(case, SEED, variant), case)
+        theirs = through_job(manager, job_params(case, SEED, variant, **settings), case)
         difference = float(np.abs(theirs - ours[name]).max() * 255)
         failed |= difference > 0
         print(f"{name}: largest difference {difference:.0f} levels ({time.time() - began:.1f}s in the app's job)", flush=True)

@@ -374,9 +374,11 @@ class ControlSpec:
     at the last step, 2 reaches zero at half the steps and stays there. A step
     whose factor is 0 skips the ControlNet pass. With the log-even schedule,
     linear in step is linear in log sigma.
+
+    net may be None while a request is prepared; sampling needs it set.
     """
 
-    net: ControlNet
+    net: ControlNet | None
     conditions: Sequence[Any]
     control_types: Sequence[int]
     scale: float | Sequence[float] = 1.0

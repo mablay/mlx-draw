@@ -52,7 +52,12 @@ auto_color      redraw optional boolean, default false: keep the source's
                 light and colour (auto-color.md)
 variant         redraw optional: refine (the default) keeps the content and
                 improves it; replace draws the change mask's area anew and
-                rejects feather, start_sigma and auto_color (replace.md)
+                rejects feather, start_sigma, auto_color and controlnet
+                (replace.md)
+controlnet      Refine only, optional: { type: tile, strength, end_at }
+                holds the source's layout (refine-controlnet.md).
+                strength above 0 up to 1.5; end_at above 0 up to 1, the
+                share of the steps it runs in
 start_sigma     redraw and exponential only: the schedule's first sigma
                 (≥ sigma_max = full denoise; must exceed the floor sigma);
                 schedule.steps steps run from it to the floor
@@ -83,8 +88,9 @@ One WebSocket per job carries the event sequence:
 - `done` — the final image. Its `memory` field reports the job's memory
   peaks and what was done to fit the [budget](memory-relief.md#the-budget).
 - `error {code, message}` — typed codes for unsupported architecture, bad
-  params, size-contract violations, and `sfw_unavailable` (SFW is on but the
-  detector asset is not ready).
+  params, size-contract violations, `asset_not_ready` (the job needs the
+  ControlNet and it is not downloaded), and `sfw_unavailable` (SFW is on but
+  the detector asset is not ready).
 - `blocked {code, stage, message}` — SFW screening ended the job (stage
   `source`, `step` or `final`); a terminal event like `done`/`error`/
   `cancelled`, with nothing delivered ([sfw-screening](sfw-screening.md)).
