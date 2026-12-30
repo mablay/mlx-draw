@@ -37,7 +37,7 @@ import { isMaskMode } from '@/types/brush'
 import type { SpriteId } from '@/types/canvas'
 import type { Action } from '@/types/action'
 import { currentGenerationParams, dispatchAction, isAvailable } from '@/application/actions'
-import { redrawVariantForMode } from '@/application/generationModes'
+import { needsControlnet, redrawVariantForMode } from '@/application/generationModes'
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useDescribe } from '@/composables/useDescribe'
 import { useJobsStore } from '@/composables/useJobsStore'
@@ -276,15 +276,17 @@ function ignoringRepeat(binding: HotkeyBinding): HotkeyBinding {
 }
 
 /**
- * The redraw binding also answers while the shown mode needs the Replace
+ * The redraw binding also answers while the redraw needs the Replace
  * feature and it is not enabled: it then opens the feature dialog.
  */
 function redrawBinding(...args: Parameters<typeof bindingFor>): HotkeyBinding {
   const binding = bindingFor(...args)
   const lacksFeature = (): boolean => {
     const status = featureStatus('replace')
+    const prefs = useUiPrefs()
+    const params = prefs.lastGenerationParams.value
     return (
-      redrawVariantForMode(useUiPrefs().lastGenerationMode.value) !== 'refine' &&
+      needsControlnet(redrawVariantForMode(prefs.lastGenerationMode.value), params) &&
       useSessionState().selectedSpriteIds.value.size > 0 &&
       status !== 'ready' &&
       status !== 'unknown'

@@ -6,7 +6,7 @@ its own purpose:
 
 | Mode        | What it does                                                                 | Fields besides prompt, seed, effort             |
 | ----------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| **Refine**  | Keeps the picture and improves it: the redraw starts from the picture itself | Retain, Padding, the band controls, Auto-color, ControlNet |
+| **Refine**  | Keeps the picture and improves it: the redraw starts from the picture itself | Retain, Padding, the band controls, Auto-color, Hold layout |
 | **Replace** | Draws a selected area anew from pure noise, with the scene as context        | the area's controls                             |
 | **Blend**   | Draws only a band along the edge of the sprite's mask anew                   | none                                            |
 | **Expand**  | Makes the sprite larger: keeps the picture, draws the area past its edges    | none; a frame laid out on the canvas            |
@@ -34,6 +34,32 @@ and the edge gets sharper. Colour and brightness are matched with the
 [sprite effects](./sprite-effects.md) first; Refine over the cut-out then
 adapts its light, at the cost of drifting away from the original at a low
 Retain.
+
+## Hold layout
+
+A switch of Refine, off by default and remembered. It decides what Retain
+means:
+
+| | Off | On |
+|---|---|---|
+| Retain | 0 to 99 %: share of the source kept at the start | 30 to 100 %: share of the steps the [ControlNet](../backend/refine-controlnet.md) runs in |
+| Start | set by Retain | fixed at 30 % |
+| ControlNet | not used | strength 50 % |
+
+Off, a higher Retain keeps more of the source but draws less new detail. A
+low one may move shapes, which can repair a broken layout. On, detail is
+always drawn anew, and Retain only decides how closely shapes follow the
+source: at 100 % they stay in place, faults included; lower values leave the
+last steps free to redesign details.
+
+Each position of the switch remembers its own Retain (default 70 % for both).
+A result records which one it was made with, and selecting it restores the
+switch and that value.
+
+The ControlNet is the model Replace uses. While it is not downloaded,
+turning the switch on opens the [feature dialog](models-dialog.md#features)
+and the switch stays off. With it, a step takes longer and the job needs
+more memory.
 
 ## What Replace and Blend read
 

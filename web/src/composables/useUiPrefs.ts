@@ -67,6 +67,16 @@ const LEGACY_START_RETAIN_PERCENT = [7, 13, 25, 45, 70, 89, 97, 99]
  * equivalent Retain %. Returns null when nothing changes.
  */
 function migrateGenerationParams(stored: GenerationParams): GenerationParams | null {
+  // Unknown keys would make the actions refuse the params.
+  if ('controlnetStrengthPercent' in stored || 'controlnetActivePercent' in stored) {
+    const {
+      controlnetStrengthPercent: _strength,
+      controlnetActivePercent: _active,
+      ...known
+    } = stored as GenerationParams & Record<string, unknown>
+    const params = known as GenerationParams
+    return migrateGenerationParams(params) ?? params
+  }
   if (!('startAtStep' in stored)) return null
   const { startAtStep, ...rest } = stored as GenerationParams & { startAtStep?: unknown }
   if (typeof startAtStep !== 'number' || rest.retainPercent !== undefined) return rest

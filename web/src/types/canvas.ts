@@ -121,6 +121,9 @@ export interface GenerationProvenance {
   /** Redraw: share of the base image's signal kept at the denoise start,
    *  in %. Absent for the other modes. */
   retainPercent?: number
+  /** Refine that held the layout: the Retain it was submitted with
+   *  (`retainPercent` is then the fixed start). Absent otherwise. */
+  holdLayoutPercent?: number
   /** Redraw: resolved step count (auto or user-chosen). Absent for the
    *  other modes. */
   effort?: number
@@ -435,13 +438,14 @@ export interface GenerationParams {
   /** Redraw only: restore the source's smooth light and colour after the
    *  decode; undefined = on. */
   autoColor?: boolean | undefined
-  /** Refine only: how strongly the ControlNet holds the source's layout, in %;
-   *  undefined = `DEFAULT_CONTROLNET_STRENGTH_PERCENT`. */
-  controlnetStrengthPercent?: number | undefined
-  /** Refine only: the share of the steps the ControlNet runs in, from the
-   *  first one on, in %; undefined = 0. It is used only when both this and
-   *  the strength are above 0. */
-  controlnetActivePercent?: number | undefined
+  /** Refine only: hold the source's layout with the ControlNet; undefined =
+   *  off. While on, `holdLayoutPercent` takes the place of `retainPercent`
+   *  (@doc docs/frontend/redraw-modes.md#hold-layout). */
+  holdLayout?: boolean | undefined
+  /** Refine only: Retain while the layout is held, which is the share of the
+   *  steps the ControlNet runs in, from the first one on, in %; undefined =
+   *  `DEFAULT_HOLD_LAYOUT_PERCENT`. */
+  holdLayoutPercent?: number | undefined
   /** Single-sprite redraw only: the change mask's band around the edge of
    *  the source's fully set mask; undefined = `DEFAULT_REDRAW_BAND`. */
   band?: RedrawBand | undefined
@@ -482,8 +486,9 @@ export const DEFAULT_PADDING_PERCENT = 10
  *  math in backend/quality. */
 export const DEFAULT_RETAIN_PERCENT = 70
 
-/** UI default for `controlnetStrengthPercent`. */
-export const DEFAULT_CONTROLNET_STRENGTH_PERCENT = 50
+/** UI default for `holdLayoutPercent`; its bounds live with the Refine
+ *  settings in application/generationModes. */
+export const DEFAULT_HOLD_LAYOUT_PERCENT = 70
 
 /** Default for `effort` (denoise steps), in every mode. */
 export const DEFAULT_EFFORT = 4

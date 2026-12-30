@@ -13,9 +13,11 @@ import {
   busyLabel,
   generationPanelFields,
   jobActivityLabel,
+  needsControlnet,
   panelModeForProvenance,
   redrawVariantForMode,
-  refineControlnet,
+  resolveRefine,
+  restoredRetain,
 } from '@/application/generationModes'
 import { dispatchAction, isAvailable } from '@/application/actions'
 import { createEmptySprite } from '@/canvas/sprite'
@@ -37,6 +39,7 @@ export interface CheckResult {
 }
 
 const MODE_KEY = 'mlxdraw-last-generation-mode'
+const PARAMS_KEY = 'mlxdraw-last-generation-params'
 
 const PARAMS: GenerationParams = { prompt: 'p', seed: 1, seedMode: 'fixed', model: 'm' }
 
@@ -83,13 +86,25 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
     prefs.lastGenerationMode.value = modeBefore
   }
 
+  // Settings the panel no longer has are dropped, the others stay.
+  const paramsBefore = prefs.lastGenerationParams.value
+  try {
+    const stored = { ...PARAMS, retainPercent: 65, controlnetActivePercent: 50 }
+    localStorage.setItem(PARAMS_KEY, JSON.stringify(stored))
+    check('unknown stored settings are dropped', useUiPrefs().lastGenerationParams.value, {
+      ...PARAMS,
+      retainPercent: 65,
+    })
+  } finally {
+    prefs.lastGenerationParams.value = paramsBefore
+  }
+
   // Fields per mode: Refine alone shows its own fields.
   check('refine fields', generationPanelFields('refine'), {
     retain: true,
     padding: true,
     band: true,
     autoColor: true,
-    controlnet: true,
   })
   for (const mode of ['generate', 'replace', 'blend', 'expand'] as const) {
     check(`${mode} fields`, generationPanelFields(mode), {
@@ -97,21 +112,73 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
       padding: false,
       band: false,
       autoColor: false,
-      controlnet: false,
     })
   }
-  // The ControlNet runs only when both of its sliders are above 0.
-  const controlnet = (strength?: number, active?: number) =>
-    refineControlnet({
-      ...PARAMS,
-      controlnetStrengthPercent: strength,
-      controlnetActivePercent: active,
-    }) ?? null
-  check('no ControlNet by default', controlnet(), null)
-  check('no ControlNet at strength 0', controlnet(0, 50), null)
-  check('no ControlNet when active for 0', controlnet(50, 0), null)
-  check('both above 0 use it', controlnet(60, 25), { strength: 0.6, endAt: 0.25 })
-  check('the default strength is 50 %', controlnet(undefined, 100), { strength: 0.5, endAt: 1 })
+  // Hold layout: off, Retain sets the start as ever; on, the start is fixed
+  // and Retain is the share of the steps the ControlNet runs in.
+  const refine = (patch: Partial<GenerationParams>) => {
+    const r = resolveRefine({ ...PARAMS, effort: undefined, ...patch })
+    return [r.retainPercent, r.effort, r.holdLayoutPercent ?? null, r.controlnet ?? null]
+  }
+  check('no ControlNet by default', refine({ retainPercent: 70 }), [70, 4, null, null])
+  check('off ignores its Retain', refine({ retainPercent: 70, holdLayoutPercent: 50 }), [
+    70,
+    4,
+    null,
+    null,
+  ])
+  check(
+    'on starts at 30 %',
+    refine({ holdLayout: true, holdLayoutPercent: 50, retainPercent: 90 }),
+    [30, 4, 50, { strength: 0.5, endAt: 0.5 }],
+  )
+  check('on defaults to 70 %', refine({ holdLayout: true }), [
+    30,
+    4,
+    70,
+    { strength: 0.5, endAt: 0.7 },
+  ])
+  check('on keeps a chosen effort', refine({ holdLayout: true, effort: 9 })[1], 9)
+  check('on has a minimum', refine({ holdLayout: true, holdLayoutPercent: 5 })[2], 30)
+  check(
+    'who needs the ControlNet',
+    [
+      needsControlnet('generate', { ...PARAMS, holdLayout: true }),
+      needsControlnet('refine', PARAMS),
+      needsControlnet('refine', { ...PARAMS, holdLayout: true }),
+      needsControlnet('replace', PARAMS),
+    ],
+    [false, false, true, true],
+  )
+
+  // Selecting a result: the two Retain values never overwrite each other.
+  const held = { ...PARAMS, retainPercent: 65, holdLayout: true, holdLayoutPercent: 80 }
+  check(
+    'a held result brings its own Retain back',
+    restoredRetain(provenance({ retainPercent: 30, holdLayoutPercent: 50 }), {
+      ...held,
+      holdLayout: false,
+    }),
+    { retainPercent: 65, holdLayout: true, holdLayoutPercent: 50 },
+  )
+  check(
+    'a plain result turns the switch off',
+    restoredRetain(provenance({ retainPercent: 40 }), held),
+    {
+      retainPercent: 40,
+      holdLayout: false,
+      holdLayoutPercent: 80,
+    },
+  )
+  check(
+    'a Replace result changes nothing',
+    restoredRetain(provenance({ variant: 'replace' }), held),
+    {
+      retainPercent: 65,
+      holdLayout: true,
+      holdLayoutPercent: 80,
+    },
+  )
 
   // The redraw a mode runs (the panel's redraw hotkey and the prompt's
   // keydown): the mode itself, Refine while Generate shows.

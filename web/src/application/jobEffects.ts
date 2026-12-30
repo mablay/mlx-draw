@@ -55,7 +55,6 @@ import { extractFlattenedClip, extractFlattenedClipInRect } from '@/canvas/rende
 import {
   DEFAULT_PADDING_PERCENT,
   DEFAULT_REDRAW_BAND,
-  DEFAULT_RETAIN_PERCENT,
   type CanvasSprite,
   type CanvasSpriteGroup,
   type GenerationJob,
@@ -78,13 +77,7 @@ import {
 } from '@/canvas/changeMask'
 import { BackendError } from '@/backend/base'
 import { submitJob, type JobHandle, type SubmitJobArgs } from '@/backend/jobs'
-import {
-  MAX_RETAIN_PERCENT,
-  MIN_RETAIN_PERCENT,
-  resolveEffort,
-  redrawSchedule,
-  schedule,
-} from '@/backend/quality'
+import { resolveEffort, schedule } from '@/backend/quality'
 import { computeDims, withinAspectBound } from '@/backend/sizes'
 import { useSetupCheck } from '@/composables/useSetupCheck'
 import { useUiPrefs } from '@/composables/useUiPrefs'
@@ -103,7 +96,7 @@ import {
   type UndoOutcome,
 } from '@/types/command'
 import { commitPreparedCommand } from './commit'
-import { jobActivityLabel, refineControlnet, type GenerationProgress } from './generationModes'
+import { jobActivityLabel, resolveRefine, type GenerationProgress } from './generationModes'
 import {
   clearChangeWhereEmpty,
   replaceRefusalMessage,
@@ -340,21 +333,6 @@ function formatJobFailure(err: unknown): string {
     }
   }
   return 'Generation failed'
-}
-
-/**
- * Redraw's Retain % (clamped, default when absent) and the schedule it
- * resolves to with the requested effort.
- * @doc docs/backend/generation.md#redraw-start-point-and-effort
- */
-function resolveRedrawSchedule(params: GenerationParams): {
-  retainPercent: number
-} & ReturnType<typeof redrawSchedule> {
-  const retainPercent = Math.min(
-    MAX_RETAIN_PERCENT,
-    Math.max(MIN_RETAIN_PERCENT, Math.round(params.retainPercent ?? DEFAULT_RETAIN_PERCENT)),
-  )
-  return { retainPercent, ...redrawSchedule(retainPercent, params.effort) }
 }
 
 /**
@@ -905,7 +883,7 @@ async function submitRedraw(
     return { submitted: false, reason: 'Source sprite not found' }
   }
 
-  const { retainPercent, ...redraw } = resolveRedrawSchedule(params)
+  const redraw = resolveRefine(params)
   const seed = resolveSeed(params)
   useUiPrefs().lastGenerationParams.value = { ...params, seed }
 
@@ -922,7 +900,10 @@ async function submitRedraw(
       seedMode: params.seedMode,
       parentSpriteId: source.id,
       padding: paddingPercent,
-      retainPercent,
+      retainPercent: redraw.retainPercent,
+      ...(redraw.holdLayoutPercent !== undefined
+        ? { holdLayoutPercent: redraw.holdLayoutPercent }
+        : {}),
       effort: redraw.effort,
       band,
       variant: 'refine',
@@ -955,7 +936,7 @@ async function submitRedraw(
           : { feather: paddingPx(paddingPercent, width, height) }),
         startSigma: redraw.startSigma,
         autoColor: params.autoColor ?? false,
-        controlnet: refineControlnet(params),
+        controlnet: redraw.controlnet,
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { width, height },
@@ -1260,7 +1241,7 @@ async function submitSelectionBboxRedraw(
   }
 
   const paddingPercent = params.paddingPercent ?? DEFAULT_PADDING_PERCENT
-  const { retainPercent, ...redraw } = resolveRedrawSchedule(params)
+  const redraw = resolveRefine(params)
   const seed = resolveSeed(params)
   useUiPrefs().lastGenerationParams.value = { ...params, seed }
 
@@ -1274,7 +1255,10 @@ async function submitSelectionBboxRedraw(
     // Multi-parent lineage is deferred: the provenance type is unchanged.
     parentSpriteId: null,
     padding: paddingPercent,
-    retainPercent,
+    retainPercent: redraw.retainPercent,
+    ...(redraw.holdLayoutPercent !== undefined
+      ? { holdLayoutPercent: redraw.holdLayoutPercent }
+      : {}),
     effort: redraw.effort,
     variant: 'refine',
   })
@@ -1297,7 +1281,7 @@ async function submitSelectionBboxRedraw(
         feather: paddingPx(paddingPercent, width, height),
         startSigma: redraw.startSigma,
         autoColor: params.autoColor ?? false,
-        controlnet: refineControlnet(params),
+        controlnet: redraw.controlnet,
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { width, height },

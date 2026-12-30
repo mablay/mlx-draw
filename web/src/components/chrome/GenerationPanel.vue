@@ -12,11 +12,11 @@
   Models… jump spans the top, and below it sit the segmented mode switch
   (Generate / Refine / Replace / Blend / Expand — the only place the mode is
   named),
-  the effort field (every mode) with Refine's retain % and
-  padding fields, and — reserved for a single selection, shown in Refine —
-  the change mask's Grow and Fade sliders, the Protect interior toggle
-  (revealing Edge), and the Extend to fit
-  band toggle when the band is clipped at the rect (a session for the next
+  the settings in two columns: the Effort slider (every mode)
+  with Refine's Auto-color to its left; Refine's Hold layout switch and Retain; and under
+  a line what bounds the change: Padding and, for a single selection, the
+  change mask's Grow and Fade sliders, the Protect interior toggle
+  (revealing Edge), and the Extend to fit band toggle when the band is clipped at the rect (a session for the next
   redraw, composables/useRedrawExtension; the sprite itself never changes;
   @doc docs/frontend/redraw-change-mask.md). Which fields a mode shows is
   decided in application/generationModes; hidden fields keep their space.
@@ -30,7 +30,7 @@
   the currently selected sprite's provenance pre-populates the form (and
   the mode) on selection change so the user can iterate. Generate is
   text-to-image; Refine is a flattened-clip repaint of the selected sprite
-  (with padding % and retain % fields); Replace draws an area the user
+  (@doc docs/frontend/redraw-modes.md#hold-layout); Replace draws an area the user
   selects on the canvas anew with the scene as context, Blend only the edge
   band of the sprite's mask, both with a fixed recipe; Expand makes the sprite larger: the
   sprite's session frame is drawn anew past the picture's edges, with the
@@ -63,8 +63,8 @@
       Click a sprite to generate from or refine it, or drag a rect to start with a new empty sprite
     </p>
     <!-- Direct band: the prompt textarea with everything else at its
-         sides — model picker over the mode switch, the effort / retain /
-         padding fields and the change-mask band on the left, seed pair,
+         sides — model picker over the mode switch and the mode's settings
+         on the left, seed pair,
          tools, submit, and token count on the right. The mode switch is the only place the mode
          is named; the
          submit button neither restates it nor labels the mode tabs. The
@@ -108,206 +108,245 @@
               {{ cell.label }}
             </button>
           </div>
-          <div
-            class="fields"
-            @pointerenter="maskPreview.setHovering(true)"
-            @pointerleave="maskPreview.setHovering(false)"
-          >
-            <div class="labeled-input">
-              <span>Effort</span>
-              <input
-                type="number"
-                :min="MIN_EFFORT"
-                :max="MAX_EFFORT"
-                step="1"
-                aria-label="Effort (steps)"
-                title="Denoise steps — more steps, more detail, longer render"
-                :value="effortValue"
-                @input="onEffort($event)"
-              />
-            </div>
-            <div class="labeled-input" :class="{ hidden: !fields.retain }" :inert="!fields.retain">
-              <span>Retain %</span>
-              <input
-                type="number"
-                :min="MIN_RETAIN_PERCENT"
-                :max="MAX_RETAIN_PERCENT"
-                step="1"
-                aria-label="Retain %"
-                title="Share of the source kept at the start — higher keeps more structure"
-                :value="retainValue"
-                @input="onRetain($event)"
-              />
-            </div>
-            <div
-              class="labeled-input"
-              :class="{ hidden: !fields.padding }"
-              :inert="!fields.padding"
-            >
-              <span>Padding</span>
-              <input
-                type="number"
-                min="0"
-                max="20"
-                step="1"
-                aria-label="Padding %"
-                title="Padding %"
-                :value="prefs.lastGenerationParams.value.paddingPercent ?? DEFAULT_PADDING_PERCENT"
-                @input="onPadding($event)"
-              />
-            </div>
-          </div>
-          <!-- Change-mask band of a single-sprite redraw. Its space is kept
-               whenever one sprite is selected, so switching modes or
-               starting a redraw never changes the panel's width. Pointing at
-               it (or at the padding fields) tints the mask on the canvas; so
-               does changing a value, for a moment. -->
-          <div v-if="reserveBand" class="slot">
-            <div
-              class="band"
-              :class="{ hidden: !showBand }"
-              :inert="!showBand"
-              @pointerenter="maskPreview.setHovering(true)"
-              @pointerleave="maskPreview.setHovering(false)"
-            >
-              <label
-                class="band-slider"
-                title="Full-strength strip outside the object's edge, in % of its longer side"
-              >
-                <span>Grow</span>
-                <input
-                  type="range"
-                  min="0"
-                  :max="REDRAW_BAND_MAX_PERCENT"
-                  step="0.5"
-                  aria-label="Grow %"
-                  :value="band.grow"
-                  @input="onBandWidth('grow', $event)"
-                />
-                <b>{{ band.grow }} %</b>
-              </label>
+          <!-- Two columns that every row shares. The first row belongs to all
+               modes; below it, Refine's settings, Replace's area controls and
+               Expand's readout take turns in one place that keeps its size,
+               so switching modes never resizes the panel. -->
+          <div class="settings">
+            <div class="settings-row">
               <label
                 class="band-toggle"
-                title="Keep the object's interior: only its edge band may change"
+                :class="{ hidden: !fields.autoColor }"
+                :inert="!fields.autoColor"
+                title="Restore the source's light and colour after the redraw; turn off if the result looks tinted"
               >
                 <input
                   type="checkbox"
-                  aria-label="Protect interior"
-                  :checked="band.protect"
-                  @change="onProtect($event)"
+                  aria-label="Auto-color"
+                  :checked="prefs.lastGenerationParams.value.autoColor ?? false"
+                  @change="onAutoColor($event)"
                 />
-                Protect interior
+                Auto-color
               </label>
               <label
                 class="band-slider"
-                title="Fade from full change to none, starting where grow ends, in % of the object's longer side"
+                title="Denoise steps — more steps, more detail, longer render"
               >
-                <span>Fade</span>
+                <span>Effort</span>
                 <input
                   type="range"
-                  min="0"
-                  :max="REDRAW_BAND_MAX_PERCENT"
-                  step="0.5"
-                  aria-label="Fade %"
-                  :value="band.fade"
-                  @input="onBandWidth('fade', $event)"
+                  :min="MIN_EFFORT"
+                  :max="MAX_EFFORT"
+                  step="1"
+                  aria-label="Effort (steps)"
+                  :value="effortValue"
+                  @input="onEffort($event)"
                 />
-                <b>{{ band.fade }} %</b>
+                <b>{{ effortValue }}</b>
               </label>
-              <label
-                class="band-slider"
-                :class="{ hidden: !band.protect }"
-                :inert="!band.protect"
-                title="How far the change reaches into the object from its edge, in % of its longer side"
-              >
-                <span>Edge</span>
-                <input
-                  type="range"
-                  min="0"
-                  :max="REDRAW_BAND_MAX_PERCENT"
-                  step="0.5"
-                  aria-label="Edge %"
-                  :value="band.edge"
-                  @input="onBandWidth('edge', $event)"
-                />
-                <b>{{ band.edge }} %</b>
-              </label>
-              <button
-                v-if="maskPreview.extendOffered.value"
-                class="extend"
-                :class="{ active: maskPreview.extended.value }"
-                :aria-pressed="maskPreview.extended.value"
-                :title="
-                  maskPreview.extended.value
-                    ? 'The next redraw covers the rect grown so the band fits; the sprite itself stays as it is. Click to undo'
-                    : 'The band is cut off at the sprite\'s rect: let the next redraw cover a larger rect so it fits, without changing the sprite'
-                "
-                @click="onExtend"
-              >
-                Extend to fit band
-              </button>
             </div>
-            <!-- Expand's frame readout in the band's place: the frame size,
+            <div class="slot">
+              <!-- Refine: how the picture is redrawn, then, under the line,
+                 where it may change. Pointing at the block tints the mask on
+                 the canvas; so does changing a value, for a moment. The mask's
+                 band needs a single sprite. -->
+              <div
+                class="refine"
+                :class="{ hidden: !fields.retain }"
+                :inert="!fields.retain"
+                @pointerenter="maskPreview.setHovering(true)"
+                @pointerleave="maskPreview.setHovering(false)"
+              >
+                <label
+                  class="band-toggle"
+                  title="Keep shapes, pose and expression in place while the details are drawn anew (ControlNet). Slower, and needs more memory. Turn off to repair a broken layout"
+                >
+                  <input
+                    type="checkbox"
+                    aria-label="Hold layout"
+                    :checked="holdLayout"
+                    @change="onHoldLayout($event)"
+                  />
+                  Hold layout
+                </label>
+                <label class="band-slider" :title="retainField.title">
+                  <span>Retain</span>
+                  <!-- The bounds come before the value: the browser clamps a
+                     value to the bounds it has at that moment. -->
+                  <input
+                    type="range"
+                    :min="retainField.min"
+                    :max="retainField.max"
+                    step="1"
+                    aria-label="Retain %"
+                    :value="retainField.value"
+                    @input="onRetain($event)"
+                  />
+                  <b>{{ retainField.value }} %</b>
+                </label>
+                <hr />
+                <label
+                  class="band-slider"
+                  title="Keeps the picture's outer edge: the change fades in from there, in % of the shorter side"
+                >
+                  <span>Padding</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="20"
+                    step="1"
+                    aria-label="Padding %"
+                    :value="paddingValue"
+                    @input="onPadding($event)"
+                  />
+                  <b>{{ paddingValue }} %</b>
+                </label>
+                <button
+                  v-if="showBand && maskPreview.extendOffered.value"
+                  class="extend"
+                  :class="{ active: maskPreview.extended.value }"
+                  :aria-pressed="maskPreview.extended.value"
+                  :title="
+                    maskPreview.extended.value
+                      ? 'The next redraw covers the rect grown so the band fits; the sprite itself stays as it is. Click to undo'
+                      : 'The band is cut off at the sprite\'s rect: let the next redraw cover a larger rect so it fits, without changing the sprite'
+                  "
+                  @click="onExtend"
+                >
+                  Extend to fit band
+                </button>
+                <span v-else></span>
+                <label
+                  class="band-slider"
+                  :class="{ hidden: !showBand }"
+                  :inert="!showBand"
+                  title="Full-strength strip outside the object's edge, in % of its longer side"
+                >
+                  <span>Grow</span>
+                  <input
+                    type="range"
+                    min="0"
+                    :max="REDRAW_BAND_MAX_PERCENT"
+                    step="0.5"
+                    aria-label="Grow %"
+                    :value="band.grow"
+                    @input="onBandWidth('grow', $event)"
+                  />
+                  <b>{{ band.grow }} %</b>
+                </label>
+                <label
+                  class="band-slider"
+                  :class="{ hidden: !showBand }"
+                  :inert="!showBand"
+                  title="Fade from full change to none, starting where grow ends, in % of the object's longer side"
+                >
+                  <span>Fade</span>
+                  <input
+                    type="range"
+                    min="0"
+                    :max="REDRAW_BAND_MAX_PERCENT"
+                    step="0.5"
+                    aria-label="Fade %"
+                    :value="band.fade"
+                    @input="onBandWidth('fade', $event)"
+                  />
+                  <b>{{ band.fade }} %</b>
+                </label>
+                <label
+                  class="band-toggle"
+                  :class="{ hidden: !showBand }"
+                  :inert="!showBand"
+                  title="Keep the object's interior: only its edge band may change"
+                >
+                  <input
+                    type="checkbox"
+                    aria-label="Protect interior"
+                    :checked="band.protect"
+                    @change="onProtect($event)"
+                  />
+                  Protect interior
+                </label>
+                <label
+                  class="band-slider"
+                  :class="{ hidden: !showBand || !band.protect }"
+                  :inert="!showBand || !band.protect"
+                  title="How far the change reaches into the object from its edge, in % of its longer side"
+                >
+                  <span>Edge</span>
+                  <input
+                    type="range"
+                    min="0"
+                    :max="REDRAW_BAND_MAX_PERCENT"
+                    step="0.5"
+                    aria-label="Edge %"
+                    :value="band.edge"
+                    @input="onBandWidth('edge', $event)"
+                  />
+                  <b>{{ band.edge }} %</b>
+                </label>
+              </div>
+              <!-- Expand's frame readout in the band's place: the frame size,
                the length added per side and the new area's detail, with
                Reset frame setting the frame back to zero. -->
-            <div
-              class="expand-readout"
-              :class="{ hidden: !showExpandReadout }"
-              :inert="!showExpandReadout"
-            >
-              <span v-for="line in expandReadout" :key="line">{{ line }}</span>
-              <button
-                class="reset-frame"
-                title="Set the frame back to the sprite's rect"
-                :disabled="expandFrame.frame.value === null"
-                @click="expandFrame.reset()"
-              >
-                Reset frame
-              </button>
-            </div>
-            <!-- Replace's area controls in the band's place. -->
-            <div class="area" :class="{ hidden: !showArea }" :inert="!showArea">
-              <div class="segments" role="group" aria-label="Select the area with">
-                <button
-                  v-for="cell in AREA_TOOLS"
-                  :key="cell.tool"
-                  :class="{ active: prefs.replaceAreaTool.value === cell.tool }"
-                  :aria-pressed="prefs.replaceAreaTool.value === cell.tool"
-                  :title="cell.title()"
-                  @click="prefs.replaceAreaTool.value = cell.tool"
-                >
-                  <AppIcon :name="cell.icon" :size="14" />
-                  {{ cell.label }}
-                </button>
-              </div>
               <div
-                v-if="prefs.replaceAreaTool.value === 'brush'"
-                class="segments"
-                role="group"
-                aria-label="Brush direction"
+                class="expand-readout"
+                :class="{ hidden: !showExpandReadout }"
+                :inert="!showExpandReadout"
               >
+                <span v-for="line in expandReadout" :key="line">{{ line }}</span>
                 <button
-                  v-for="cell in AREA_DIRECTIONS"
-                  :key="cell.label"
-                  :class="{ active: replaceArea.erasing.value === cell.erasing }"
-                  :aria-pressed="replaceArea.erasing.value === cell.erasing"
-                  :title="areaFlipTitle"
-                  @click="replaceArea.erasing.value = cell.erasing"
+                  class="reset-frame"
+                  title="Set the frame back to the sprite's rect"
+                  :disabled="expandFrame.frame.value === null"
+                  @click="expandFrame.reset()"
                 >
-                  {{ cell.label }}
+                  Reset frame
                 </button>
               </div>
-              <span v-else class="area-note">Click adds, alt-click takes out</span>
-              <div class="area-edits">
-                <button title="Select nothing" @click="editArea('clear')">Clear</button>
-                <button title="Select everything else" @click="editArea('invert')">Invert</button>
+              <!-- Replace's area controls in the band's place. -->
+              <div class="area" :class="{ hidden: !showArea }" :inert="!showArea">
+                <div class="segments" role="group" aria-label="Select the area with">
+                  <button
+                    v-for="cell in AREA_TOOLS"
+                    :key="cell.tool"
+                    :class="{ active: prefs.replaceAreaTool.value === cell.tool }"
+                    :aria-pressed="prefs.replaceAreaTool.value === cell.tool"
+                    :title="cell.title()"
+                    @click="prefs.replaceAreaTool.value = cell.tool"
+                  >
+                    <AppIcon :name="cell.icon" :size="14" />
+                    {{ cell.label }}
+                  </button>
+                </div>
+                <div
+                  v-if="prefs.replaceAreaTool.value === 'brush'"
+                  class="segments"
+                  role="group"
+                  aria-label="Brush direction"
+                >
+                  <button
+                    v-for="cell in AREA_DIRECTIONS"
+                    :key="cell.label"
+                    :class="{ active: replaceArea.erasing.value === cell.erasing }"
+                    :aria-pressed="replaceArea.erasing.value === cell.erasing"
+                    :title="areaFlipTitle"
+                    @click="replaceArea.erasing.value = cell.erasing"
+                  >
+                    {{ cell.label }}
+                  </button>
+                </div>
+                <span v-else class="area-note">Click adds, alt-click takes out</span>
+                <div class="area-edits">
+                  <button title="Select nothing" @click="editArea('clear')">Clear</button>
+                  <button title="Select everything else" @click="editArea('invert')">Invert</button>
+                </div>
+                <button
+                  title="Select what the sprite's mask shows: a cut-out's shape, a picture's whole rect"
+                  @click="editArea('sprite-shape')"
+                >
+                  Use sprite shape
+                </button>
               </div>
-              <button
-                title="Select what the sprite's mask shows: a cut-out's shape, a picture's whole rect"
-                @click="editArea('sprite-shape')"
-              >
-                Use sprite shape
-              </button>
             </div>
           </div>
         </div>
@@ -375,47 +414,6 @@
               <AppIcon name="state.safe-mode" :size="16" />
             </span>
           </div>
-          <label v-if="fields.autoColor" class="auto-color">
-            <input
-              type="checkbox"
-              aria-label="Auto-color"
-              title="Restore the source's light and colour after the redraw; turn off if the result looks tinted"
-              :checked="prefs.lastGenerationParams.value.autoColor ?? false"
-              @change="onAutoColor($event)"
-            />
-            <span>Auto-color</span>
-          </label>
-        </div>
-        <div class="controlnet" :class="{ hidden: !fields.controlnet }" :inert="!fields.controlnet">
-          <label
-            class="band-slider"
-            title="How strongly the ControlNet holds the picture's shapes in place; 0 = off"
-          >
-            <span>ControlNet</span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              aria-label="ControlNet strength %"
-              :value="controlnetStrength"
-              @input="onControlnet('controlnetStrengthPercent', $event)"
-            />
-            <b>{{ controlnetStrength }} %</b>
-          </label>
-          <label class="band-slider" :title="controlnetActiveTitle">
-            <span>Active for</span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              aria-label="ControlNet active for % of the steps"
-              :value="controlnetActive"
-              @input="onControlnet('controlnetActivePercent', $event)"
-            />
-            <b>{{ controlnetActive }} %</b>
-          </label>
         </div>
         <!-- Each button has its own reason to be off, as its tooltip. The
              wrapper takes the pointer, which a disabled button does not
@@ -509,9 +507,13 @@ import {
   REDRAW_VARIANT_LABEL,
   busyLabelForJob,
   generationPanelFields,
+  MAX_HOLD_LAYOUT_PERCENT,
+  MIN_HOLD_LAYOUT_PERCENT,
+  needsControlnet,
   panelModeForProvenance,
   redrawVariantForMode,
-  refineControlnet,
+  resolveRefine,
+  restoredRetain,
 } from '@/application/generationModes'
 import type { IconName } from '@/components/icons/iconRegistry'
 import { useJobsStore } from '@/composables/useJobsStore'
@@ -532,7 +534,6 @@ import { expandReadoutLines } from '@/canvas/expandHandles'
 import { EXPAND_ZERO_FRAME_HINT, expandWarningMessage } from '@/canvas/expandPlan'
 import {
   DEFAULT_PADDING_PERCENT,
-  DEFAULT_CONTROLNET_STRENGTH_PERCENT,
   DEFAULT_RETAIN_PERCENT,
   REDRAW_BAND_MAX_PERCENT,
   type RedrawBand,
@@ -542,10 +543,10 @@ import { useRedrawExtension } from '@/composables/useRedrawExtension'
 import { useExpandFrame } from '@/composables/useExpandFrame'
 import {
   MAX_EFFORT,
+  resolveEffort,
   MAX_RETAIN_PERCENT,
   MIN_EFFORT,
   MIN_RETAIN_PERCENT,
-  resolveEffort,
 } from '@/backend/quality'
 import { useCheckpoints, type CheckpointOption } from '@/composables/useCheckpoints'
 import { useModelsDialog } from '@/composables/useModelsDialog'
@@ -611,11 +612,8 @@ const expandPreview = useExpandPreview()
 const replaceArea = useReplaceArea()
 const replacePreview = useReplacePreview()
 const areaPatch = useAreaPatch()
-// The target exists only in Refine, so the band column shows only there.
+// The target exists only in Refine, so the band shows only there.
 const showBand = computed(() => maskPreview.target.value !== null)
-// The band column keeps its space for any single selection, so the panel's
-// width does not follow the mode or the sprite's render status.
-const reserveBand = computed(() => session.selectedSpriteIds.value.size === 1)
 const band = maskPreview.band
 const maskEmpty = computed(() => maskPreview.strongest.value === 0)
 
@@ -954,24 +952,38 @@ const tokenOver77 = computed(() =>
 
 // Retain % sets the redraw start point, Effort the steps from there.
 // @doc docs/backend/generation.md#redraw-start-point-and-effort
-const effortValue = computed(() => resolveEffort(prefs.lastGenerationParams.value.effort))
 const retainValue = computed(
   () => prefs.lastGenerationParams.value.retainPercent ?? DEFAULT_RETAIN_PERCENT,
 )
-const controlnetStrength = computed(
-  () =>
-    prefs.lastGenerationParams.value.controlnetStrengthPercent ??
-    DEFAULT_CONTROLNET_STRENGTH_PERCENT,
+const refine = computed(() => resolveRefine(prefs.lastGenerationParams.value))
+const effortValue = computed(() => resolveEffort(prefs.lastGenerationParams.value.effort))
+const paddingValue = computed(
+  () => prefs.lastGenerationParams.value.paddingPercent ?? DEFAULT_PADDING_PERCENT,
 )
-const controlnetActive = computed(
-  () => prefs.lastGenerationParams.value.controlnetActivePercent ?? 0,
-)
-const controlnetActiveTitle = computed(() => {
-  if (controlnetActive.value === 0) return 'How long the ControlNet runs; 0 = off'
-  const total = effortValue.value
-  const steps = Math.ceil((controlnetActive.value * total) / 100)
-  return `The ControlNet runs in the first ${steps} of ${total} steps; the rest are free to change details`
+// While the layout is held, the Retain slider edits its own value.
+const holdLayout = computed(() => prefs.lastGenerationParams.value.holdLayout ?? false)
+const retainField = computed(() => {
+  const { holdLayoutPercent, effort } = refine.value
+  if (holdLayoutPercent === undefined) {
+    return {
+      min: MIN_RETAIN_PERCENT,
+      max: MAX_RETAIN_PERCENT,
+      value: retainValue.value,
+      title: 'Share of the source kept at the start — higher keeps more structure',
+    }
+  }
+  const held = Math.ceil((holdLayoutPercent * effort) / 100)
+  return {
+    min: MIN_HOLD_LAYOUT_PERCENT,
+    max: MAX_HOLD_LAYOUT_PERCENT,
+    value: holdLayoutPercent,
+    title:
+      held >= effort
+        ? 'Higher stays closer to the source — the layout is held in every step'
+        : `Higher stays closer to the source — the layout is held in the first ${held} of ${effort} steps, the rest are free to change details`,
+  }
 })
+
 // Model picker: local-only list from useCheckpoints (installing happens in
 // the Models dialog). Until the fetch resolves (or if it fails) the dropdown
 // offers the persisted value alone; the persisted default '' shows a
@@ -1010,6 +1022,7 @@ watch(
     const p = sprite.provenance
     const restoredMode = panelModeForProvenance(p)
     const current = prefs.lastGenerationParams.value
+    const retain = restoredRetain(p, current)
     prefs.lastGenerationMode.value = restoredMode
     prefs.lastGenerationParams.value = {
       prompt: p.prompt,
@@ -1023,11 +1036,7 @@ watch(
         : current.paddingPercent !== undefined
           ? { paddingPercent: current.paddingPercent }
           : {}),
-      ...(p.retainPercent !== undefined
-        ? { retainPercent: p.retainPercent }
-        : current.retainPercent !== undefined
-          ? { retainPercent: current.retainPercent }
-          : {}),
+      ...retain,
       // A provenance without a band (text-to-image, multi-sprite redraw)
       // keeps the current one.
       ...(p.band !== undefined
@@ -1040,9 +1049,6 @@ watch(
       ...(prefs.lastGenerationParams.value.autoColor !== undefined
         ? { autoColor: prefs.lastGenerationParams.value.autoColor }
         : {}),
-      // Neither does it record the ControlNet.
-      controlnetStrengthPercent: current.controlnetStrengthPercent,
-      controlnetActivePercent: current.controlnetActivePercent,
     }
   },
   { immediate: true },
@@ -1107,34 +1113,26 @@ function onExtend(): void {
 }
 function onPadding(event: Event): void {
   maskPreview.noteAdjusting()
-  const raw = Number((event.target as HTMLInputElement).value)
-  setParams({
-    paddingPercent: Number.isFinite(raw)
-      ? Math.min(20, Math.max(0, Math.round(raw)))
-      : DEFAULT_PADDING_PERCENT,
-  })
+  setParams({ paddingPercent: Number((event.target as HTMLInputElement).value) })
 }
 function onRetain(event: Event): void {
-  const raw = Number((event.target as HTMLInputElement).value)
-  setParams({
-    retainPercent: Number.isFinite(raw)
-      ? Math.min(MAX_RETAIN_PERCENT, Math.max(MIN_RETAIN_PERCENT, Math.round(raw)))
-      : DEFAULT_RETAIN_PERCENT,
-  })
+  const value = Number((event.target as HTMLInputElement).value)
+  setParams(holdLayout.value ? { holdLayoutPercent: value } : { retainPercent: value })
 }
 function onAutoColor(event: Event): void {
   setParams({ autoColor: (event.target as HTMLInputElement).checked })
 }
-function onControlnet(
-  key: 'controlnetStrengthPercent' | 'controlnetActivePercent',
-  event: Event,
-): void {
-  setParams({ [key]: Number((event.target as HTMLInputElement).value) })
+function onHoldLayout(event: Event): void {
+  const input = event.target as HTMLInputElement
+  // Without its model the switch stays off; the feature dialog has opened.
+  if (input.checked && !requireFeature('replace')) {
+    input.checked = false
+    return
+  }
+  setParams({ holdLayout: input.checked })
 }
-// A cleared field returns to the default.
 function onEffort(event: Event): void {
-  const text = (event.target as HTMLInputElement).value.trim()
-  setParams({ effort: text === '' ? undefined : resolveEffort(Number(text)) })
+  setParams({ effort: Number((event.target as HTMLInputElement).value) })
 }
 
 async function onDescribe(): Promise<void> {
@@ -1190,11 +1188,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   }
   const ids = Array.from(session.selectedSpriteIds.value)
   if (ids.length === 0) return
-  const usesControlnet =
-    mode === 'refine'
-      ? refineControlnet(prefs.lastGenerationParams.value) !== undefined
-      : mode !== 'generate'
-  if (usesControlnet && !requireFeature('replace')) return
+  if (needsControlnet(mode, prefs.lastGenerationParams.value) && !requireFeature('replace')) return
   if (ids.length === 1) {
     if (mode !== 'generate') {
       void dispatchAction({
@@ -1258,7 +1252,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
 }
 
 /* Direct band: prompt textarea in the middle, model picker over the mode
-   switch, fields and change-mask band on the left, seed pair/tools+submit/
+   switch and the mode's settings on the left, seed pair/tools+submit/
    token count on the right. The columns stretch to one another so the
    band's height is the tallest column's, and space-between pins each side's
    first and last control to the band's top and bottom edges. The prompt
@@ -1300,33 +1294,6 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   width: 72px;
   flex: none;
 }
-.auto-color {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  color: #bbb;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.auto-color input {
-  margin: 0;
-}
-.controlnet {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: #bbb;
-  font-size: 11px;
-}
-.controlnet .band-slider > span {
-  min-width: 56px;
-}
-.controlnet .band-slider input[type='range'] {
-  flex: 1;
-  min-width: 0;
-}
 .tools-row {
   display: flex;
   align-items: center;
@@ -1343,8 +1310,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   gap: 4px;
 }
 /* Under the model picker: the vertical mode cells, the
-   labeled effort/retain/padding rows, and the change-mask band, all
-   distributed over the same height. Hidden controls keep their space
+   and beside them the mode's settings over the same height. Hidden controls keep their space
    (visibility, not removal), so toggling the mode never moves the cells
    or resizes the panel. */
 .controls {
@@ -1352,12 +1318,6 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   display: flex;
   align-items: stretch;
   gap: 8px;
-}
-.fields {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
 }
 .hidden {
   visibility: hidden;
@@ -1397,23 +1357,41 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   background: #2f5cff;
   color: white;
 }
-/* The change-mask band: two columns of compact labeled sliders and
-   toggles, three rows matching the fields beside it. */
-.band {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-content: space-between;
-  align-items: center;
-  gap: 6px 12px;
-  padding-left: 8px;
-  border-left: 1px solid #2c2c2c;
+/* Refine's settings and the row above them: two equal columns, so controls
+   line up from the first row to the last. */
+.settings {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
   color: #bbb;
   font-size: 11px;
 }
-/* The band and Expand's readout share one cell, so the panel keeps its
-   width whichever of them shows. */
+.settings-row,
+.refine {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6px 16px;
+}
+.refine {
+  align-content: space-between;
+}
+.settings .band-slider input[type='range'] {
+  flex: 1;
+}
+.refine hr {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-top: 1px solid #2c2c2c;
+}
+/* The modes' controls share one cell, so the panel keeps its size whichever
+   of them shows. */
 .slot {
   display: grid;
+  flex: 1;
 }
 .slot > * {
   grid-area: 1 / 1;
@@ -1423,8 +1401,6 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding-left: 8px;
-  border-left: 1px solid #2c2c2c;
   color: #bbb;
   font-size: 11px;
   white-space: nowrap;
@@ -1434,8 +1410,6 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   flex-direction: column;
   justify-content: space-between;
   gap: 6px;
-  padding-left: 8px;
-  border-left: 1px solid #2c2c2c;
   font-size: 11px;
   white-space: nowrap;
 }
@@ -1489,7 +1463,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   white-space: nowrap;
 }
 .band-slider > span {
-  min-width: 28px;
+  min-width: 42px;
 }
 .band-slider input[type='range'] {
   width: 84px;
@@ -1499,6 +1473,7 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
 }
 .band-slider b {
   min-width: 36px;
+  text-align: right;
   font-weight: normal;
   color: #ddd;
 }
@@ -1516,25 +1491,6 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   background: #2f5cff;
   color: white;
 }
-/* A small caption beside a narrow number input; the caption takes the
-   remaining width so the inputs align at the row's right edge. */
-.labeled-input {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.labeled-input > span {
-  color: #bbb;
-  font-size: 11px;
-  white-space: nowrap;
-  flex: 1;
-  text-align: right;
-}
-.labeled-input input[type='number'] {
-  width: 56px;
-  flex: none;
-}
-
 select,
 input,
 textarea,

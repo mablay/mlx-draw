@@ -57,35 +57,29 @@ model picker (with a Models… jump into the dialog) spans the top and takes
 whatever width the controls below it need; below it sit the segmented mode
 switch (Generate, Refine, Replace, Blend, Expand — the only place the mode
 is named; [redraw modes](./redraw-modes.md)) with its cells stacked
-vertically, then a column of labeled number inputs: effort (step count in
-every mode, 1 to 12 and 4 by default), and in Refine
-retain % (share of the source kept at the denoise start; default 70) and
-padding. With exactly one sprite selected a further column holds the
-change mask's band controls in Refine: Grow and Fade sliders, a Protect
-interior switch (revealing Edge), and the Extend to fit band toggle when
-the band is cut off at the rect
+vertically, and beside them the mode's settings in two columns. Effort comes
+first (a slider for the step count, 1 to 12 and 4 by default, in every mode). Refine adds how the picture is redrawn: Auto-color, left of
+Effort (off by default; restores the source's light and colour), the Hold layout
+switch and to its right the Retain slider (default 70 %), whose meaning and
+range [depend on the switch](./redraw-modes.md#hold-layout). Under a line
+follows where it may change: Padding and, with exactly one sprite selected,
+the change mask's Grow and Fade sliders, a Protect interior switch (revealing
+Edge), and the Extend to fit band toggle when the band is cut off at the rect
 ([redraw change mask](./redraw-change-mask.md)). Blend's recipe is fixed, so
-it shows none of these. Replace shows its area's controls there and has two
-submit buttons, Patch and Replace ([Replace area](./replace-area.md)). Expand shows in the band column's
-place its frame readout (size, length added or cropped per side, the new
+it shows none of these. Replace shows its area's controls in their place and has two
+submit buttons, Patch and Replace ([Replace area](./replace-area.md)). Expand shows there
+its frame readout (size, length added or cropped per side, the new
 area's detail) and a Reset frame button; its hint line guides while the frame
 adds no area and warns of a soft or cramped result ([Expand](./expand.md#the-panel)).
-Hidden fields and the band column
-keep their space, so switching modes or starting a redraw never moves the
+Hidden settings keep their space, so switching modes or starting a redraw never moves the
 mode cells or resizes the panel. The mode is remembered; selecting a
 generated sprite restores the mode and parameters it was made with. On the
 right the seed mode/seed pair, the describe and mic prompt tools beside the
-accent submit button, and the token-count line stack. Refine adds an
-Auto-color switch (off by default, remembered with the other
-parameters; restores the source's light and colour after the redraw) in
-the tools row under the seed pair on the right, so all modes share one panel and one set of
-parameters. An empty prompt is valid: the job runs, and the prompt field flashes once as it starts. Below Auto-color, two sliders set the [ControlNet](../backend/refine-controlnet.md) that holds the
-picture's shapes in place: its strength (default 50 %) and Active for, the
-share of the steps it runs in (default 0). It is used only when both are above
-0; submitting then offers to enable its model if that is missing. The single submit button is mode-neutral at rest. A shield icon beside the ✨/🎙 prompt tools shows SFW mode (filled while on,
+accent submit button, and the token-count line stack. All modes share one panel and one set of parameters. An empty prompt is
+valid: the job runs, and the prompt field flashes once as it starts. The single submit button is mode-neutral at rest. A shield icon beside the ✨/🎙 prompt tools shows SFW mode (filled while on,
 muted while off); its tooltip explains the current state. It is an indicator
 only — the switch lives in the burger menu. Those tools sit in one row above
-the submit button, left of the Auto-color switch, and the submit button spans
+the submit button, and the submit button spans
 the full width of the right column. Pointing at the Refine controls or
 changing one tints the change mask on the canvas; in Replace and Blend, pointing at the panel
 tints theirs with the crop's dashed outline; Expand draws its frame with handles and tints the new area. A blocker line (the reason submit is disabled: the setup check,

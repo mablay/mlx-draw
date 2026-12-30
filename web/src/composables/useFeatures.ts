@@ -39,7 +39,8 @@ const FEATURE_TEXT: Record<FeatureKey, FeatureText> = {
   },
   replace: {
     label: 'Replace, Blend and Expand',
-    summary: 'Draws a masked area anew, blends edges and extends a picture beyond its frame.',
+    summary:
+      'Draws a masked area anew, blends edges and extends a picture beyond its frame. Also lets Refine hold the layout.',
   },
   turn3d: {
     label: '3D Turn',

@@ -8,8 +8,10 @@
 
 import type { GenerationPanelMode } from '@/composables/useUiPrefs'
 import type { RefineControlnet } from '@/backend/jobs'
+import { MAX_RETAIN_PERCENT, MIN_RETAIN_PERCENT, redrawSchedule } from '@/backend/quality'
 import {
-  DEFAULT_CONTROLNET_STRENGTH_PERCENT,
+  DEFAULT_HOLD_LAYOUT_PERCENT,
+  DEFAULT_RETAIN_PERCENT,
   type GenerationJob,
   type GenerationParams,
   type GenerationProvenance,
@@ -39,31 +41,88 @@ export interface GenerationPanelFields {
   band: boolean
   /** The Auto-color switch. */
   autoColor: boolean
-  /** The ControlNet's strength and duration. */
-  controlnet: boolean
 }
 
 /**
- * Refine shows its own fields (Retain, Padding, the band, Auto-color, the
- * ControlNet);
+ * Refine shows its own fields (Retain, Hold layout, Padding, the band,
+ * Auto-color);
  * Generate, Replace, Blend and Expand show none of them: Replace, Blend
  * and Expand run a fixed recipe, so effort, seed and prompt are all they
  * take.
  */
 export function generationPanelFields(mode: GenerationPanelMode): GenerationPanelFields {
   const refine = mode === 'refine'
-  return { retain: refine, padding: refine, band: refine, autoColor: refine, controlnet: refine }
+  return { retain: refine, padding: refine, band: refine, autoColor: refine }
+}
+
+/** Bounds of Retain while the layout is held, in %. */
+export const MIN_HOLD_LAYOUT_PERCENT = 30
+export const MAX_HOLD_LAYOUT_PERCENT = 100
+/** The start every Refine that holds the layout uses, as a Retain %. */
+const HOLD_LAYOUT_START_RETAIN_PERCENT = 30
+/** The ControlNet's strength while the layout is held. */
+const HOLD_LAYOUT_STRENGTH = 0.5
+
+const clampPercent = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, Math.round(value)))
+
+/** What a Refine's params resolve to. */
+interface RefineSettings extends ReturnType<typeof redrawSchedule> {
+  /** Share of the source's signal kept at the denoise start, in %. */
+  retainPercent: number
+  /** Retain while the layout is held; undefined without the ControlNet. */
+  holdLayoutPercent?: number
+  controlnet?: RefineControlnet
 }
 
 /**
- * The ControlNet of a Refine: undefined, so that the job runs without it,
- * unless both its strength and its share of the steps are above 0.
+ * Resolves Retain and effort. Without Hold layout, Retain sets the start.
+ * With it, the start is fixed and Retain sets the share of the steps the
+ * ControlNet runs in
+ * (@doc docs/frontend/redraw-modes.md#hold-layout).
  */
-export function refineControlnet(params: GenerationParams): RefineControlnet | undefined {
-  const strength = params.controlnetStrengthPercent ?? DEFAULT_CONTROLNET_STRENGTH_PERCENT
-  const active = params.controlnetActivePercent ?? 0
-  if (strength <= 0 || active <= 0) return undefined
-  return { strength: strength / 100, endAt: active / 100 }
+export function resolveRefine(params: GenerationParams): RefineSettings {
+  if (params.holdLayout) {
+    const holdLayoutPercent = clampPercent(
+      params.holdLayoutPercent ?? DEFAULT_HOLD_LAYOUT_PERCENT,
+      MIN_HOLD_LAYOUT_PERCENT,
+      MAX_HOLD_LAYOUT_PERCENT,
+    )
+    return {
+      ...redrawSchedule(HOLD_LAYOUT_START_RETAIN_PERCENT, params.effort),
+      retainPercent: HOLD_LAYOUT_START_RETAIN_PERCENT,
+      holdLayoutPercent,
+      controlnet: { strength: HOLD_LAYOUT_STRENGTH, endAt: holdLayoutPercent / 100 },
+    }
+  }
+  const retainPercent = clampPercent(
+    params.retainPercent ?? DEFAULT_RETAIN_PERCENT,
+    MIN_RETAIN_PERCENT,
+    MAX_RETAIN_PERCENT,
+  )
+  return { ...redrawSchedule(retainPercent, params.effort), retainPercent }
+}
+
+/** The Retain settings a selected result brings back into the panel. */
+export function restoredRetain(
+  provenance: GenerationProvenance,
+  current: GenerationParams,
+): Pick<GenerationParams, 'retainPercent' | 'holdLayout' | 'holdLayoutPercent'> {
+  const { retainPercent, holdLayout, holdLayoutPercent } = current
+  if (provenance.holdLayoutPercent !== undefined) {
+    // Its `retainPercent` is the fixed start, not a value the user chose.
+    return { retainPercent, holdLayout: true, holdLayoutPercent: provenance.holdLayoutPercent }
+  }
+  // Text-to-image, Replace, Blend and Expand keep the current values.
+  if (provenance.retainPercent === undefined) {
+    return { retainPercent, holdLayout, holdLayoutPercent }
+  }
+  return { retainPercent: provenance.retainPercent, holdLayout: false, holdLayoutPercent }
+}
+
+/** Whether a run of this mode needs the ControlNet's download. */
+export function needsControlnet(mode: GenerationPanelMode, params: GenerationParams): boolean {
+  return mode === 'refine' ? params.holdLayout === true : mode !== 'generate'
 }
 
 /** The submit button's label while a job of `mode` runs. */

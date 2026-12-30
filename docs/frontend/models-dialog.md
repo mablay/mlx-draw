@@ -120,7 +120,8 @@ manual refresh; polling stops once nothing is downloading.
   open Models" call-to-action instead of a dropdown. A "Models…" button
   next to the label opens the dialog. Describe, the microphone and the
   submit button of Replace, Blend and Expand open the feature dialog while
-  their feature is not enabled.
+  their feature is not enabled; so does Refine's
+  [Hold layout](redraw-modes.md#hold-layout) switch.
 - **3D Turn**: choosing the tool without the feature opens the feature
   dialog and returns to the select tool.
 - **Magic Mask panel**: Remove and Isolate are disabled, with the reason
