@@ -7,7 +7,14 @@
 // runtime agree by construction (@doc docs/frontend/panels.md#generation-panel).
 
 import type { GenerationPanelMode } from '@/composables/useUiPrefs'
-import type { GenerationJob, GenerationProvenance, RedrawVariant } from '@/types/canvas'
+import type { RefineControlnet } from '@/backend/jobs'
+import {
+  DEFAULT_CONTROLNET_STRENGTH_PERCENT,
+  type GenerationJob,
+  type GenerationParams,
+  type GenerationProvenance,
+  type RedrawVariant,
+} from '@/types/canvas'
 
 /** The user-visible name of each redraw, as the mode switch shows it. */
 export const REDRAW_VARIANT_LABEL: Readonly<Record<RedrawVariant, string>> = {
@@ -32,17 +39,31 @@ export interface GenerationPanelFields {
   band: boolean
   /** The Auto-color switch. */
   autoColor: boolean
+  /** The ControlNet's strength and duration. */
+  controlnet: boolean
 }
 
 /**
- * Refine shows its own fields (Retain, Padding, the band, Auto-color);
+ * Refine shows its own fields (Retain, Padding, the band, Auto-color, the
+ * ControlNet);
  * Generate, Replace, Blend and Expand show none of them: Replace, Blend
  * and Expand run a fixed recipe, so effort, seed and prompt are all they
  * take.
  */
 export function generationPanelFields(mode: GenerationPanelMode): GenerationPanelFields {
   const refine = mode === 'refine'
-  return { retain: refine, padding: refine, band: refine, autoColor: refine }
+  return { retain: refine, padding: refine, band: refine, autoColor: refine, controlnet: refine }
+}
+
+/**
+ * The ControlNet of a Refine: undefined, so that the job runs without it,
+ * unless both its strength and its share of the steps are above 0.
+ */
+export function refineControlnet(params: GenerationParams): RefineControlnet | undefined {
+  const strength = params.controlnetStrengthPercent ?? DEFAULT_CONTROLNET_STRENGTH_PERCENT
+  const active = params.controlnetActivePercent ?? 0
+  if (strength <= 0 || active <= 0) return undefined
+  return { strength: strength / 100, endAt: active / 100 }
 }
 
 /** Whether a mode's effort runs the whole fixed schedule (blank = all its steps). */

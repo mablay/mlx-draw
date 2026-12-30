@@ -29,6 +29,14 @@ export interface JobDoneMeta {
   }
 }
 
+/** The ControlNet that holds a Refine's layout (@doc docs/backend/refine-controlnet.md). */
+export interface RefineControlnet {
+  /** 0 to 1.5, exclusive of 0. */
+  strength: number
+  /** Share of the steps it runs in, from the first one on: up to 1, exclusive of 0. */
+  endAt: number
+}
+
 export type SubmitJobArgs =
   | {
       mode: 'generate'
@@ -60,6 +68,8 @@ export type SubmitJobArgs =
       startSigma?: number
       /** Restore the source's light and colour after the decode; always sent. */
       autoColor: boolean
+      /** Hold the source's layout; without it the job never needs the ControlNet. */
+      controlnet?: RefineControlnet | undefined
       /** Screen the source, previews and result with the NSFW detector (SFW mode). */
       sfw?: boolean
     }
@@ -150,6 +160,15 @@ function buildParams(args: SubmitJobArgs): Record<string, unknown> {
     ...(args.feather !== undefined ? { feather: args.feather } : {}),
     ...(args.startSigma !== undefined ? { start_sigma: args.startSigma } : {}),
     auto_color: args.autoColor,
+    ...(args.controlnet
+      ? {
+          controlnet: {
+            type: 'tile',
+            strength: args.controlnet.strength,
+            end_at: args.controlnet.endAt,
+          },
+        }
+      : {}),
   }
 }
 

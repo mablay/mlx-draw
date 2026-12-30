@@ -249,6 +249,9 @@ const zGenerationParams = z.strictObject({
   retainPercent: z.number().optional(),
   effort: z.number().optional(),
   autoColor: z.boolean().optional(),
+  // Refine only; the ControlNet runs when both are above 0.
+  controlnetStrengthPercent: z.number().min(0).max(100).optional(),
+  controlnetActivePercent: z.number().min(0).max(100).optional(),
   // Single-sprite redraw only (@doc docs/frontend/redraw-change-mask.md#the-band).
   band: z
     .strictObject({

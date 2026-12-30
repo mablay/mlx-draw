@@ -103,7 +103,7 @@ import {
   type UndoOutcome,
 } from '@/types/command'
 import { commitPreparedCommand } from './commit'
-import { jobActivityLabel, type GenerationProgress } from './generationModes'
+import { jobActivityLabel, refineControlnet, type GenerationProgress } from './generationModes'
 import {
   clearChangeWhereEmpty,
   replaceRefusalMessage,
@@ -956,6 +956,7 @@ async function submitRedraw(
           : { feather: paddingPx(paddingPercent, width, height) }),
         startSigma: redraw.startSigma,
         autoColor: params.autoColor ?? false,
+        controlnet: refineControlnet(params),
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { width, height },
@@ -1300,6 +1301,7 @@ async function submitSelectionBboxRedraw(
         feather: paddingPx(paddingPercent, width, height),
         startSigma: redraw.startSigma,
         autoColor: params.autoColor ?? false,
+        controlnet: refineControlnet(params),
         sfw: useUiPrefs().sfwMode.value,
       },
       dims: { width, height },

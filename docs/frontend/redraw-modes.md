@@ -6,7 +6,7 @@ its own purpose:
 
 | Mode        | What it does                                                                 | Fields besides prompt, seed, effort             |
 | ----------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| **Refine**  | Keeps the picture and improves it: the redraw starts from the picture itself | Retain, Padding, the band controls, Auto-color  |
+| **Refine**  | Keeps the picture and improves it: the redraw starts from the picture itself | Retain, Padding, the band controls, Auto-color, ControlNet |
 | **Replace** | Draws a selected area anew from pure noise, with the scene as context        | the area's controls                             |
 | **Blend**   | Draws only a band along the edge of the sprite's mask anew                   | none                                            |
 | **Expand**  | Makes the sprite larger: keeps the picture, draws the area past its edges    | none; a frame laid out on the canvas            |

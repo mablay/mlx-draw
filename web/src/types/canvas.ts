@@ -436,6 +436,13 @@ export interface GenerationParams {
   /** Redraw only: restore the source's smooth light and colour after the
    *  decode; undefined = on. */
   autoColor?: boolean | undefined
+  /** Refine only: how strongly the ControlNet holds the source's layout, in %;
+   *  undefined = `DEFAULT_CONTROLNET_STRENGTH_PERCENT`. */
+  controlnetStrengthPercent?: number | undefined
+  /** Refine only: the share of the steps the ControlNet runs in, from the
+   *  first one on, in %; undefined = 0. It is used only when both this and
+   *  the strength are above 0. */
+  controlnetActivePercent?: number | undefined
   /** Single-sprite redraw only: the change mask's band around the edge of
    *  the source's fully set mask; undefined = `DEFAULT_REDRAW_BAND`. */
   band?: RedrawBand | undefined
@@ -475,6 +482,9 @@ export const DEFAULT_PADDING_PERCENT = 10
 /** UI default for `retainPercent` (redraw); bounds live with the schedule
  *  math in backend/quality. */
 export const DEFAULT_RETAIN_PERCENT = 70
+
+/** UI default for `controlnetStrengthPercent`. */
+export const DEFAULT_CONTROLNET_STRENGTH_PERCENT = 50
 
 /** UI default for `effort` (denoise steps). */
 export const DEFAULT_EFFORT = 8

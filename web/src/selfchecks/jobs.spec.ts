@@ -542,6 +542,34 @@ async function modeParamsFixtures(): Promise<CheckResult[]> {
       JSON.stringify(redrawParams),
       'feather/start_sigma/auto_color present, no dims',
     )
+    check(
+      'redraw without a ControlNet leaves the field out',
+      !('controlnet' in redrawParams),
+      JSON.stringify(redrawParams),
+      'no controlnet',
+    )
+
+    submitJob(
+      {
+        mode: 'redraw',
+        model: 'm',
+        prompt: 'p',
+        seed: 1,
+        schedule: { ...SCHEDULE },
+        extract: extractBlob(),
+        autoColor: true,
+        controlnet: { strength: 0.6, endAt: 0.25 },
+      },
+      recordCallbacks().cb,
+    )
+    await flush()
+    const held = JSON.parse(String(submitted.at(-1)?.form?.get('params'))) as Record<
+      string,
+      unknown
+    >
+    const field = JSON.stringify(held['controlnet'])
+    const expectedField = JSON.stringify({ type: 'tile', strength: 0.6, end_at: 0.25 })
+    check('redraw sends its ControlNet', field === expectedField, field, expectedField)
   } finally {
     restoreFetch()
     decode.restore()

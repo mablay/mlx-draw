@@ -388,6 +388,37 @@
             <span>Auto-color</span>
           </label>
         </div>
+        <div class="controlnet" :class="{ hidden: !fields.controlnet }" :inert="!fields.controlnet">
+          <label
+            class="band-slider"
+            title="How strongly the ControlNet holds the picture's shapes in place; 0 = off"
+          >
+            <span>ControlNet</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="ControlNet strength %"
+              :value="controlnetStrength"
+              @input="onControlnet('controlnetStrengthPercent', $event)"
+            />
+            <b>{{ controlnetStrength }} %</b>
+          </label>
+          <label class="band-slider" :title="controlnetActiveTitle">
+            <span>Active for</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="ControlNet active for % of the steps"
+              :value="controlnetActive"
+              @input="onControlnet('controlnetActivePercent', $event)"
+            />
+            <b>{{ controlnetActive }} %</b>
+          </label>
+        </div>
         <!-- Each button has its own reason to be off, as its tooltip. The
              wrapper takes the pointer, which a disabled button does not
              report. -->
@@ -482,6 +513,7 @@ import {
   generationPanelFields,
   panelModeForProvenance,
   redrawVariantForMode,
+  refineControlnet,
   runsFullSchedule,
 } from '@/application/generationModes'
 import type { IconName } from '@/components/icons/iconRegistry'
@@ -504,6 +536,7 @@ import { EXPAND_ZERO_FRAME_HINT, expandWarningMessage } from '@/canvas/expandPla
 import {
   DEFAULT_EFFORT,
   DEFAULT_PADDING_PERCENT,
+  DEFAULT_CONTROLNET_STRENGTH_PERCENT,
   DEFAULT_RETAIN_PERCENT,
   REDRAW_BAND_MAX_PERCENT,
   type RedrawBand,
@@ -919,6 +952,20 @@ const tokenOver77 = computed(() =>
 const retainValue = computed(
   () => prefs.lastGenerationParams.value.retainPercent ?? DEFAULT_RETAIN_PERCENT,
 )
+const controlnetStrength = computed(
+  () =>
+    prefs.lastGenerationParams.value.controlnetStrengthPercent ??
+    DEFAULT_CONTROLNET_STRENGTH_PERCENT,
+)
+const controlnetActive = computed(
+  () => prefs.lastGenerationParams.value.controlnetActivePercent ?? 0,
+)
+const controlnetActiveTitle = computed(() => {
+  if (controlnetActive.value === 0) return 'How long the ControlNet runs; 0 = off'
+  const total = prefs.lastGenerationParams.value.effort ?? autoEffortValue.value
+  const steps = Math.ceil((controlnetActive.value * total) / 100)
+  return `The ControlNet runs in the first ${steps} of ${total} steps; the rest are free to change details`
+})
 const autoEffortValue = computed(() =>
   runsFullSchedule(mode.value) ? schedule.steps : autoEffort(retainValue.value),
 )
@@ -997,6 +1044,9 @@ watch(
       ...(prefs.lastGenerationParams.value.autoColor !== undefined
         ? { autoColor: prefs.lastGenerationParams.value.autoColor }
         : {}),
+      // Neither does it record the ControlNet.
+      controlnetStrengthPercent: current.controlnetStrengthPercent,
+      controlnetActivePercent: current.controlnetActivePercent,
     }
   },
   { immediate: true },
@@ -1080,6 +1130,12 @@ function onRetain(event: Event): void {
 function onAutoColor(event: Event): void {
   setParams({ autoColor: (event.target as HTMLInputElement).checked })
 }
+function onControlnet(
+  key: 'controlnetStrengthPercent' | 'controlnetActivePercent',
+  event: Event,
+): void {
+  setParams({ [key]: Number((event.target as HTMLInputElement).value) })
+}
 // A cleared field returns to auto.
 function onEffort(event: Event): void {
   const text = (event.target as HTMLInputElement).value.trim()
@@ -1139,7 +1195,11 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
   }
   const ids = Array.from(session.selectedSpriteIds.value)
   if (ids.length === 0) return
-  if (mode !== 'generate' && mode !== 'refine' && !requireFeature('replace')) return
+  const usesControlnet =
+    mode === 'refine'
+      ? refineControlnet(prefs.lastGenerationParams.value) !== undefined
+      : mode !== 'generate'
+  if (usesControlnet && !requireFeature('replace')) return
   if (ids.length === 1) {
     if (mode !== 'generate') {
       void dispatchAction({
@@ -1257,6 +1317,20 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
 }
 .auto-color input {
   margin: 0;
+}
+.controlnet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #bbb;
+  font-size: 11px;
+}
+.controlnet .band-slider > span {
+  min-width: 56px;
+}
+.controlnet .band-slider input[type='range'] {
+  flex: 1;
+  min-width: 0;
 }
 .tools-row {
   display: flex;

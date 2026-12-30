@@ -15,6 +15,7 @@ import {
   jobActivityLabel,
   panelModeForProvenance,
   redrawVariantForMode,
+  refineControlnet,
   runsFullSchedule,
 } from '@/application/generationModes'
 import { dispatchAction, isAvailable } from '@/application/actions'
@@ -89,6 +90,7 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
     padding: true,
     band: true,
     autoColor: true,
+    controlnet: true,
   })
   for (const mode of ['generate', 'replace', 'blend', 'expand'] as const) {
     check(`${mode} fields`, generationPanelFields(mode), {
@@ -96,8 +98,21 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
       padding: false,
       band: false,
       autoColor: false,
+      controlnet: false,
     })
   }
+  // The ControlNet runs only when both of its sliders are above 0.
+  const controlnet = (strength?: number, active?: number) =>
+    refineControlnet({
+      ...PARAMS,
+      controlnetStrengthPercent: strength,
+      controlnetActivePercent: active,
+    }) ?? null
+  check('no ControlNet by default', controlnet(), null)
+  check('no ControlNet at strength 0', controlnet(0, 50), null)
+  check('no ControlNet when active for 0', controlnet(50, 0), null)
+  check('both above 0 use it', controlnet(60, 25), { strength: 0.6, endAt: 0.25 })
+  check('the default strength is 50 %', controlnet(undefined, 100), { strength: 0.5, endAt: 1 })
   check(
     'blank effort runs the whole schedule outside Refine',
     (['generate', 'refine', 'replace', 'blend', 'expand'] as const).map(runsFullSchedule),
