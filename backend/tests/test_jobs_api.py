@@ -119,6 +119,20 @@ def _stream_events(client: TestClient, job_id: str, limit: int = 50) -> list[Any
     raise AssertionError("stream did not terminate")
 
 
+def test_an_empty_prompt_runs(client: TestClient):
+    _install_stub(client)
+    res = _submit(client, prompt="")
+    assert res.status_code == 200
+    events = _stream_events(client, res.json()["job_id"])
+    assert events[-2]["type"] == "done"
+
+
+def test_a_missing_prompt_is_rejected(client: TestClient):
+    params = {k: v for k, v in VALID_PARAMS.items() if k != "prompt"}
+    res = client.post("/jobs", data={"params": json.dumps(params)})
+    assert res.status_code == 422
+
+
 def test_submit_and_full_stream(client: TestClient):
     _install_stub(client, steps=4)  # default previews at steps 1, 2
     res = _submit(client)

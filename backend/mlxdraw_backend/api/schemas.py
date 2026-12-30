@@ -258,7 +258,8 @@ class JobParams(_Strict):
 
     mode: Literal["generate", "redraw"]
     model: str = Field(min_length=1, max_length=256)
-    prompt: str = Field(min_length=1)
+    # Required, but may be empty: the model then draws without guidance.
+    prompt: str
     negative: str = ""
     seed: int = Field(ge=0, le=2**32 - 1)
     schedule: ScheduleParams

@@ -35,7 +35,7 @@ declared dimensions.
 
 ```text
 mode            generate | redraw
-prompt          string
+prompt          string (required, may be empty)
 negative        string (may be empty)
 seed            concrete uint32 (the frontend resolves seed mode → value;
                 the backend stays stateless)

@@ -582,6 +582,19 @@ const sfwTooltip = computed(() =>
     : 'SFW mode is off: You can turn it on in the menu under Safe mode.',
 )
 const jobsActive = computed(() => jobs.activeJob.value != null)
+
+// A job without a prompt is valid and runs, but may be an oversight: the
+// prompt field flashes once as the job starts.
+watch(
+  () => jobs.activeJob.value?.id,
+  () => {
+    if (jobs.activeJob.value?.params.prompt.trim() !== '') return
+    textareaEl.value?.animate([{ borderColor: '#ffb44f', boxShadow: '0 0 0 1px #ffb44f' }, {}], {
+      duration: 1200,
+      easing: 'ease-out',
+    })
+  },
+)
 const mode = computed(() => prefs.lastGenerationMode.value)
 const fields = computed(() => generationPanelFields(mode.value))
 

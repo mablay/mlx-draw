@@ -80,7 +80,7 @@ accent submit button, and the token-count line stack. Refine adds an
 Auto-color switch (off by default, remembered with the other
 parameters; restores the source's light and colour after the redraw) in
 the tools row under the seed pair on the right, so all modes share one panel and one set of
-parameters. Below it, two sliders set the [ControlNet](../backend/refine-controlnet.md) that holds the
+parameters. An empty prompt is valid: the job runs, and the prompt field flashes once as it starts. Below Auto-color, two sliders set the [ControlNet](../backend/refine-controlnet.md) that holds the
 picture's shapes in place: its strength (default 50 %) and Active for, the
 share of the steps it runs in (default 0). It is used only when both are above
 0; submitting then offers to enable its model if that is missing. The single submit button is mode-neutral at rest. A shield icon beside the ✨/🎙 prompt tools shows SFW mode (filled while on,
