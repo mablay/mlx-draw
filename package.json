@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "serve": "uv run --directory backend --python 3.14 --extra vlm --extra segmentation --extra stt python -m mlxdraw_backend",
+    "experiments": "python3 -m http.server 8765 --bind 127.0.0.1 --directory experiments",
     "pycheck": "uvx ruff check . && uvx pyright && pnpm docs:check",
     "docs:check": "python3 backend/scripts/doc_check.py",
     "dev": "pnpm -C web dev",

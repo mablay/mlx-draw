@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from lib.naming import BY_SCENE, picture_path
 from lib.project import Sprite, read_project, view, write_project
 from lib.runner import SettingsChanged, run
 from lib.sheets import context_picture, results_sheet
+from lib.viewer import Comparison, Shot
 from lib.web_code import call
 from lib.zoom import Step, ZoomChain
 
@@ -198,3 +200,103 @@ def test_a_film_loops_and_reaches_the_last_sprite(tmp_path):
     probe = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,color_space,nb_frames", "-of", "csv=p=0"]
     found = subprocess.run([*probe, str(tmp_path / "zoom.mp4")], capture_output=True, text=True, check=True).stdout
     assert found.strip() == f"h264,bt709,{round(report.seconds * 30)}"
+
+
+def shot(folder: Path, name: str, swaps: tuple[str, ...] = (), **settings) -> Shot:
+    """A picture with an awkward file name, its settings, and the names of its swaps."""
+    def saved(stem: str) -> Path:
+        path = folder / f"{stem} #1 50%.png"
+        PICTURE.save(path)
+        return path
+    return Shot(saved(name), settings, {s: saved(s) for s in swaps}, {"sharp": 1.5}, {"Prompt": "a </script> <b>fox</b>"})
+
+
+def seen_by_a_reader(page: Path | str, *steps: tuple) -> list[dict]:
+    done = subprocess.run(["node", str(EXPERIMENTS / "lib/viewer_check.mjs"), page if isinstance(page, str) else page.as_uri(), json.dumps(steps)],
+                          capture_output=True, text=True, check=True, timeout=60)
+    result = json.loads(done.stdout)
+    assert result["errors"] == []
+    return result["seen"]
+
+
+def test_the_viewer_copes_with_gaps_and_with_settings_only_some_pictures_have(tmp_path):
+    shots = [
+        shot(tmp_path, "today", ("Source",), Scene="fox", Method="today"),
+        shot(tmp_path, "tile30x2", ("Source", "Today"), Scene="fox", Method="tile", Strength=30, Steps=2),
+        shot(tmp_path, "tile50x4", ("Source", "Today"), Scene="fox", Method="tile", Strength=50, Steps=4),
+        shot(tmp_path, "tile50x8", ("Source", "Today"), Scene="fox", Method="tile", Strength=50, Steps=8),
+        shot(tmp_path, "made_up", (), Scene="owl", Method="today"),
+        Shot(tmp_path / "not_rendered.png", {"Scene": "owl", "Method": "tile", "Strength": 80, "Steps": 8}),
+    ]
+    page = tmp_path / "compare.html"
+    assert Comparison(page, start={"Method": "tile", "Steps": 8}).add(*shots) == 5
+    first, source, back, gap, today, again, owl = seen_by_a_reader(
+        page, ("look",), ("down", "s"), ("up", "s"), ("slide", "Steps", 0), ("press", "Method", "today"),
+        ("press", "Method", "tile"), ("press", "Scene", "owl"))
+    assert first["picture"].startswith("tile50x8") and first["controls"] == ["Scene", "Method", "Strength", "Steps"]
+    assert first["swaps"] == ["Source (S)", "Today (T)"] and "a </script> <b>fox</b>" in first["info"]
+    assert source["picture"].startswith("Source") and back["picture"] == first["picture"]
+    assert gap["picture"].startswith("tile30x2") and gap["moved"] == ["Strength"]  # 50 % has no 2 steps
+    assert today["picture"].startswith("today") and today["controls"] == ["Scene", "Method"]
+    assert again["picture"] == gap["picture"]  # what was chosen before a detour is kept
+    assert owl["picture"].startswith("made_up") and owl["swaps"] == [] and owl["moved"] == ["Method"]
+
+
+def test_a_viewer_slider_never_changes_a_choice_in_words(tmp_path):
+    shots = [shot(tmp_path, f"{method}{retain}", Retain=retain, Method=method)
+             for method, retains in (("tile", (30, 70)), ("today", (30, 70, 85, 90))) for retain in retains]
+    page = tmp_path / "compare.html"
+    Comparison(page, start={"Retain": 30, "Method": "tile"}).add(*shots)
+    end, today, reached = seen_by_a_reader(page, ("slide", "Retain", 3), ("press", "Method", "today"), ("slide", "Retain", 3))
+    assert [s["picture"].split()[0] for s in (end, today, reached)] == ["tile70", "today70", "today90"]
+
+
+def test_a_link_opens_the_viewer_at_one_picture_and_spot(tmp_path, monkeypatch):
+    shots = [shot(tmp_path, f"{a}x{n}", **{"Scene": "fox & owl", "Strength, %": a, "Steps": n}) for a in (30, 50, 80) for n in (2, 4, 8)]
+    page = tmp_path / "compare.html"
+    comparison = Comparison(page)
+    comparison.add(*shots)
+    link = comparison.link({"Strength, %": 50, "Steps": 8}, zoom=4, at=(0.25, 0.75))
+    opened, _, later = seen_by_a_reader(link, ("settle",), ("slide", "Steps", 0), ("settle",))
+    assert opened["picture"].startswith("50x8") and opened["moved"] == []
+    [again] = seen_by_a_reader(later["address"], ("look",))
+    assert again["picture"].startswith("50x2")
+    places = [[float(n) for n in re.findall(r"-?[\d.]+", s["place"])] for s in (opened, later, again)]
+    assert places[0][2] == 4 and places[1] == pytest.approx(places[0], abs=1) and places[2] == pytest.approx(places[0], abs=1)
+    [gone] = seen_by_a_reader(link.replace("=50", "=30").replace("Steps=8", "Steps=9"), ("look",))
+    assert gone["picture"].startswith("30x")
+    monkeypatch.setattr("lib.viewer.EXPERIMENTS", tmp_path.resolve().parent)
+    served = comparison.link({"Strength, %": 50, "Steps": 8}, clickable=True)
+    assert served == f"http://localhost:8765/{tmp_path.name}/compare.html?" + link.split("?")[1].split("&_zoom")[0]
+    with pytest.raises(ValueError, match="3 pictures"):
+        comparison.link({"Steps": 8})
+
+
+def test_the_viewer_refuses_pictures_it_cannot_tell_apart(tmp_path):
+    with pytest.raises(ValueError, match="name what differs"):
+        Comparison(tmp_path / "a.html").add(shot(tmp_path, "one", Seed=1), shot(tmp_path, "two", Seed=1))
+    assert Comparison(tmp_path / "a.html").add(shot(tmp_path, "one", Seed=1)) == 1  # the refused ones are not listed
+
+
+def test_the_list_of_a_viewer_grows_while_an_experiment_runs(tmp_path):
+    page, case = tmp_path / "compare.html", refine_case("fox", PICTURE, "a fox")
+
+    def listed(path, case, seed, variant):
+        return Comparison(page, title="Growing", dimensions={"Seed": "no. {}", "Variant": "{}"}).add(
+            Shot(path, {"Variant": variant, "Seed": seed}, {"Later": tmp_path / "later.png"}, notes={"Prompt": case.prompt}))
+
+    variants = {"today": refine}
+    run(tmp_path / "01", [case], variants, [1], NoModel(), on_picture=listed)
+    [early] = seen_by_a_reader(page, ("look",))
+    assert early["picture"] == "01/fox-001-today.png" and early["controls"] == [] and early["swaps"] == []
+    run(tmp_path / "01", [case], variants, [1, 2], NoModel(), on_picture=listed)
+    PICTURE.save(tmp_path / "later.png")
+    lines = Comparison(page).list.read_text().splitlines()
+    assert len(lines) == 3 and "Growing" in lines[0]  # nothing is listed twice
+    # a dimension and a measurement join later
+    grown = Comparison(page, dimensions={"Colour": "{}", "Seed": "no. {}", "Variant": "{}"}, defaults={"Colour": "off"})
+    first = tmp_path / "01/fox-001-today.png"
+    assert grown.add(Shot(first, {"Variant": "today", "Seed": 1}, stats={"sharp": 2.5}),
+                     shot(tmp_path, "coloured", Variant="today", Seed=1, Colour="on")) == 3
+    [late] = seen_by_a_reader(grown.link({"Seed": 1, "Colour": "off"}), ("look",))
+    assert late["picture"] == "01/fox-001-today.png" and late["controls"] == ["Colour", "Seed"] and "2.5" in late["info"]

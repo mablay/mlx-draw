@@ -62,9 +62,13 @@ def _commit() -> str:
 
 def run(
     out: Path, cases: Iterable[Case], variants: Mapping[str, Variant], seeds: Sequence[int],
-    app: App | None = None, *, layout: str = FLAT,
+    app: App | None = None, *, layout: str = FLAT, on_picture: Callable[[Path, Case, int, str], object] | None = None,
 ) -> None:
-    """Render what is missing under `out`. The model is loaded only when something is."""
+    """Render what is missing under `out`. The model is loaded only when something is.
+
+    `on_picture` is called with path, case, seed and variant name of every picture as soon as it is there, finished ones
+    included, for example to list it on a comparison page (`viewer.py`).
+    """
     app = app or App()
     commit = _commit()
     log = out / "runs.json"
@@ -89,6 +93,8 @@ def run(
                         changed = [k for k in settings if old.get(k) != settings[k]]
                         raise SettingsChanged(f"{path} was made with other settings ({', '.join(changed)}); "
                                               "use a new variant name or output folder")
+                    if on_picture:
+                        on_picture(path, case, seed, variant)
                     continue
                 began = time.time()
                 image = app.render(request)
@@ -98,3 +104,5 @@ def run(
                 records[key] = {"seconds": seconds, "code": commit, "settings": settings}
                 log.write_text(json.dumps(records, indent=1))
                 print(f"{key} {seconds}s", flush=True)
+                if on_picture:
+                    on_picture(path, case, seed, variant)

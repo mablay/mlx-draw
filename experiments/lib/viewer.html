@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Compare</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:310px 1fr;font:14px/1.4 system-ui;background:#1b1b1c;color:#e8e8e8}
+aside{padding:16px;overflow:auto;background:#262628;display:flex;flex-direction:column;gap:16px}
+#controls{display:contents}
+h2{font-size:12px;font-weight:600;color:#aaa;margin:0 0 6px}
+h2.moved::after{content:' (changed along)';color:#ffb84d;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:4px}
+button{font:inherit;color:inherit;background:#38383b;border:0;border-radius:6px;padding:6px 11px;cursor:pointer}
+button:hover{background:#47474b}
+button.far{opacity:.4}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#e8e8e8;color:#1b1b1c;opacity:1}
+button:focus-visible,input:focus-visible{outline:2px solid #7ab7ff;outline-offset:1px}
+input[type=range]{width:100%;margin:0;accent-color:#e8e8e8}
+.ticks{display:flex;justify-content:space-between;color:#aaa;font-size:12px}
+.ticks .far{opacity:.4}
+.ticks .on{color:#fff;font-weight:700;opacity:1}
+#swaps{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#swaps button{padding:14px 6px;user-select:none;-webkit-user-select:none;touch-action:none}
+#swaps button.on{background:#ffb84d;color:#1b1b1c}
+#info{color:#bbb;font-size:12px}
+#info table{border-collapse:collapse;width:100%;margin-bottom:8px}
+#info td,#info th{text-align:right;vertical-align:bottom;padding:2px 0 2px 8px;font-weight:400}
+#info td:first-child{text-align:left;padding-left:0}
+#info p{margin:0 0 4px;overflow-wrap:anywhere}
+main{position:relative;overflow:hidden;cursor:grab;touch-action:none}
+main:active{cursor:grabbing}
+main img{position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden;max-width:none;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+main img.show{visibility:visible}
+#label{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);background:#000b;padding:5px 10px;border-radius:6px;pointer-events:none}
+#label.swap{background:#ffb84d;color:#1b1b1c}
+[hidden]{display:none!important}
+</style>
+<aside>
+  <div id="controls"></div>
+  <div id="hold"><h2>Hold to swap</h2><div id="swaps"></div></div>
+  <div><h2>Zoom (or mouse wheel, drag to move)</h2><div class="row">
+    <button data-zoom="fit">Fit</button><button data-zoom="1">100 %</button><button data-zoom="2">200 %</button><button data-zoom="4">400 %</button>
+  </div></div>
+  <div id="info"></div>
+</aside>
+<main><img id="result" alt=""><div id="label"></div></main>
+<script type="module">
+const DATA = /*DATA*/null
+const $ = s => document.querySelector(s)
+const make = (tag, props = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...children)
+  return e
+}
+document.title = DATA.title
+const {shots, controls} = DATA
+const everywhere = name => shots.every(s => name in s.settings)
+const text = (control, value) => control.label.replace('{}', value)
+
+// ---- choosing: every choice leads to an existing picture, the one that changes the other settings least
+
+/** What was last asked for, also by controls that are hidden now. */
+const wanted = {}
+let shot = shots[0]
+
+/** Earlier controls weigh more; among numbers the nearer one wins. */
+function distance(settings, target, except) {
+  let sum = 0
+  for (const {name, values} of controls) {
+    sum *= 2
+    if (name === except || !(name in target) || settings[name] === target[name]) continue
+    if (!(name in settings)) sum += .5
+    else sum += 1 + (typeof target[name] === 'number' ? Math.abs(values.indexOf(settings[name]) - values.indexOf(target[name])) / values.length / 2 : 0)
+  }
+  return sum
+}
+function closest(name, value, from = shot, among = shots) {
+  const target = {...wanted, ...from.settings}
+  let best = null, least = Infinity
+  for (const s of among) {
+    if (s.settings[name] !== value) continue
+    const d = distance(s.settings, target, name)
+    if (d < least) { best = s; least = d }
+  }
+  return best
+}
+/** Settings both pictures have but that differ, apart from the chosen one. */
+const alsoChanged = (next, name, from = shot) => controls.map(c => c.name)
+  .filter(n => n !== name && n in from.settings && n in next.settings && from.settings[n] !== next.settings[n])
+let moved = []
+
+// ---- controls
+
+function drawControls() {
+  const focus = document.activeElement?.dataset ?? {}
+  const kind = JSON.stringify(controls.map(c => c.name in shot.settings))
+  const alike = shots.filter(s => JSON.stringify(controls.map(c => c.name in s.settings)) === kind)
+  const boxes = []
+  for (const control of controls) {
+    const {name} = control
+    if (!(name in shot.settings) || control.values.length < 2) continue
+    // a setting only some pictures have offers the values of pictures like this one
+    const values = everywhere(name) ? control.values : control.values.filter(v => alike.some(s => s.settings[name] === v))
+    const far = v => v !== shot.settings[name] && alsoChanged(closest(name, v), name).length > 0
+    const head = make('h2', {textContent: name, className: moved.includes(name) ? 'moved' : ''})
+    if (control.slider && values.length > 1) {
+      const range = make('input', {type: 'range', min: 0, max: values.length - 1, step: 1, ariaLabel: name})
+      range.value = values.indexOf(shot.settings[name])
+      range.dataset.name = name
+      // a slider may change other numbers along, but never a choice in words, such as the method: it skips such values
+      const from = shot, texts = controls.filter(c => c.values.some(v => typeof v === 'string')).map(c => c.name)
+      const among = shots.filter(s => texts.every(n => s.settings[n] === from.settings[n]))
+      const free = values.map((v, i) => i).filter(i => among.some(s => s.settings[name] === values[i]))
+      const mark = () => values.forEach((v, i) => {
+        ticks.children[i].className = v === shot.settings[name] ? 'on' : !free.includes(i) || alsoChanged(closest(name, v, from, among), name, from).length ? 'far' : ''
+      })
+      const ticks = make('div', {className: 'ticks'}, ...values.map(v => make('span', {textContent: text(control, v)})))
+      mark()
+      // the controls stay in place during a drag, and what it changed along returns on the way back
+      range.oninput = () => {
+        const to = +range.value, start = values.indexOf(from.settings[name])
+        const i = free.reduce((a, b) => {
+          const nearer = Math.abs(b - to) - Math.abs(a - to)
+          return nearer < 0 || (nearer === 0 && Math.abs(b - start) > Math.abs(a - start)) ? b : a
+        })
+        // one key press off the start goes on to the next free value
+        const next = i === start && to !== start ? free.filter(j => (j - start) * (to - start) > 0).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0] ?? i : i
+        shot = closest(name, values[next], from, among)
+        moved = alsoChanged(shot, name, from)
+        mark()
+        drawPictures()
+      }
+      range.onchange = () => { Object.assign(wanted, shot.settings); draw() }
+      boxes.push(make('div', {}, head, range, ticks))
+    } else {
+      const buttons = values.map(v => {
+        const b = make('button', {textContent: text(control, v), className: far(v) ? 'far' : '', ariaPressed: v === shot.settings[name]})
+        if (far(v)) b.title = 'Also changes another setting'
+        Object.assign(b.dataset, {name, value: v})
+        b.onclick = () => {
+          const next = closest(name, v)
+          moved = alsoChanged(next, name)
+          shot = next
+          Object.assign(wanted, shot.settings)
+          draw()
+        }
+        return b
+      })
+      boxes.push(make('div', {}, head, make('div', {className: 'row'}, ...buttons)))
+    }
+  }
+  $('#controls').replaceChildren(...boxes)
+  if (focus.name) [...$('#controls').querySelectorAll('[data-name]')].find(e => e.dataset.name === focus.name && e.dataset.value === focus.value)?.focus()
+}
+
+// ---- pictures: the swaps are loaded beforehand, so that nothing flickers
+
+const swapNames = [...new Set(shots.flatMap(s => Object.keys(s.swaps)))]
+const keys = {}
+for (const name of swapNames) {
+  const key = [...name.toLowerCase(), ...'123456789'].find(c => /[a-z0-9]/.test(c) && !(c in keys))
+  if (key) keys[key] = name
+}
+const swapImages = Object.fromEntries(swapNames.map(name => [name, make('img', {alt: ''})]))
+$('#label').before(...Object.values(swapImages))
+let held = null
+const hold = name => { held = name && name in shot.swaps ? name : null; drawSwap() }
+for (const name of swapNames) {
+  const key = Object.keys(keys).find(k => keys[k] === name)
+  const b = make('button', {textContent: key ? `${name} (${key.toUpperCase()})` : name})
+  b.dataset.swap = name
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); hold(name) }
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => hold(null)
+  b.oncontextmenu = e => e.preventDefault()
+  $('#swaps').append(b)
+}
+addEventListener('keydown', e => { const name = keys[e.key.toLowerCase()]; if (name && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) hold(name) })
+addEventListener('keyup', e => { if (held && keys[e.key.toLowerCase()] === held) hold(null) })
+addEventListener('blur', () => hold(null))
+
+function show(img, src) {
+  if (img.getAttribute('src') !== src) img.src = src
+}
+function drawSwap() {
+  $('#result').classList.toggle('show', !held)
+  for (const [name, img] of Object.entries(swapImages)) img.classList.toggle('show', held === name)
+  for (const b of $('#swaps').children) b.classList.toggle('on', b.dataset.swap === held)
+  const own = controls.filter(c => c.name in shot.settings && c.values.length > 1)
+    .map(c => typeof shot.settings[c.name] === 'number' ? `${c.name}: ${text(c, shot.settings[c.name])}` : text(c, shot.settings[c.name]))
+  $('#label').textContent = held ?? own.join(', ')
+  $('#label').classList.toggle('swap', !!held)
+}
+function drawPictures() {
+  show($('#result'), shot.picture)
+  for (const [name, img] of Object.entries(swapImages)) if (shot.swaps[name]) show(img, shot.swaps[name])
+  for (const b of $('#swaps').children) b.hidden = !(b.dataset.swap in shot.swaps)
+  $('#hold').hidden = !Object.keys(shot.swaps).length
+  drawInfo()
+  hold(held)
+  noteAddress()
+}
+function drawInfo() {
+  const number = v => v === undefined ? '–' : Number.isInteger(v) ? String(v) : v.toFixed(Math.abs(v) < 10 ? 2 : 1)
+  const columns = [['shown', shot.picture], ...Object.entries(shot.swaps)].filter(([, p]) => DATA.stats[p])
+  const rows = [...new Set(columns.flatMap(([, p]) => Object.keys(DATA.stats[p])))]
+  const table = make('table', {}, make('tr', {}, make('td'), ...columns.map(([name]) => make('th', {textContent: name}))),
+    ...rows.map(r => make('tr', {}, make('td', {textContent: r}), ...columns.map(([, p]) => make('td', {textContent: number(DATA.stats[p][r])})))))
+  const fixed = controls.filter(c => c.values.length < 2 && c.name in shot.settings).map(c => [c.name, text(c, shot.settings[c.name])])
+  $('#info').replaceChildren(...(rows.length ? [table] : []),
+    ...[...fixed, ...Object.entries(shot.notes)].map(([k, v]) => make('p', {textContent: `${k}: ${v}`})),
+    make('p', {textContent: decodeURIComponent(shot.picture)}))
+}
+
+// ---- the address names the settings and the zoomed spot, so a link shows exactly this: ?Scene=fox&Strength=50&_zoom=2&_at=0.4,0.3
+
+let waiting = 0
+function noteAddress() {
+  clearTimeout(waiting)
+  waiting = setTimeout(() => {
+    const parts = Object.entries(shot.settings)
+    const {naturalWidth: w, naturalHeight: h} = $('#result')
+    if (view.zoom !== 'fit' && w) {
+      const at = [(main.clientWidth / 2 - view.x) / w, (main.clientHeight / 2 - view.y) / h].map(v => (v / view.scale).toFixed(4))
+      parts.push(['_zoom', +view.scale.toFixed(2)], ['_at', at])
+    }
+    const query = parts.map(p => p.map(v => encodeURIComponent(v).replaceAll('%2C', ',')).join('=')).join('&')
+    try { history.replaceState(null, '', location.pathname + '?' + query) } catch { location.replace('#' + query) }  // not every browser allows the first for local files
+  }, 200)
+}
+/** The picture and spot the address asks for; null without any. */
+function asked() {
+  const link = new URLSearchParams(location.hash.slice(1) || location.search)
+  const settings = {}
+  for (const {name, values} of controls) {
+    const value = values.find(v => String(v) === link.get(name))
+    if (value !== undefined) settings[name] = value
+  }
+  const zoom = Number(link.get('_zoom')), at = (link.get('_at') ?? '0.5,0.5').split(',').map(Number)
+  return Object.keys(settings).length ? {settings, spot: zoom > 0 && at.length === 2 && at.every(Number.isFinite) ? {zoom, at} : null} : null
+}
+
+// ---- zoom and position stay while pictures change
+
+const main = $('main'), view = {zoom: 'fit', scale: 1, x: 0, y: 0}
+function place() {
+  const {naturalWidth: w, naturalHeight: h} = $('#result')
+  if (!w) return
+  if (view.zoom === 'fit') view.scale = Math.min(main.clientWidth / w, main.clientHeight / h)
+  for (const [axis, room, size] of [['x', main.clientWidth, w], ['y', main.clientHeight, h]]) {
+    const free = room - size * view.scale
+    view[axis] = free >= 0 ? free / 2 : Math.min(0, Math.max(free, view[axis]))
+  }
+  for (const img of main.querySelectorAll('img')) {
+    Object.assign(img.style, {width: `${w}px`, height: `${h}px`, transform: `translate(${view.x}px,${view.y}px) scale(${view.scale})`})
+  }
+  for (const b of document.querySelectorAll('[data-zoom]')) b.ariaPressed = b.dataset.zoom === String(view.zoom)
+}
+function zoomTo(zoom, x = main.clientWidth / 2, y = main.clientHeight / 2) {
+  if (zoom !== 'fit') {
+    view.x = x - (x - view.x) * zoom / view.scale
+    view.y = y - (y - view.y) * zoom / view.scale
+    view.scale = zoom
+  }
+  view.zoom = zoom
+  place()
+  noteAddress()
+}
+for (const b of document.querySelectorAll('[data-zoom]')) b.onclick = () => zoomTo(b.dataset.zoom === 'fit' ? 'fit' : +b.dataset.zoom)
+main.addEventListener('wheel', e => {
+  e.preventDefault()
+  const box = main.getBoundingClientRect()
+  zoomTo(Math.min(16, Math.max(.1, view.scale * Math.exp(-e.deltaY / 300))), e.clientX - box.left, e.clientY - box.top)
+}, {passive: false})
+main.onpointerdown = e => main.setPointerCapture(e.pointerId)
+main.onpointermove = e => { if (main.hasPointerCapture(e.pointerId)) { view.x += e.movementX; view.y += e.movementY; place(); noteAddress() } }
+let spot = null
+$('#result').onload = () => {
+  const {naturalWidth: w, naturalHeight: h} = $('#result')
+  if (spot) {
+    const {zoom, at: [x, y]} = spot
+    Object.assign(view, {zoom, scale: zoom, x: main.clientWidth / 2 - x * w * zoom, y: main.clientHeight / 2 - y * h * zoom})
+    spot = null
+  }
+  place()
+}
+addEventListener('resize', place)
+
+function draw() { drawControls(); drawPictures() }
+function open() {
+  const link = asked(), first = link?.settings ?? DATA.start
+  spot = link?.spot ?? null
+  shot = shots.reduce((a, b) => distance(b.settings, first) < distance(a.settings, first) ? b : a)
+  moved = link ? Object.keys(first).filter(n => shot.settings[n] !== first[n]) : []  // the picture asked for may be gone
+  Object.assign(wanted, shot.settings)
+  draw()
+}
+open()
+</script>
+</html>
