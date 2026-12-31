@@ -1,19 +1,13 @@
 <!--
-  SpriteBlink.vue — one short blink of a sprite's outline, raised by entering
+  SpriteBlink.vue — one short blink of a sprite's border, raised by entering
   its row in the Sprites Panel (@doc docs/frontend/groups.md#sprites-panel).
 
-  Lives in the overlay layer, so only the overlay is redrawn while it fades,
-  never the sprites. A dark line under the light one keeps it readable on any
-  picture; both keep their screen width at every zoom.
+  It is the thin blue border of the transform controls, without the handles,
+  fading in and out. Lives in the overlay layer, so only the overlay is
+  redrawn meanwhile, never the sprites.
 -->
 <template>
-  <v-group
-    v-if="sprite"
-    ref="groupRef"
-    :config="{ name: 'sprite-outline-blink', listening: false, ...sprite.transform }"
-  >
-    <v-rect v-for="line in LINES" :key="line.stroke" :config="{ ...line, ...size }" />
-  </v-group>
+  <v-rect v-if="config" ref="rectRef" :config="config" />
 </template>
 
 <script setup lang="ts">
@@ -22,25 +16,33 @@ import Konva from 'konva'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useSpriteBlink } from '@/composables/useSpriteBlink'
 
-const FADE_SECONDS = 0.5
-const LINES = [
-  { stroke: 'rgba(0, 0, 0, 0.5)', strokeWidth: 4, strokeScaleEnabled: false },
-  { stroke: '#ffffff', strokeWidth: 2, strokeScaleEnabled: false },
-]
+const BLINK_SECONDS = 0.5
 
 const doc = useDocumentReader()
 const { request, clear } = useSpriteBlink()
 
-const sprite = computed(() => {
+const config = computed(() => {
   const id = request.value?.spriteId
-  return id === undefined ? undefined : doc.sprites.value.find((s) => s.id === id)
+  const sprite = id === undefined ? undefined : doc.sprites.value.find((s) => s.id === id)
+  if (!sprite) return null
+  return {
+    ...sprite.transform,
+    name: 'sprite-outline-blink',
+    width: sprite.composite.width,
+    height: sprite.composite.height,
+    stroke: '#4f8cff',
+    strokeWidth: 1,
+    strokeScaleEnabled: false,
+    listening: false,
+  }
 })
-const size = computed(() => ({
-  width: sprite.value?.composite.width ?? 0,
-  height: sprite.value?.composite.height ?? 0,
-}))
 
-const groupRef = ref<{ getNode: () => Konva.Group } | null>(null)
+/** Up to the full change and back to the start, rising faster than it falls. */
+function upAndBack(time: number, start: number, change: number, duration: number): number {
+  return start + change * Math.sin(Math.PI * (time / duration) ** 0.6)
+}
+
+const rectRef = ref<{ getNode: () => Konva.Rect } | null>(null)
 let tween: Konva.Tween | null = null
 
 function stop(): void {
@@ -52,14 +54,14 @@ watch(
   request,
   () => {
     stop()
-    const node = groupRef.value?.getNode()
+    const node = rectRef.value?.getNode()
     if (!node) return
-    node.opacity(1)
+    node.opacity(0)
     tween = new Konva.Tween({
       node,
-      opacity: 0,
-      duration: FADE_SECONDS,
-      easing: Konva.Easings.EaseIn,
+      opacity: 1,
+      duration: BLINK_SECONDS,
+      easing: upAndBack,
       onFinish: clear,
     })
     tween.play()

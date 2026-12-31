@@ -52,9 +52,11 @@ test('entering a sprite row blinks the sprite outline once', async ({ page }) =>
   expect(await outline(page)).toBeNull()
 
   await row.hover()
-  const shown = await outline(page)
-  expect(shown).toMatchObject({ x: 300, y: 200, width: 160, height: 120 })
-  expect(shown!.opacity).toBeGreaterThan(0)
+  expect(await outline(page)).toMatchObject({ x: 300, y: 200, width: 160, height: 120 })
+  // It fades in from nothing.
+  await expect
+    .poll(async () => (await outline(page))?.opacity ?? 0, { intervals: [20] })
+    .toBeGreaterThan(0.3)
   await expect(row).not.toHaveClass(/selected/)
 
   // It ends by itself while the pointer stays, and entering again repeats it.
@@ -62,5 +64,4 @@ test('entering a sprite row blinks the sprite outline once', async ({ page }) =>
   await page.mouse.move(300, 500)
   await row.hover()
   expect(await outline(page)).not.toBeNull()
-  if (process.env.BLINK_SHOT) await page.screenshot({ path: process.env.BLINK_SHOT })
 })
