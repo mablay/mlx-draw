@@ -58,16 +58,22 @@ waiting for the next frame.
 
 ## The shape of a stroke
 
-A stroke has the cross-section of a single dab. Every pixel remembers how near
+One pass of a stroke has the cross-section of a single dab. Every pixel remembers how near
 the pointer's path has come to it, and the brush profile turns that distance
 into strength: full up to the hardness share of the radius, then falling
 linearly to nothing at the edge. The falloff is at least one pixel wide, so
 hard edges are smooth.
 
-The nearest pass alone counts. Moving slowly, rubbing back and forth or
-crossing the stroke never makes it wider or stronger, which overlapping soft
-dabs would. Only separate strokes build up on each other. Paint, erase, reveal
-and hide all share this shape.
+Overlapping dabs would instead add up and make a soft stroke much wider than
+its dab. How slowly the pointer moves, and where it rests, makes no
+difference.
+
+Going over the same place again within one stroke builds the soft falloff up a
+little. Each pixel also sums how much of the brush has passed over it, measured
+by path length. What exceeds a single straight pass raises its strength towards
+full, less than a separate stroke would, and never beyond the brush's edge or
+the stroke opacity. A fully hard brush has nothing to build up. Paint, erase,
+reveal and hide all share this shape.
 
 ## Dirty rectangles
 

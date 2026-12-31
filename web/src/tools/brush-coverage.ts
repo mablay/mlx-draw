@@ -3,9 +3,10 @@
 // Pure brush coverage math — no Konva, no pointer events. A brush covers a
 // pixel by its distance to the pointer path: every pixel remembers the
 // nearest the path ever came, and the brush profile turns that distance into
-// alpha. A stroke therefore has the cross-section of a single dab at every
-// hardness, however slowly, densely or often the pointer passes; a dab is
-// simply a path of one point
+// alpha. A single pass therefore has the cross-section of a single dab at
+// every hardness, however slowly or densely the pointer moves; a dab is
+// simply a path of one point. Going over the same place again within a
+// stroke builds a soft brush up a little (`BUILD_UP`)
 // (@doc docs/frontend/brush-live-preview.md#the-shape-of-a-stroke).
 //
 // All coordinates are in the target's local raster space, where a pixel's
@@ -94,6 +95,47 @@ function brushProfile(radius: number, hardness: number): BrushProfile {
   return { core: rim - width, rim }
 }
 
+// ---------------------------------------------------------------------------
+// Build-up
+// ---------------------------------------------------------------------------
+
+/**
+ * How strongly further passes within one stroke add to a soft brush: 0 adds
+ * nothing. At 1, a second pass adds about half of what a second stroke would.
+ */
+const BUILD_UP = 1
+
+/**
+ * Exposure beyond a single pass that is ignored (in the units of
+ * `singlePassExposure`), so sampling error and the slight unevenness of a
+ * hand-drawn line leave a single pass at the dab's profile.
+ */
+const EXPOSURE_TOLERANCE = 0.02
+
+/** Entries in the single-pass table, and samples per entry. */
+const PASS_STEPS = 256
+
+/**
+ * How much of the brush one straight pass puts on a pixel, by the pass's
+ * distance from it (index 0 the centre, `PASS_STEPS` the rim): the profile
+ * summed along the path, in brush radii.
+ */
+function singlePassExposure({ core, rim }: BrushProfile, radius: number): Float32Array {
+  const table = new Float32Array(PASS_STEPS + 1)
+  for (let i = 0; i < PASS_STEPS; i++) {
+    const distance = (i / PASS_STEPS) * rim
+    const half = Math.sqrt(rim * rim - distance * distance)
+    const step = half / PASS_STEPS
+    let sum = 0
+    for (let s = 0; s < PASS_STEPS; s++) {
+      const at = Math.hypot(distance, (s + 0.5) * step)
+      sum += Math.min(1, (rim - at) / (rim - core))
+    }
+    table[i] = (2 * sum * step) / radius
+  }
+  return table
+}
+
 /** The integer pixels within `rim` of the segment from `a` to `b`. */
 function segmentBounds(a: Vector2, b: Vector2, rim: number): PixelRect {
   const x = Math.floor(Math.min(a.x, b.x) - rim)
@@ -135,6 +177,65 @@ export function createBrushCoverage(
   // Squared distance of every pixel centre to the path so far.
   const nearest = new Float32Array(width * height).fill(Number.POSITIVE_INFINITY)
   let last: Vector2 = { x: 0, y: 0 }
+
+  // Build-up of a soft brush: the exposure every pixel has collected, sampled
+  // at even steps of path length — so speed and pauses do not matter — and
+  // compared with what a single pass gives. A dab has no path and needs none
+  // of it.
+  const builds = BUILD_UP > 0 && hardness < 1
+  const step = Math.max(0.25, Math.min(radius / 10, (rim - core) / 4))
+  let passes: { exposure: Float32Array; single: Float32Array } | null = null
+  // Samples sit in the middle of their step.
+  let untilSample = step / 2
+
+  /** Add the brush, standing at `at` for one step of path, to the exposure. */
+  function expose(exposure: Float32Array, at: Vector2): void {
+    const rect = clipRect(segmentBounds(at, at, rim), width, height)
+    if (!rect) return
+    const weight = step / radius
+    const falloff = weight / (rim - core)
+    for (let y = rect.y; y < rect.y + rect.height; y++) {
+      const dy = y + 0.5 - at.y
+      const halfSq = rimSq - dy * dy
+      if (halfSq <= 0) continue
+      const half = Math.sqrt(halfSq)
+      const from = Math.max(rect.x, Math.ceil(at.x - half - 0.5))
+      const to = Math.min(rect.x + rect.width, Math.floor(at.x + half + 0.5))
+      for (let x = from; x < to; x++) {
+        const dx = x + 0.5 - at.x
+        const i = y * width + x
+        const added = (rim - Math.sqrt(dx * dx + dy * dy)) * falloff
+        exposure[i] = exposure[i]! + Math.min(weight, added)
+      }
+    }
+  }
+
+  /** Sample the exposure along the segment. */
+  function exposeAlong(a: Vector2, b: Vector2): void {
+    passes ??= {
+      exposure: new Float32Array(width * height),
+      single: singlePassExposure({ core, rim }, radius),
+    }
+    const length = Math.hypot(b.x - a.x, b.y - a.y)
+    let at = untilSample
+    for (; at <= length; at += step) {
+      const t = at / length
+      expose(passes.exposure, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+    }
+    untilSample = at - length
+  }
+
+  /** Alpha at a pixel, `distance` being its nearest to the path. */
+  function alphaAt(i: number, distance: number): number {
+    const once = Math.min(full, (rim - distance) * slope)
+    if (!passes || once === full) return once
+    const position = (distance / rim) * PASS_STEPS
+    const below = Math.floor(position)
+    const lower = passes.single[below]!
+    const single = lower + (passes.single[below + 1]! - lower) * (position - below)
+    const extra = passes.exposure[i]! - single - EXPOSURE_TOLERANCE
+    return extra > 0 ? full - (full - once) * Math.exp(-BUILD_UP * extra) : once
+  }
 
   /** Bring every pixel within reach of the segment up to date. */
   function cover(a: Vector2, b: Vector2, isStart: boolean): PixelRect | null {
@@ -183,6 +284,7 @@ export function createBrushCoverage(
       const from = last
       last = point
       if (from.x === point.x && from.y === point.y) return null
+      if (builds) exposeAlong(from, point)
       return cover(from, point, false)
     },
     write(surface: RasterSurface, rect: PixelRect, at: Vector2 = rect): void {
@@ -197,7 +299,7 @@ export function createBrushCoverage(
           data[o] = r
           data[o + 1] = g
           data[o + 2] = blue
-          data[o + 3] = Math.min(full, (rim - Math.sqrt(distanceSq)) * slope)
+          data[o + 3] = alphaAt(i, Math.sqrt(distanceSq))
         }
       }
       surface.ctx.putImageData(image, at.x, at.y)

@@ -279,9 +279,38 @@ function coverageFixtures(): CheckResult[] {
     const slow = largestDifference(column(strokeScratch(hardness, start, dense), 80), dab)
     check(`${label}: many close points add nothing`, slow === 0, String(slow), '0')
 
-    const rubbed = strokeScratch(hardness, start, [end, start, end, start])
-    const rub = largestDifference(column(rubbed, 80), dab)
-    check(`${label}: rubbing back and forth adds nothing`, rub === 0, String(rub), '0')
+    // Halfway down the falloff: a second pass adds less than a second stroke
+    // would, further passes keep adding, and nothing grows past the rim.
+    const y = Math.round(80 + 20 * (1 + hardness))
+    const passes = (count: number) =>
+      column(
+        strokeScratch(
+          hardness,
+          start,
+          Array.from({ length: count }, (_, i) => (i % 2 === 0 ? end : start)),
+        ),
+        80,
+      )
+    const once = dab[y]!
+    const twice = passes(2)
+    const often = passes(8)
+    const secondStroke = once + (once * (255 - once)) / 255
+    const values = [once, twice[y], often[y], Math.round(secondStroke)].join(',')
+    if (hardness === 1) {
+      const rub = largestDifference(often, dab)
+      check(`${label}: rubbing adds nothing to a hard brush`, rub === 0, String(rub), '0')
+    } else {
+      check(
+        `${label}: rubbing builds up a little`,
+        twice[y]! > once && twice[y]! < secondStroke && often[y]! > twice[y]!,
+        values,
+        'one pass < two passes < second stroke, two passes < eight passes',
+      )
+      const widened = often.some(
+        (alpha, row) => alpha > 0 && dab[row] === 0 && dab[row + 1] === 0 && dab[row - 1] === 0,
+      )
+      check(`${label}: rubbing does not widen the stroke`, !widened, String(widened), 'false')
+    }
   }
 
   // The falloff itself: linear from the centre to the radius (40 px).
