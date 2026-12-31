@@ -950,7 +950,9 @@ export async function runHotkeysSelfCheck(): Promise<CheckResult[]> {
       )
       expectEq(orderIds(), [...afterExec, String(g.id)], 'ctrl+z undid the delete again')
       const undoableBefore = undoableCount()
-      expectEq(keydown(window, { key: 'z' }), false, 'plain z (no modifiers) matches nothing')
+      // Plain z holds the resolution map instead.
+      keydown(window, { key: 'z' })
+      keyup(window, { key: 'z' })
       expectEq(undoableCount(), undoableBefore, 'plain z did not undo')
     })
 

@@ -100,7 +100,8 @@ Hidden until the user selects a sprite, then tracks the selection: visible
 while the selection is non-empty, gone once it empties. Pinning it
 (persisted) keeps it always visible, independent of tool/selection changes
 — scanning and reordering many sprites is its whole purpose, so the pin
-lets heavy users opt out of the auto-hide. Each row carries a 40×40
+lets heavy users opt out of the auto-hide. The header also has a button that
+shows the [resolution map](./resolution-map.md) while it is held. Each row carries a 40×40
 thumbnail of the sprite's composite raster, aspect-fit into the square.
 The thumbnail refreshes lazily (debounced redraw rather than per-frame),
 triggered by the write funnel's by-identity surface swaps, and shows the

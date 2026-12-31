@@ -7,7 +7,7 @@
 // src/hotkeys/config.ts (the user's override, else the default) — read it
 // there, never `defaultCombo` directly, so every display stays in step with
 // the user's configuration. Consumed by useHotkeyDispatch (window wiring),
-// the eyedropper gesture (the one `hold` entry) and the shortcuts dialog.
+// the hold gestures (the `hold` entries) and the shortcuts dialog.
 // Tool-scoped POINTER bindings live in src/tools/*.ts.
 //
 // Dispatch tries bindings in scope precedence order (session scopes first,
@@ -878,6 +878,17 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
       spriteIds: [...useSessionState().selectedSpriteIds.value],
     }),
   ),
+  {
+    // A hold gesture, shown by ResolutionMapOverlay (@doc docs/frontend/resolution-map.md).
+    id: 'resolution-map-hold',
+    scope: 'global',
+    group: 'View',
+    kind: 'hold',
+    defaultCombo: { key: 'z', modifiers: [] },
+    description: 'Hold to show the resolution map (where the picture is fine or coarse)',
+    available: () => true,
+    run: () => {},
+  },
   // One press, one undoable `reorderSprites` command: the block-aware
   // planner reproduces the swap / edge-clamp / whole-block nudge semantics
   // against a draft order and commits the permutation once.

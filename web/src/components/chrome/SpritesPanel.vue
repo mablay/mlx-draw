@@ -43,6 +43,18 @@
 <template>
   <aside v-if="visible" class="sprites-panel">
     <header>
+      <button
+        class="header-icon"
+        :class="{ active: session.resolutionMapVisible.value }"
+        aria-label="Hold to show the resolution map"
+        :title="titleWithHotkey('Hold to show the resolution map', 'resolution-map-hold')"
+        @pointerdown="onResolutionMapPress"
+        @keydown.space.prevent="session.resolutionMapVisible.value = true"
+        @keyup.space.prevent="hideResolutionMap"
+        @blur="hideResolutionMap"
+      >
+        <AppIcon name="action.resolution-map" :size="16" />
+      </button>
       <h2>Sprites</h2>
       <div class="header-actions">
         <button
@@ -62,7 +74,12 @@
           Ungroup
         </button>
       </div>
-      <button class="pin" :aria-pressed="pinned" @click="pinToggle" title="Pin sprites panel">
+      <button
+        class="header-icon"
+        :aria-pressed="pinned"
+        @click="pinToggle"
+        title="Pin sprites panel"
+      >
         <AppIcon :name="pinned ? 'state.pinned' : 'state.unpinned'" :size="14" />
       </button>
     </header>
@@ -269,6 +286,24 @@ const panel = useTargetDrivenPanel(
 const visible = panel.visible
 const pinned = panel.isPinned!
 const pinToggle = panel.togglePin!
+
+// ---------------------------------------------------------------------------
+// Resolution map — shown while its button is held, like its hotkey
+// (@doc docs/frontend/resolution-map.md)
+// ---------------------------------------------------------------------------
+
+function hideResolutionMap(): void {
+  session.resolutionMapVisible.value = false
+}
+
+// The release counts wherever it happens, also after the pointer left the
+// button or the panel closed.
+function onResolutionMapPress(event: PointerEvent): void {
+  if (event.button !== 0 || event.ctrlKey) return
+  session.resolutionMapVisible.value = true
+  window.addEventListener('pointerup', hideResolutionMap, { once: true })
+  window.addEventListener('pointercancel', hideResolutionMap, { once: true })
+}
 
 // ---------------------------------------------------------------------------
 // Display rows — one pass over the reversed sprite list, emitting a group
@@ -813,13 +848,16 @@ header h2 {
   opacity: 0.4;
   cursor: default;
 }
-.pin {
+.header-icon {
   background: transparent;
   border: none;
   color: #ccc;
   cursor: pointer;
   display: flex;
   padding: 2px;
+}
+.header-icon.active {
+  color: #4f8cff;
 }
 ul {
   list-style: none;

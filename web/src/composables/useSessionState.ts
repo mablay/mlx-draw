@@ -30,6 +30,9 @@ const maskViewVisible = ref(false)
 // resets it on keyup, tool switch, and window blur, so it never outlives
 // the key press.
 const eyedropperActive = ref(false)
+// Resolution map, shown while its key (default `z`) or its button is held
+// (@doc docs/frontend/resolution-map.md).
+const resolutionMapVisible = ref(false)
 
 // Session metadata journaling (application/journal.ts): selection, active
 // tool, and pointer-session changes are journal metadata only — they never
@@ -102,6 +105,7 @@ export function useSessionState() {
     pointerSession,
     maskViewVisible,
     eyedropperActive,
+    resolutionMapVisible,
     setActiveTool,
     setInitialTool,
     replaceSelection,

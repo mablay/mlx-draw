@@ -92,13 +92,17 @@ Esc first. While nothing runs, the entry leaves the key alone.
 
 ## Hold gestures
 
-The eyedropper is a hold gesture: holding its key (default `w`) with the
-brush tool active samples the canvas, and releasing it ends sampling. Its
-entry is marked as a hold entry. The dispatcher never runs it, but while
-the entry is live it keeps lower scopes from answering the same key. A
-dedicated listener arms the gesture on key-down of the entry's current
-combo and disarms it on key-up of that key (modifiers may be released
-first), on a tool change, or when the window loses focus.
+A hold entry is active only while its key is down. There are two: the
+eyedropper (default `w`, with the brush tool active), which samples the
+canvas, and the [resolution map](./resolution-map.md) (default `z`).
+
+The dispatcher never runs a hold entry, but while the entry is live it
+keeps lower scopes from answering the same key. A dedicated listener arms
+it on key-down under the dispatcher's own rules, and disarms it on key-up
+of that key (other modifiers may be released first), on release of Command,
+or when the window loses focus. The eyedropper also disarms on a tool
+change. Command counts because macOS reports no key-up for a key released
+while Command is down.
 
 ## User configuration
 

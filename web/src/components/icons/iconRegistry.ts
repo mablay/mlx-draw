@@ -54,6 +54,7 @@ import {
   X,
 } from '@lucide/vue'
 import type { Component } from 'vue'
+import StackedSquares from './StackedSquares.vue'
 
 export const ICONS = {
   // Tools
@@ -88,6 +89,7 @@ export const ICONS = {
   'action.close': X,
   'action.external-link': ExternalLink,
   'action.refresh': RefreshCw,
+  'action.resolution-map': StackedSquares,
   // Effects — one per non-destructive sprite effect button
   'effect.opacity': Blend,
   'effect.exposure': Sun,

@@ -177,7 +177,7 @@ timing, reactivity versus Konva redraws, in-layer compositing — live in
 **Above the Stage (Vue3 components, ordinary DOM, `position: fixed`/
 `absolute`, no relation to Konva's coordinate space):**
 
-- **z4½ — generation progress**: below every panel, never takes the pointer.
+- **z4½ — [resolution map](frontend/resolution-map.md), generation progress**: below every panel, never take the pointer.
 - **z5 — floating chrome**: Floating Toolbox, Brush Settings, Generation
   Panel, Sprites Panel. Screen-space, no pan/zoom.
 - **z5½ — menu layer**: the burger menu, above all floating panels.

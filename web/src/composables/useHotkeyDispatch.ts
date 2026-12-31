@@ -57,10 +57,20 @@ export function resolveHotkey(pressed: HotkeyCombo, editable = false): HotkeyBin
   })
 }
 
+/** Whether an open dialog keeps every hotkey silent. */
+export function hotkeysBlocked(): boolean {
+  return (
+    useConfirmStore().state.open ||
+    useFeatures().asked.value !== null ||
+    useHotkeysDialog().open.value ||
+    useFirstStart().blocking.value ||
+    useProjectBrowser().open.value ||
+    useProjectNameDialog().state.open
+  )
+}
+
 function onKeyDown(event: KeyboardEvent): void {
-  if (useConfirmStore().state.open || useFeatures().asked.value !== null) return
-  if (useHotkeysDialog().open.value || useFirstStart().blocking.value) return
-  if (useProjectBrowser().open.value || useProjectNameDialog().state.open) return
+  if (hotkeysBlocked()) return
 
   const pressed = comboFromEvent(event)
   if (!pressed) return

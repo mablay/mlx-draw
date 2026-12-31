@@ -93,6 +93,7 @@ export type HotkeyId =
   | 'group-selected'
   | 'ungroup-selected'
   | 'eyedropper-hold'
+  | 'resolution-map-hold'
 
 /**
  * The context a binding is live in. Dispatch tries scopes in
@@ -185,8 +186,8 @@ export interface HotkeyBinding {
   group: HotkeyGroup
   /**
    * 'press' (default) runs once at keydown through the dispatcher. 'hold'
-   * bindings are gestures with their own keydown/keyup listener (the
-   * eyedropper); the dispatcher only lets a live one pre-empt lower scopes.
+   * bindings are armed while their key is down (composables/useHoldHotkey.ts);
+   * the dispatcher only lets a live one pre-empt lower scopes.
    */
   kind?: 'press' | 'hold'
   /** Cheat-sheet-ready text, like tool bindings' description. */

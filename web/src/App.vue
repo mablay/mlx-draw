@@ -5,7 +5,7 @@
   independently of it.
 
   Per @doc docs/ux-layout.md#layering-model: the Konva Stage is one Vue leaf at
-  z-index 0, the generation progress follows its sprite at z-index 5, every floating chrome / persistent panel is ordinary DOM at
+  z-index 0, the resolution map and the generation progress lie at z-index 5, every floating chrome / persistent panel is ordinary DOM at
   z-index 10, the burger menu has its own layer at z-index 15 so it
   covers every panel, and transient overlays (toasts, gesture HUD, eyedropper
   magnifier, modal) live at z-index 20+. Panels mounted here correspond
@@ -16,6 +16,7 @@
   <div class="app-shell">
     <CanvasStage class="layer-stage" />
     <div class="layer-progress">
+      <ResolutionMapOverlay />
       <GenerationProgress />
     </div>
     <div class="layer-chrome">
@@ -51,6 +52,7 @@
 <script setup lang="ts">
 import CanvasStage from '@/components/stage/CanvasStage.vue'
 import GenerationProgress from '@/components/stage/GenerationProgress.vue'
+import ResolutionMapOverlay from '@/components/stage/ResolutionMapOverlay.vue'
 import CommandPalette from '@/components/chrome/CommandPalette.vue'
 import FloatingToolbox from '@/components/chrome/FloatingToolbox.vue'
 import SpritesPanel from '@/components/chrome/SpritesPanel.vue'
@@ -75,15 +77,18 @@ import SfwBlockedNotice from '@/components/transient/SfwBlockedNotice.vue'
 import { useAutosave } from '@/composables/useAutosave'
 import { useEyedropperGesture } from '@/composables/useEyedropperGesture'
 import { startFirstStart } from '@/composables/useFirstStart'
+import { attachHoldHotkey } from '@/composables/useHoldHotkey'
 import { useHotkeyDispatch } from '@/composables/useHotkeyDispatch'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { usePasteListener } from '@/composables/usePasteListener'
+import { useSessionState } from '@/composables/useSessionState'
 import { useStartupRestore } from '@/composables/useStartupRestore'
 import { startProjectsFolder } from '@/composables/useProjectsFolder'
 
 useHotkeyDispatch()
 usePasteListener()
 useEyedropperGesture()
+attachHoldHotkey('resolution-map-hold', useSessionState().resolutionMapVisible)
 useAutosave()
 useLeaveGuard()
 useStartupRestore()
