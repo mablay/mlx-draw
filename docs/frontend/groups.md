@@ -123,8 +123,14 @@ state — hit-testing, tools, and the marquee never do.
   normal multi-sprite drag path.
 - Click on a member of an **expanded** group (or a loose sprite) selects
   the individual.
-- **⌘/ctrl+click** always selects the individual and expands its group in
-  the panel.
+- **Ctrl+click** always selects the individual and expands its group in the
+  panel.
+- **⌘+click** selects the sprite and every sprite that lies fully inside its
+  rectangle, whatever their groups, and expands the clicked sprite's group in
+  the panel. Only placement counts: empty and hidden sprites are included,
+  and stacking order does not matter. Dragging moves them together.
+  **⌘⇧+click** adds the same sprites to the selection and **⌘⌥+click** removes
+  them from it.
 - The z-order nudge hotkeys (`,` / `.`) clamp a member at its block's
   edges; a selection that covers a whole group moves the block as a unit.
 

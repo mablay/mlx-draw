@@ -1,7 +1,7 @@
 // src/selfchecks/marquee.spec.ts
 //
-// Dev-only self-check for the select tool's marquee hit testing:
-// `hitTestSprites` in both modes.
+// Dev-only self-check for the select tool's hit testing: the marquee's
+// `hitTestSprites` in both modes, and `spritesInside`, which cmd+click uses.
 //
 // Executed by the self-check runner (@doc web/src/selfchecks/README.md).
 //
@@ -16,10 +16,12 @@
 //    documented v1 limitation), non-uniform scale folding into the bbox.
 //  - degenerate rects (zero width and/or height) hit nothing in either
 //    mode.
+//  - spritesInside: empty sprites found, the container left out, flush edges
+//    inside, sprites sticking out rejected, rotated and mirrored containers.
 
 import type { CanvasSprite, SpriteId, Transform } from '@/types/canvas'
 import { createCanvasSpriteTriplet } from '@/canvas/sprite'
-import { identityTransform } from '@/canvas/geometry'
+import { identityTransform, spritesInside } from '@/canvas/geometry'
 import { hitTestSprites, type MarqueeRect } from '@/composables/useMarquee'
 import { neutralEffects } from '@/canvas/effects'
 
@@ -224,6 +226,45 @@ export function runMarqueeSelfCheck(): CheckResult[] {
       expectEq(hitTestSprites(zeroHeight, [sprite], mode), [], `zero height, ${mode}`)
       expectEq(hitTestSprites(point, [sprite], mode), [], `zero area, ${mode}`)
     }
+  })
+
+  // -- spritesInside -------------------------------------------------------
+
+  // Every sprite here is a fresh, unpainted triplet: an empty sprite.
+  assert('inside: contained and flush sprites, without the container itself', () => {
+    const container = makeSprite('c', 0, 0, 100, 100)
+    const inner = makeSprite('c-inner', 10, 10)
+    const flush = makeSprite('c-flush', 36, 36)
+    const sameSize = makeSprite('c-same', 0, 0, 100, 100)
+    const crossing = makeSprite('c-crossing', 40, 40)
+    const larger = makeSprite('c-larger', -10, -10, 200, 200)
+    expectEq(
+      spritesInside(container, [inner, container, flush, sameSize, crossing, larger]),
+      [inner.id, flush.id, sameSize.id],
+      'only fully contained sprites',
+    )
+  })
+
+  assert('inside: a rotated container uses its real outline', () => {
+    // Turned by 90°, the 200×100 container covers x -100..0, y 0..200.
+    const container = makeSprite('c-rot', 0, 0, 200, 100, { rotation: 90 })
+    const inside = makeSprite('c-rot-in', -90, 120)
+    const outside = makeSprite('c-rot-out', 10, 10)
+    expectEq(spritesInside(container, [inside, outside]), [inside.id], 'rotated outline')
+  })
+
+  assert('inside: a rotated sprite counts with its real corners', () => {
+    // Turned by 45°, the sprite reaches left of the container's edge.
+    const container = makeSprite('c-plain', 0, 0, 100, 100)
+    const rotated = makeSprite('c-turned', 10, 5, 64, 64, { rotation: 45 })
+    expectEq(spritesInside(container, [rotated]), [], 'corner sticks out')
+  })
+
+  assert('inside: a mirrored container covers the area left of its origin', () => {
+    const container = makeSprite('c-mirror', 100, 0, 100, 100, { scaleX: -1 })
+    const inside = makeSprite('c-mirror-in', 10, 10)
+    const outside = makeSprite('c-mirror-out', 110, 10)
+    expectEq(spritesInside(container, [inside, outside]), [inside.id], 'mirrored outline')
   })
 
   logResults('marquee', results)

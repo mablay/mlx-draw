@@ -1,18 +1,20 @@
 // tools/select-tool.ts
 //
 // Select tool.
-//  - 8 bindings: plain/cmd/ctrl sprite-click (select + maybe drag-move),
-//    shift/alt sprite-drag and canvas-drag marquees, and the plain canvas
-//    drag replace-marquee. There are no shift/alt click bindings: a drag
-//    binding also matches the pointerdown that begins the gesture (see
-//    useToolDispatch's drag alias), so shift/alt pointerdowns are owned by
-//    the marquee bindings — click-vs-drag (and the target add/remove) is
-//    decided at pointer up.
+//  - bindings: plain/cmd/ctrl sprite-click (select + maybe drag-move),
+//    shift/alt sprite-drag (each also with cmd) and canvas-drag marquees,
+//    and the plain canvas drag replace-marquee. There are no shift/alt
+//    click bindings: a drag binding also matches the pointerdown that
+//    begins the gesture (see useToolDispatch's drag alias), so shift/alt
+//    pointerdowns are owned by the marquee bindings — click-vs-drag (and
+//    the target add/remove) is decided at pointer up.
 //  - group-aware click semantics: clicking a member of a collapsed group
 //    selects all members (pointerdown, so the drag that follows moves the
-//    whole block); cmd+click always selects the individual and expands its
+//    whole block); ctrl+click always selects the individual and expands its
 //    group in the panel. Only selection reads collapse state —
 //    hit-testing, tools, and the marquee never consult it.
+//  - cmd+click selects the sprite and every sprite fully inside it, ignoring
+//    group blocks; cmd+shift+click adds them, cmd+alt+click removes them.
 //  - a double click on a text box opens it in the text tool and focuses the
 //    Text panel's field (the text tool reuses this click handler).
 //  - click-vs-drag is decided inside each session via screen-space pointer
@@ -41,8 +43,8 @@
 //    the pointerdown never changes the selection, and the click-vs-drag
 //    decision at pointer up picks the semantics — a click replaces the
 //    selection with nothing (clear), adds the clicked sprite, or removes
-//    it; a drag applies the marquee (enclose for select, intersect for
-//    remove).
+//    it (with cmd: together with the sprites inside it); a drag applies
+//    the marquee (enclose for select, intersect for remove).
 //  - selection changes are pure UI state — no commands pushed for any
 //    select/marquee/clear behavior (see @doc docs/commands.md).
 //  - onActivate / onDeactivate bookkeeping for the marquee.
@@ -55,7 +57,7 @@ import { useSessionState } from '@/composables/useSessionState'
 import { useDocumentReader } from '@/composables/useDocumentReader'
 import { useGroupCollapse } from '@/composables/useGroupCollapse'
 import { useMarquee, hitTestSprites } from '@/composables/useMarquee'
-import { snapshotTransform, type TransformSnapshot } from '@/canvas/geometry'
+import { snapshotTransform, spritesInside, type TransformSnapshot } from '@/canvas/geometry'
 import { dispatchAction } from '@/application/actions'
 import { isTextSprite } from '@/canvas/document'
 import { useTextEditRequest } from '@/composables/useTextEditRequest'
@@ -118,7 +120,8 @@ export const selectTool: Tool = {
       event: 'click',
       modifiers: ['meta'],
       session: 'select-and-maybe-drag',
-      description: 'Cmd+click a sprite selects the individual and expands its group in the panel',
+      description:
+        'Cmd+click a sprite selects it and every sprite fully inside it, and expands its group in the panel; click-drag moves them together',
       handler: spriteClickHandler,
     },
     {
@@ -146,6 +149,24 @@ export const selectTool: Tool = {
       description:
         'Alt+pointerdown/drag on a sprite: release after a click removes it; a drag marquees and removes intersecting sprites',
       handler: (ctx) => marqueeBinding(ctx, 'remove'),
+    },
+    {
+      target: 'sprite',
+      event: 'drag',
+      modifiers: ['meta', 'shift'],
+      session: 'marquee-add',
+      description:
+        'Cmd+shift+click a sprite adds it and every sprite fully inside it; a drag is the shift marquee',
+      handler: (ctx) => marqueeBinding(ctx, 'add', true),
+    },
+    {
+      target: 'sprite',
+      event: 'drag',
+      modifiers: ['meta', 'alt'],
+      session: 'marquee-remove',
+      description:
+        'Cmd+alt+click a sprite removes it and every sprite fully inside it; a drag is the alt marquee',
+      handler: (ctx) => marqueeBinding(ctx, 'remove', true),
     },
     {
       target: 'canvas',
@@ -198,6 +219,13 @@ function isDoubleClickOnText(id: SpriteId): boolean {
   return double && sprite !== undefined && isTextSprite(sprite)
 }
 
+/** The sprite and every sprite fully inside it. */
+function withSpritesInside(id: SpriteId): SpriteId[] {
+  const sprites = useDocumentReader().sprites.value
+  const container = sprites.find((sprite) => sprite.id === id)
+  return container ? [id, ...spritesInside(container, sprites)] : [id]
+}
+
 export function spriteClickHandler(
   ctx: PointerSessionContext,
   modifiers?: readonly ModifierKey[],
@@ -208,22 +236,29 @@ export function spriteClickHandler(
   const targetId = ctx.targetId
   if (!targetId) return
 
-  // cmd/ctrl always selects the individual and expands its group in the
-  // panel (decided at end() below); drag-move stays an individual move.
-  const cmd = modifiers?.includes('meta') === true || modifiers?.includes('ctrl') === true
+  // cmd selects the sprite with everything inside it, ctrl the individual.
+  // Both ignore the group block and expand the group in the panel (at end()
+  // below), so the clicked sprite's row shows.
+  const cmd = modifiers?.includes('meta') === true
+  const ignoresGroup = cmd || modifiers?.includes('ctrl') === true
 
   // Group semantics: a click on a member of a collapsed group selects all
   // members — at pointerdown, so the drag that follows moves the whole
   // block through the existing multi-sprite drag path. Expanded groups and
   // loose sprites keep the plain individual selection.
   const group = doc.findGroupOf(targetId) ?? null
-  const collapsedGroup = !cmd && group && collapse.isCollapsed(group.id) ? group : null
+  const collapsedGroup = !ignoresGroup && group && collapse.isCollapsed(group.id) ? group : null
+  const clickSelection = collapsedGroup
+    ? [...collapsedGroup.spriteIds]
+    : cmd
+      ? withSpritesInside(targetId)
+      : [targetId]
 
   // Selecting keeps an existing multi-selection intact so the drag that
   // follows can move it all; the collapse to the click semantics happens
   // at end() if it was a click.
   if (!session.selectedSpriteIds.value.has(targetId)) {
-    session.replaceSelection(collapsedGroup ? [...collapsedGroup.spriteIds] : [targetId])
+    session.replaceSelection(clickSelection)
   }
 
   const travel = startPointerTravel(ctx)
@@ -261,17 +296,12 @@ export function spriteClickHandler(
           entry.node.x(entry.before.x)
           entry.node.y(entry.before.y)
         }
-        if (cmd) {
-          session.replaceSelection([targetId])
+        session.replaceSelection(clickSelection)
+        if (ignoresGroup) {
           if (group) collapse.expand(group.id)
-        } else if (collapsedGroup) {
-          session.replaceSelection([...collapsedGroup.spriteIds])
-        } else {
-          session.replaceSelection([targetId])
-          if (isDoubleClickOnText(targetId)) {
-            if (session.activeTool.value !== 'text') session.setActiveTool('text')
-            useTextEditRequest().requestTextEdit(targetId)
-          }
+        } else if (!collapsedGroup && isDoubleClickOnText(targetId)) {
+          if (session.activeTool.value !== 'text') session.setActiveTool('text')
+          useTextEditRequest().requestTextEdit(targetId)
         }
         return
       }
@@ -288,7 +318,12 @@ export function spriteClickHandler(
 
 type MarqueeMode = 'replace' | 'add' | 'remove'
 
-function marqueeBinding(ctx: PointerSessionContext, mode: MarqueeMode): ActivePointerSession {
+/** `withInside`: a click takes the sprites fully inside the clicked one along. */
+function marqueeBinding(
+  ctx: PointerSessionContext,
+  mode: MarqueeMode,
+  withInside = false,
+): ActivePointerSession {
   const session = useSessionState()
   const doc = useDocumentReader()
   const marquee = useMarquee()
@@ -310,15 +345,20 @@ function marqueeBinding(ctx: PointerSessionContext, mode: MarqueeMode): ActivePo
       if (!rect) return
       if (travel.isClick()) {
         // Zero-travel release = a click. A degenerate rect is not a marquee.
+        const clicked = !ctx.targetId
+          ? []
+          : withInside
+            ? withSpritesInside(ctx.targetId)
+            : [ctx.targetId]
         switch (mode) {
           case 'replace':
             session.clearSelection()
             break
           case 'add':
-            if (ctx.targetId) session.addToSelection(ctx.targetId)
+            for (const id of clicked) session.addToSelection(id)
             break
           case 'remove':
-            if (ctx.targetId) session.removeFromSelection(ctx.targetId)
+            for (const id of clicked) session.removeFromSelection(id)
             break
         }
         return

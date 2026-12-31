@@ -115,6 +115,47 @@ export function spriteWorldRect(sprite: CanvasSprite): WorldBounds {
   return foldBounds(fold)
 }
 
+/**
+ * How far (in the container's own raster pixels) a sprite may stick out and
+ * still count as inside: flush edges survive projection rounding, and less
+ * than half a pixel is never visible.
+ */
+const INSIDE_TOLERANCE_PX = 0.5
+
+/**
+ * The sprites whose full raster rect lies inside the container's, edges
+ * included; the container itself is left out. Only placement counts, so
+ * empty sprites are found like any other. Corners are compared in the
+ * container's own space, which makes the test exact for rotated and
+ * mirrored sprites on either side.
+ */
+export function spritesInside(
+  container: CanvasSprite,
+  sprites: readonly CanvasSprite[],
+): SpriteId[] {
+  const toContainer = spriteWorldTransform(container).invert()
+  const maxX = container.composite.width + INSIDE_TOLERANCE_PX
+  const maxY = container.composite.height + INSIDE_TOLERANCE_PX
+  return sprites
+    .filter((sprite) => {
+      if (sprite.id === container.id) return false
+      const toWorld = spriteWorldTransform(sprite)
+      const { width, height } = sprite.composite
+      return [
+        { x: 0, y: 0 },
+        { x: width, y: 0 },
+        { x: 0, y: height },
+        { x: width, y: height },
+      ].every((corner) => {
+        const p = toContainer.point(toWorld.point(corner))
+        return (
+          p.x >= -INSIDE_TOLERANCE_PX && p.x <= maxX && p.y >= -INSIDE_TOLERANCE_PX && p.y <= maxY
+        )
+      })
+    })
+    .map((sprite) => sprite.id)
+}
+
 // ---------------------------------------------------------------------------
 // Live Konva node snapshots
 // ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ export function useGroupCollapse() {
     doc.setGroupCollapsed(groupId, !isCollapsed(groupId))
   }
 
-  /** Expand (used by cmd+click semantics and panel interactions). */
+  /** Expand (used by cmd/ctrl+click semantics and panel interactions). */
   function expand(groupId: GroupId): void {
     doc.setGroupCollapsed(groupId, false)
   }
