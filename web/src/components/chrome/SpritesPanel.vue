@@ -160,6 +160,7 @@
           }"
           :draggable="rowDraggable(row)"
           @click="onSelect(row.sprite.id, $event)"
+          @pointerenter="onRowEnter(row.sprite.id, $event)"
           @dragstart="onSpriteDragStart(row, $event)"
           @dragover.prevent
           @drop.stop="onDrop(row)"
@@ -259,6 +260,7 @@ import { useGroupCollapse } from '@/composables/useGroupCollapse'
 import { type AppearanceProperty, cancelAppearanceDraft } from '@/composables/useAppearanceDraft'
 import { dispatchAction } from '@/application/actions'
 import { useSessionState } from '@/composables/useSessionState'
+import { useSpriteBlink } from '@/composables/useSpriteBlink'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { useTargetDrivenPanel } from '@/composables/usePanelVisibility'
 import { captionSpriteName } from '@/composables/useSpriteName'
@@ -276,6 +278,7 @@ const toast = useToastStore()
 const doc = useDocumentReader()
 const session = useSessionState()
 const collapse = useGroupCollapse()
+const spriteBlink = useSpriteBlink()
 const prefs = useUiPrefs()
 // Target-driven per usePanelVisibility: visible while anything is selected,
 // or always when pinned (persisted via prefs).
@@ -367,6 +370,11 @@ function onSelect(id: SpriteId, event: MouseEvent): void {
   } else {
     session.replaceSelection([id])
   }
+}
+
+/** Points out the sprite on the canvas; a held button means a gesture is passing through. */
+function onRowEnter(id: SpriteId, event: PointerEvent): void {
+  if (event.buttons === 0) spriteBlink.blink(id)
 }
 
 /** Header body click: select all members; shift-click adds/toggles them. */

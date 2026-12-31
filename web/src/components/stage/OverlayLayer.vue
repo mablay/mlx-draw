@@ -4,7 +4,8 @@
   Renders the marquee select rect and the empty-sprite tool's bbox preview
   during a drag, and the frames of Expand (ExpandFrameHandles) and Crop
   (CropOverlay) with their handles; while one shows, the Transformer is detached from its nodes, so
-  its handles are the only ones on the sprite. While a Replace area
+  its handles are the only ones on the sprite. SpriteBlink outlines a sprite
+  for a moment when the pointer enters its panel row. While a Replace area
   is edited, the Transformer keeps its thin border, so the selection stays
   readable, and loses its handles: a press there draws on the area. Stacked below the mask view (z2), magic-mask overlay (z3),
   and brush cursor (z4) layers. The Konva.Transformer is
@@ -47,6 +48,7 @@
     />
     <ExpandFrameHandles />
     <CropOverlay />
+    <SpriteBlink />
   </v-layer>
 </template>
 
@@ -65,6 +67,7 @@ import { useReplaceArea } from '@/composables/useReplaceArea'
 import { useCrop } from '@/composables/useCrop'
 import CropOverlay from './CropOverlay.vue'
 import ExpandFrameHandles from './ExpandFrameHandles.vue'
+import SpriteBlink from './SpriteBlink.vue'
 import type { SpriteId, Transform } from '@/types/canvas'
 
 const session = useSessionState()

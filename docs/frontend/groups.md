@@ -100,6 +100,9 @@ indented inside the block.
   body selects all members; shift-click adds or toggles. Member rows of a
   hidden group are dimmed; each member's own visibility toggle keeps
   showing its own flag.
+- **Hovering a sprite row** blinks the sprite's outline on the canvas once,
+  for about half a second, to show where it is without selecting it. Hidden
+  sprites blink too. Moving the pointer in with a button held does nothing.
 - **Group/Ungroup affordances** appear in the panel header when the current
   selection makes them applicable.
 - **Collapse state** is stored on the group record, so it survives reload
