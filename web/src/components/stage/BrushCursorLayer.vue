@@ -5,7 +5,7 @@
   ("modes that change what a stroke will do must be readable off the
   cursor"): an outline ring at the brush's true footprint in the hovered
   target's local raster pixels, mapped through the target's transform so
-  scale and rotation land exactly where a stamp would. The ring is drawn
+  scale and rotation land exactly where a dab would. The ring is drawn
   in world space on its own layer — zoom/pan track for free via the stage
   transform, and ring redraws never touch the world or overlay layers.
 
@@ -104,8 +104,8 @@ const picksObject = computed(
   () => areaHover.value?.inside === true && prefs.replaceAreaTool.value === 'object',
 )
 
-// The stamp is a circle in the target's local raster space (radius from
-// the same helper the engine stamps with); the ring is that circle mapped
+// The dab is a circle in the target's local raster space (radius from
+// the same helper the engine paints with); the ring is that circle mapped
 // to world space through the target's transform.
 const ring = computed(() => {
   const area = areaHover.value

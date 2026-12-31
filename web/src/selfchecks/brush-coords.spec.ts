@@ -1,6 +1,6 @@
 // src/selfchecks/brush-coords.spec.ts
 //
-// Self-check fixtures for the pure brush coordinate/stamp modules.
+// Self-check fixtures for the brush coordinate transforms and the shape of a stroke.
 //
 // Executed by the self-check runner (@doc web/src/selfchecks/README.md).
 //
@@ -15,7 +15,10 @@ import {
   localCircleToWorldEllipse,
   type WorldEllipse,
 } from '@/tools/brush-coords'
-import { placeStamps, makeBrushStamp, getBrushStamp } from '@/tools/brush-stamp'
+import { beginLocalStroke } from '@/tools/brush-stroke'
+import { createRasterSurface } from '@/canvas/raster'
+import type { BrushSettings } from '@/types/brush'
+import type { RasterSurface, SpriteId } from '@/types/canvas'
 
 export interface CheckResult {
   name: string
@@ -193,7 +196,7 @@ function ellipseFixtures(): CheckResult[] {
     node.destroy()
   }
 
-  // Rotation + non-uniform scale — the exact footprint of a stamp under
+  // Rotation + non-uniform scale — the exact footprint of a dab under
   // T·R·S: radii scale per axis, rotation follows the x-axis image.
   // Local (1, 1) through scale (2, 0.5) then rotate 30°, node at (10, 20):
   //   x' = 2·cos30 − 0.5·sin30, y' = 2·sin30 + 0.5·cos30.
@@ -220,215 +223,100 @@ export function runBrushCoordsSelfCheck(): CheckResult[] {
 }
 
 // ---------------------------------------------------------------------------
-// Step 2 — stamp-placement fixtures
+// Step 2 — stroke coverage fixtures
 // ---------------------------------------------------------------------------
 
-function segmentPairs(points: Vector2[]): { a: Vector2; b: Vector2 }[] {
-  const pairs: { a: Vector2; b: Vector2 }[] = []
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]
-    const b = points[i]
-    if (a && b) pairs.push({ a, b })
-  }
-  return pairs
+const RASTER = 160
+
+/** The full-strength picture of a stroke through `batches`, each fed in one call. */
+function strokeScratch(hardness: number, start: Vector2, ...batches: Vector2[][]): RasterSurface {
+  // Radius 40 px.
+  const settings: BrushSettings = { sizeRatio: 0.5, hardness, opacity: 1 }
+  const rasterizer = beginLocalStroke(
+    { kind: 'sprite-alpha', spriteId: 'brush-coverage-spec' as SpriteId, mode: 'reveal' },
+    settings,
+    '',
+    createRasterSurface(RASTER, RASTER),
+    start,
+  )
+  for (const batch of batches) rasterizer.addPoints(batch)
+  return rasterizer.scratch
 }
 
-function pointToSegmentDistance(point: Vector2, a: Vector2, b: Vector2): number {
-  const abx = b.x - a.x
-  const aby = b.y - a.y
-  const lengthSq = abx * abx + aby * aby
-  if (lengthSq === 0) return Math.hypot(point.x - a.x, point.y - a.y)
-  const t = Math.min(1, Math.max(0, ((point.x - a.x) * abx + (point.y - a.y) * aby) / lengthSq))
-  return Math.hypot(point.x - (a.x + t * abx), point.y - (a.y + t * aby))
+/** Alpha down one pixel column. */
+function column(surface: RasterSurface, x: number): number[] {
+  const { data } = surface.ctx.getImageData(x, 0, 1, surface.height)
+  return Array.from({ length: surface.height }, (_, y) => data[y * 4 + 3] ?? 0)
 }
 
-function stampFixtures(): CheckResult[] {
+function largestDifference(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  let largest = 0
+  for (let i = 0; i < a.length; i++) largest = Math.max(largest, Math.abs(a[i]! - b[i]!))
+  return largest
+}
+
+function bytes(surface: RasterSurface): Uint8ClampedArray {
+  return surface.ctx.getImageData(0, 0, surface.width, surface.height).data
+}
+
+function coverageFixtures(): CheckResult[] {
   const results: CheckResult[] = []
   function check(name: string, pass: boolean, actual: string, expected: string): void {
     results.push({ name, pass, actual, expected })
   }
 
-  // 100-point path with a known (recomputed) total length. Dense and smooth,
-  // like a real pointermove stream: `placeStamps` walks each segment between
-  // consecutive input points, carrying the path travelled since the last
-  // stamp, so stamps follow the path itself.
-  const points: Vector2[] = []
-  for (let i = 0; i < 100; i++) {
-    points.push({ x: i * 4, y: 15 * Math.sin(i / 8) })
-  }
-  const segments = segmentPairs(points)
-  const total = segments.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0)
-  const spacing = 7
+  const start = { x: 50.5, y: 80.5 }
+  const end = { x: 110.5, y: 80.5 }
+  const dense = Array.from({ length: 121 }, (_, i) => ({ x: 50.5 + i / 2, y: 80.5 }))
 
-  const stamps: Vector2[] = []
-  let carried = 0
-  for (const segment of segments) {
-    // Chained: each call carries the travel since the previous stamp.
-    const placement = placeStamps(segment.a, segment.b, spacing, carried)
-    stamps.push(...placement.stamps)
-    carried = placement.carried
+  for (const hardness of [0, 0.4, 0.8, 1]) {
+    const dab = column(strokeScratch(hardness, { x: 80.5, y: 80.5 }), 80)
+    const label = `hardness ${hardness}`
+
+    const line = largestDifference(column(strokeScratch(hardness, start, [end]), 80), dab)
+    check(`${label}: a stroke has the cross-section of a dab`, line === 0, String(line), '0')
+
+    const slow = largestDifference(column(strokeScratch(hardness, start, dense), 80), dab)
+    check(`${label}: many close points add nothing`, slow === 0, String(slow), '0')
+
+    const rubbed = strokeScratch(hardness, start, [end, start, end, start])
+    const rub = largestDifference(column(rubbed, 80), dab)
+    check(`${label}: rubbing back and forth adds nothing`, rub === 0, String(rub), '0')
   }
 
-  const expectedCount = Math.ceil(total / spacing)
+  // The falloff itself: linear from the centre to the radius (40 px).
+  const soft = column(strokeScratch(0, { x: 80.5, y: 80.5 }), 80)
+  const profile = [soft[80], soft[90], soft[100], soft[110], soft[120]].join(',')
   check(
-    'stamp count is ceil(total / spacing) ± 1',
-    Math.abs(stamps.length - expectedCount) <= 1,
-    String(stamps.length),
-    `${expectedCount} ± 1`,
+    'hardness 0 falls off linearly',
+    profile === '255,191,128,64,0',
+    profile,
+    '255,191,128,64,0',
   )
 
-  let maxGap = 0
-  let minGap = Number.POSITIVE_INFINITY
-  for (let i = 1; i < stamps.length; i++) {
-    const prev = stamps[i - 1]
-    const next = stamps[i]
-    if (!prev || !next) continue
-    const gap = Math.hypot(next.x - prev.x, next.y - prev.y)
-    maxGap = Math.max(maxGap, gap)
-    minGap = Math.min(minGap, gap)
-  }
-  check(
-    'no gaps between consecutive stamps',
-    maxGap <= spacing + EPSILON,
-    String(maxGap),
-    `≤ ${spacing}`,
-  )
-  check('no zero-distance duplicate stamps', minGap > 0, String(minGap), '> 0')
+  const hard = column(strokeScratch(1, { x: 80.5, y: 80.5 }), 80)
+  const edge = [hard[80], hard[119], hard[121]].join(',')
+  check('hardness 1 is solid up to the edge', edge === '255,255,0', edge, '255,255,0')
 
-  // Every stamp is placed on one of the path's own segments.
-  let maxOffPath = 0
-  for (const stamp of stamps) {
-    let nearest = Number.POSITIVE_INFINITY
-    for (const { a, b } of segments) {
-      nearest = Math.min(nearest, pointToSegmentDistance(stamp, a, b))
-    }
-    maxOffPath = Math.max(maxOffPath, nearest)
-  }
-  check('every stamp lies on the path', maxOffPath <= EPSILON, String(maxOffPath), `≤ ${EPSILON}`)
-
-  // Collinear path: chaining is exact — count is floor(total / spacing) and
-  // every stamp sits on the line within epsilon.
-  const linePoints: Vector2[] = []
-  for (let i = 0; i < 100; i++) {
-    linePoints.push({ x: i * 3, y: 0 })
-  }
-  const lineSegments = segmentPairs(linePoints)
-  const lineTotal = lineSegments.reduce(
-    (sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.y - a.y),
-    0,
-  )
-  const lineStamps: Vector2[] = []
-  let lineCarried = 0
-  for (const segment of lineSegments) {
-    const placement = placeStamps(segment.a, segment.b, spacing, lineCarried)
-    lineStamps.push(...placement.stamps)
-    lineCarried = placement.carried
-  }
-  check(
-    'collinear: stamp count is floor(total / spacing)',
-    lineStamps.length === Math.floor(lineTotal / spacing),
-    String(lineStamps.length),
-    String(Math.floor(lineTotal / spacing)),
-  )
-  let maxOffLine = 0
-  for (const stamp of lineStamps) {
-    maxOffLine = Math.max(maxOffLine, Math.abs(stamp.y))
-  }
-  check(
-    'collinear: every stamp lies on the line',
-    maxOffLine <= EPSILON,
-    String(maxOffLine),
-    `≤ ${EPSILON}`,
-  )
-
-  check(
-    'remainder carried (< spacing)',
-    carried >= 0 && carried < spacing,
-    String(carried),
-    `0 ≤ carried < ${spacing}`,
-  )
-  check(
-    'travel is fully accounted: stamps · spacing + carried = path length',
-    Math.abs(stamps.length * spacing + carried - total) <= 1e-6 * total,
-    String(stamps.length * spacing + carried),
-    String(total),
-  )
-
-  // Back and forth within less than one spacing: straight-line distance from
-  // the last stamp never reaches `spacing`, but the path keeps travelling,
-  // so stamps keep landing — one per `spacing` of travel.
-  let wiggleCarried = 0
-  let wiggleStamps = 0
-  let wiggleTravel = 0
-  const ends: Vector2[] = [
-    { x: 0, y: 0 },
-    { x: spacing * 0.8, y: 0 },
+  // A bent path fed point by point equals the same path fed at once.
+  const bent = [
+    { x: 70.2, y: 30.7 },
+    { x: 71.1, y: 31.9 },
+    { x: 120.8, y: 90.3 },
+    { x: 60.4, y: 121.6 },
   ]
-  for (let i = 0; i < 20; i++) {
-    const a = ends[i % 2]!
-    const b = ends[(i + 1) % 2]!
-    const placement = placeStamps(a, b, spacing, wiggleCarried)
-    wiggleStamps += placement.stamps.length
-    wiggleCarried = placement.carried
-    wiggleTravel += spacing * 0.8
-  }
-  check(
-    'back-and-forth within one spacing keeps stamping',
-    wiggleStamps === Math.floor(wiggleTravel / spacing + 1e-9),
-    String(wiggleStamps),
-    String(Math.floor(wiggleTravel / spacing + 1e-9)),
+  const batches = largestDifference(
+    bytes(strokeScratch(0.3, start, bent)),
+    bytes(strokeScratch(0.3, start, ...bent.map((point) => [point]))),
   )
-
-  // Stamp bitmap: hard disc (hardness 1) vs soft gradient (hardness 0).
-  const hard = makeBrushStamp(10, 1, '#ff0000')
-  check(
-    'hard stamp canvas is ceil(2·r)²',
-    passSize(hard, 20, 20),
-    `${hard.width}×${hard.height}`,
-    '20×20',
-  )
-  const hardCenter = pixel(hard, 10, 10)
-  const hardCorner = pixel(hard, 0, 0)
-  check(
-    'hard stamp: opaque center, transparent corner',
-    hardCenter[3] === 255 && hardCorner[3] === 0,
-    `center a=${hardCenter[3]}, corner a=${hardCorner[3]}`,
-    'center a=255, corner a=0',
-  )
-
-  const soft = makeBrushStamp(10, 0, '#ff0000')
-  const softCenter = pixel(soft, 10, 10)
-  const softEdge = pixel(soft, 10, 19) // radius edge, y = center + 9
-  check(
-    'soft stamp: center alpha > edge alpha',
-    softCenter[3] > softEdge[3] && softEdge[3] < 255,
-    `center a=${softCenter[3]}, edge a=${softEdge[3]}`,
-    'center > edge < 255',
-  )
-  check(
-    'getBrushStamp reuses one bitmap per key',
-    getBrushStamp(10, 1, '#ff0000') === getBrushStamp(10, 1, '#ff0000'),
-    'same bitmap instance',
-    'same bitmap instance',
-  )
+  check('batching of points changes nothing', batches === 0, String(batches), '0')
 
   return results
 }
 
-function passSize(canvas: HTMLCanvasElement, width: number, height: number): boolean {
-  return canvas.width === width && canvas.height === height
-}
-
-function pixel(canvas: HTMLCanvasElement, x: number, y: number): [number, number, number, number] {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('2D context unavailable')
-  const data = ctx.getImageData(x, y, 1, 1).data
-  return [data[0] ?? 0, data[1] ?? 0, data[2] ?? 0, data[3] ?? 0]
-}
-
-export function runBrushStampSelfCheck(): CheckResult[] {
-  const results = stampFixtures()
-  logResults('brush-stamp', results)
+export function runBrushCoverageSelfCheck(): CheckResult[] {
+  const results = coverageFixtures()
+  logResults('brush-coverage', results)
   return results
 }
 

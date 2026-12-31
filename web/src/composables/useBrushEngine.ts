@@ -115,7 +115,7 @@ export function useBrushEngine(): BrushEngine {
     const startLocal = worldToLocal(konvaNode, startWorld)
     // The pointer path resolves the paint value from the last-used brush
     // color pref; the rasterizer ignores it for sprite-alpha targets
-    // (their stamps are always opaque white).
+    // (their scratch is always opaque white).
     const contentColor = useUiPrefs().lastBrushColor.value
     const rasterizer = beginLocalStroke(target, settings, contentColor, targetRaster, startLocal)
 
@@ -166,7 +166,7 @@ export function useBrushEngine(): BrushEngine {
     try {
       if (!stroke.rasterizer) return null
 
-      // The rasterizer commits exactly what it stamped onto a detached
+      // The rasterizer commits exactly what it drew onto a detached
       // clone of the target layer — what the live preview shows at this
       // moment. The live document raster is not drawn
       // into and the store's write funnel is not called here — the

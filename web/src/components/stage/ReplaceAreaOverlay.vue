@@ -87,8 +87,6 @@ const area = computed(() => {
       ctx.drawImage(base.canvas, 0, 0)
       ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over'
       ctx.drawImage(rasterizer.scratch.canvas, 0, 0)
-      const tip = rasterizer.closingTip
-      if (tip) ctx.drawImage(tip.image, tip.x, tip.y)
     })
     return { ...placed(sprite, image), frame: ++frame }
   }

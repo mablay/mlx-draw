@@ -4,7 +4,7 @@
 // preview of a hover dab and of a stroke in progress must equal, byte for
 // byte, the composite a real release produces — on a sprite whose mask
 // hides, partly hides and reveals content, at fractional points with a
-// soft stamp. Moving the dab, abandoning a stroke and rebasing must leave
+// soft brush. Moving the dab, abandoning a stroke and rebasing must leave
 // no trace outside the current effect. In the mask modes the preview's mask
 // picture must equal the mask that release commits, in all of these cases.
 //
@@ -16,7 +16,7 @@ import {
   type BrushPreview,
   type BrushPreviewEffect,
 } from '@/tools/brush-preview'
-import { beginLocalStroke, brushTipAt, type LocalStrokeRasterizer } from '@/tools/brush-stroke'
+import { beginLocalStroke, brushDabAt, type LocalStrokeRasterizer } from '@/tools/brush-stroke'
 import {
   brushTargetFor,
   type BrushPaintMode,
@@ -30,7 +30,7 @@ const W = 72
 const H = 56
 const SPRITE_ID = 'brush-preview-spec' as SpriteId
 const COLOR = '#3366ff'
-/** Soft stamp, fractional radius (0.31 · 56 / 2 = 8.68 px), opacity below 1. */
+/** Soft brush, fractional radius (0.31 · 56 / 2 = 8.68 px), opacity below 1. */
 const SETTINGS: BrushSettings = { sizeRatio: 0.31, hardness: 0.4, opacity: 0.7 }
 const MODES: BrushPaintMode[] = ['paint', 'erase', 'mask-reveal', 'mask-hide']
 
@@ -129,7 +129,7 @@ function hoverEffect(
     target,
     opacity: SETTINGS.opacity,
     stroke: null,
-    tip: brushTipAt(target, SETTINGS, COLOR, rasterOf(target, content, mask), local),
+    dab: brushDabAt(target, SETTINGS, COLOR, rasterOf(target, content, mask), local),
   }
 }
 
@@ -142,7 +142,7 @@ function strokeEffect(target: BrushTarget, rasterizer: LocalStrokeRasterizer): B
       bounds: rasterizer.bounds,
       changes: rasterizer.takeChanges(),
     },
-    tip: rasterizer.closingTip,
+    dab: null,
   }
 }
 
@@ -268,13 +268,13 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
     })
   }
 
-  assert('a press shows its dab at once, and the closing dab matches the release', () => {
+  assert('a press shows its dab at once, and the drag matches the release', () => {
     const content = makeContent()
     const mask = makeMask()
     const target = brushTargetFor('mask-reveal', SPRITE_ID)
     const start = { x: 30.4, y: 20.6 }
     const rasterizer = beginLocalStroke(target, SETTINGS, COLOR, mask, start)
-    if (!rasterizer.bounds) throw new Error('the press must stamp its dab immediately')
+    if (!rasterizer.bounds) throw new Error('the press must place its dab immediately')
     const preview = createBrushPreview(content, mask)
     preview.render(strokeEffect(target, rasterizer))
     // The pressed preview equals what hovering showed for a click there.
@@ -287,53 +287,17 @@ export function runBrushPreviewSelfCheck(): CheckResult[] {
     expectBytesEqual(preview.view, compositeThroughMask(content, after), 'drag preview vs release')
   })
 
-  assert('a stroke preview reaches the pointer and release commits the same', () => {
-    // Hard 100 px brush: spacing 10 px. The pointer ends 7 px past the last
-    // stamp (more than half a spacing): its dab is shown and committed.
+  assert('a stroke reaches the pointer, however short the move', () => {
+    // Hard 100 px radius: a 1 px move extends the right edge by exactly 1 px.
     const mask = createRasterSurface(400, 400)
     const target = brushTargetFor('mask-reveal', SPRITE_ID)
     const settings: BrushSettings = { sizeRatio: 0.5, hardness: 1, opacity: 1 }
-    const rasterizer = beginLocalStroke(target, settings, COLOR, mask, { x: 100, y: 200 })
-    rasterizer.addPoints([{ x: 127, y: 200 }])
-    if (!rasterizer.closingTip) throw new Error('7 px past the last stamp needs a closing dab')
-    const content = createRasterSurface(400, 400)
-    content.ctx.fillStyle = 'red'
-    content.ctx.fillRect(0, 0, 400, 400)
-    const preview = createBrushPreview(content, mask)
-    preview.render({
-      target,
-      opacity: 1,
-      stroke: {
-        scratch: rasterizer.scratch,
-        bounds: rasterizer.bounds,
-        changes: rasterizer.takeChanges(),
-      },
-      tip: rasterizer.closingTip,
-    })
+    const rasterizer = beginLocalStroke(target, settings, COLOR, mask, { x: 150, y: 200.5 })
+    rasterizer.addPoints([{ x: 151, y: 200.5 }])
     const { after } = rasterizer.finish()
-    expectBytesEqual(preview.view, compositeThroughMask(content, after), 'closing dab')
-    // Within a quarter spacing of the last stamp nothing is pending.
-    const near = beginLocalStroke(target, settings, COLOR, mask, { x: 100, y: 200 })
-    near.addPoints([{ x: 123, y: 200 }])
-    if (near.closingTip) throw new Error('2.5 px of leftover path must not stamp')
-  })
-
-  assert('a stroke wiggling within one stamp spacing keeps what it swept', () => {
-    // Hard 100 px brush: spacing 10 px. Back and forth between A and
-    // B = A + 8 never gets one spacing away from a stamp in straight-line
-    // distance, but travels far — stamps land up to B, so the swept range
-    // stays painted, not only the dab around A.
-    const mask = createRasterSurface(400, 400)
-    const target = brushTargetFor('mask-reveal', SPRITE_ID)
-    const settings: BrushSettings = { sizeRatio: 0.5, hardness: 1, opacity: 1 }
-    const a = { x: 150, y: 200 }
-    const b = { x: 158, y: 200 }
-    const rasterizer = beginLocalStroke(target, settings, COLOR, mask, a)
-    for (let i = 0; i < 6; i++) rasterizer.addPoints([b, a])
-    const { after } = rasterizer.finish()
-    // 106 px from A (outside its dab), 98 px from the stamp at B.
-    const alpha = after.ctx.getImageData(256, 200, 1, 1).data[3] ?? 0
-    if (alpha < 250) throw new Error(`swept edge alpha ${alpha}, expected revealed`)
+    const row = after.ctx.getImageData(249, 200, 3, 1).data
+    const alphas = [row[3], row[7], row[11]].join(',')
+    if (alphas !== '255,255,0') throw new Error(`edge alphas ${alphas}, expected 255,255,0`)
   })
 
   assert('rebase recomputes the whole view from the new pixels', () => {

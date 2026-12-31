@@ -50,7 +50,7 @@ export interface WorldEllipse {
  * space (excluding the stage's pan/zoom, like localToWorld). Samples the
  * images of the center and the two local axes: under T·R·S the x-axis image
  * gives the ellipse's rotation and radiusX, the y-axis image the radiusY —
- * exactly where a stamp of that radius would land. The brush cursor ring
+ * exactly where a dab of that radius would land. The brush cursor ring
  * uses this to preview the stroke's true footprint in the hovered target.
  */
 export function localCircleToWorldEllipse(

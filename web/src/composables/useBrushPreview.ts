@@ -3,9 +3,8 @@
 // Module-singleton brush live preview
 // (@doc docs/frontend/brush-live-preview.md): while the
 // brush hovers a sprite, that sprite shows how it would look after a click
-// there; while a stroke runs, the stamps it has placed (from the
-// initial dab at the press point on) plus the closing dab at the pointer —
-// which is what a release commits. Every paint
+// there; while a stroke runs, the stroke from the press point to the
+// pointer — which is what a release commits. Every paint
 // mode shows its true result — paint lands under the mask like a real
 // stroke, erase and hide let what is beneath show through, reveal brings
 // hidden content back.
@@ -31,7 +30,7 @@ import {
   type BrushPreview,
   type BrushPreviewEffect,
 } from '@/tools/brush-preview'
-import { brushTipAt, type LocalStrokeRasterizer } from '@/tools/brush-stroke'
+import { brushDabAt, type LocalStrokeRasterizer } from '@/tools/brush-stroke'
 import { useDocumentReader } from './useDocumentReader'
 
 /** The preview picture, in the target's local raster space. */
@@ -115,7 +114,7 @@ function effectFor(sprite: CanvasSprite): BrushPreviewEffect | null {
         bounds: rasterizer.bounds,
         changes: rasterizer.takeChanges(),
       },
-      tip: rasterizer.closingTip,
+      dab: null,
     }
   }
   if (!hover) return null
@@ -124,7 +123,7 @@ function effectFor(sprite: CanvasSprite): BrushPreviewEffect | null {
     target: hover.target,
     opacity: hover.settings.opacity,
     stroke: null,
-    tip: brushTipAt(hover.target, hover.settings, hover.color, raster, hover.local),
+    dab: brushDabAt(hover.target, hover.settings, hover.color, raster, hover.local),
   }
 }
 
@@ -170,7 +169,7 @@ function showHover(input: BrushHoverInput | null): void {
 }
 
 /**
- * A stroke began (its initial dab is already stamped): from now on the
+ * A stroke began (its first dab is already placed): from now on the
  * preview follows its rasterizer. The press renders at once rather than on
  * the next frame, so pressing shows its dab without delay.
  */
@@ -187,7 +186,7 @@ function beginStroke(
   flush()
 }
 
-/** The running stroke stamped further. */
+/** The running stroke moved on. */
 function strokeUpdated(): void {
   if (stroke) schedule()
 }

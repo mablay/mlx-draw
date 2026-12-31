@@ -87,23 +87,10 @@ export function usePointerSession() {
       // Not a modifier gesture — this composable only owns modifier
       // gestures, so a non-combo pointerdown returns a no-op stroke
       // session shape so downstream consumers see a stable interface.
-      const stroke: PointerSession = {
+      return {
         kind: 'stroke',
-        stroke: {
-          target: { kind: 'sprite-alpha', spriteId: '' as never, mode: 'reveal' },
-          settings: { sizeRatio: 0.1, hardness: 0.8, opacity: 1 },
-          lastStampPoint: { x: 0, y: 0 },
-          scratch: {
-            width: 0,
-            height: 0,
-            canvas: document.createElement('canvas'),
-            ctx: null as never,
-            markDirty() {},
-          },
-        },
+        stroke: { target: { kind: 'sprite-alpha', spriteId: '' as never, mode: 'reveal' } },
       }
-      void currentValue
-      return stroke
     }
     const property = propertyFor(combo)
     const gesture: BrushGesture = {

@@ -6,7 +6,7 @@
 //
 // Fixed-path characterization of the brush raster pipeline, driven through
 // the real pointer engine (`useBrushEngine`) with fixed settings, fixed
-// point lists, and fixed target rasters: exact stamp-centre bytes,
+// point lists, and fixed target rasters: exact stroke-centre bytes,
 // opacity-once commit ceiling, the click dab and drag ends, edge clipping, the
 // mask reveal/erase ceiling behavior, byte-exact undo/redo round-trips,
 // and preview cancellation. These checks are the equivalence oracle for
@@ -196,7 +196,7 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
   const undoableSnapshot = [...stack.stack.value.undoable]
   const redoableSnapshot = [...stack.stack.value.redoable]
   const colorSnapshot = prefs.lastBrushColor.value
-  // The engine resolves the content-stamp color through a FRESH
+  // The engine resolves the content paint color through a FRESH
   // useLocalStorage instance per useUiPrefs() call, and the storage write
   // of a ref assignment is deferred — so the pre-stroke color is written
   // straight into localStorage as well, and restored both ways.
@@ -244,7 +244,7 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
   try {
     // -- content strokes ------------------------------------------------------
 
-    assert('content stroke: exact opaque bytes at a hard stamp centre', () => {
+    assert('content stroke: exact opaque bytes at a hard stroke centre', () => {
       const sprite = makeSprite('exact')
       doc.addSprite(sprite)
       driveEngineStroke(sprite, contentTarget(sprite), { ...RADIUS_8_SETTINGS }, [
@@ -252,12 +252,12 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
         { x: 48, y: 24 },
       ])
       // Stroke opacity 1, hard disc, opaque red over opaque green: the
-      // stamp centres are exactly the brush color, alpha 255.
+      // stroke centre is exactly the brush color, alpha 255.
       const centre = pixelOf(sprite.content, 16, 24)
       const expect: [number, number, number, number] = [255, 0, 0, 255]
       if (JSON.stringify(centre) !== JSON.stringify(expect)) {
         throw new Error(
-          `stamp centre ${JSON.stringify(centre)}, expected ${JSON.stringify(expect)}`,
+          `stroke centre ${JSON.stringify(centre)}, expected ${JSON.stringify(expect)}`,
         )
       }
       // Untouched background far from the stroke.
@@ -293,14 +293,16 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
       expectBytesEqual(spriteA.content, spriteB.content, 'two identical engine strokes, committed')
     })
 
-    assert('content stroke: opacity applied once at commit, not per stamp', () => {
+    assert('content stroke: opacity applied once at commit, not per pass', () => {
       const sprite = makeSprite('opacity-once', { content: paintNothing })
       doc.addSprite(sprite)
-      // A long dense stroke onto a transparent raster: spacing 3.2 vs
-      // radius 8 means every stamp overlaps its neighbours many times.
-      // Per-stamp opacity would compound toward 255; the opacity-once
-      // commit keeps the centre at the stroke ceiling (0.5·255 ≈ 128).
+      // A stroke that passes the same place three times, onto a transparent
+      // raster. Opacity per pass would compound toward 255; the
+      // opacity-once commit keeps the centre at the stroke ceiling
+      // (0.5·255 ≈ 128).
       driveEngineStroke(sprite, contentTarget(sprite), { ...RADIUS_8_SETTINGS, opacity: 0.5 }, [
+        { x: 8, y: 24 },
+        { x: 56, y: 24 },
         { x: 8, y: 24 },
         { x: 56, y: 24 },
       ])
@@ -310,7 +312,7 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
           (x) => `${x}:${pixelOf(sprite.content, x, 24).join(',')}`,
         )
         throw new Error(
-          `centre alpha ${centre[3]} — stamps compounded (expected ≈128); row ${samples.join(' ')}; colorPref=${localStorage.getItem('mlxdraw-last-brush-color')}`,
+          `centre alpha ${centre[3]} — passes compounded (expected ≈128); row ${samples.join(' ')}; colorPref=${localStorage.getItem('mlxdraw-last-brush-color')}`,
         )
       }
     })
@@ -329,9 +331,6 @@ export function runBrushRasterSelfCheck(): CheckResult[] {
     assert('content stroke: a drag reaches the last input point', () => {
       const sprite = makeSprite('final-dab')
       doc.addSprite(sprite)
-      // 15px travel with spacing 3.2: the last spaced stamp lands 12.8px from
-      // the start (x 20.8), and its 8px radius covers the pointerup point
-      // (23, 24).
       driveEngineStroke(sprite, contentTarget(sprite), { ...RADIUS_8_SETTINGS }, [
         { x: 8, y: 24 },
         { x: 23, y: 24 },
@@ -752,7 +751,7 @@ export async function runBrushSemanticEquivalenceSelfCheck(): Promise<CheckResul
     const settings: BrushSettings = { ...RADIUS_8_SETTINGS, opacity: 0.6 }
 
     await assert('semantic content stroke == pointer engine stroke (same bytes)', async () => {
-      // The pointer path resolves the content-stamp color through the brush
+      // The pointer path resolves the content paint color through the brush
       // color preference; pin it so both paths paint the same color.
       localStorage.setItem('mlxdraw-last-brush-color', CONTENT_COLOR)
       prefs.lastBrushColor.value = CONTENT_COLOR

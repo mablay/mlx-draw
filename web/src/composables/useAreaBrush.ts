@@ -1,7 +1,7 @@
 // composables/useAreaBrush.ts
 //
 // The Replace area's brush (@doc docs/frontend/replace-area.md#the-brush):
-// one running stroke on the edited sprite's area, stamped by the same local
+// one running stroke on the edited sprite's area, drawn by the same local
 // rasterizer as every other stroke (tools/brush-stroke). It shares the brush
 // size with the brush tool; edge and strength are fixed, because a redraw
 // replaces every touched pixel completely and a soft edge would select more

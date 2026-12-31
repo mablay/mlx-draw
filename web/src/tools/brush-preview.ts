@@ -2,7 +2,7 @@
 //
 // The brush live-preview compositor: a sprite-sized picture of what the
 // sprite would look like with a brush effect applied — one dab under a
-// hovering pointer, or a stroke in progress exactly as stamped — without
+// hovering pointer, or a stroke in progress — without
 // touching the sprite's own content, mask or composite
 // (@doc docs/frontend/brush-live-preview.md).
 //
@@ -10,13 +10,13 @@
 // can show them; the preview replaces the sprite's picture instead (the
 // sprite node shows `view` as its transient view). `view` starts as the
 // sprite's composite and is only ever recomputed inside dirty rectangles —
-// the dab's old and new footprint, and the area a stroke stamped since the
+// the dab's old and new footprint, and the area a stroke changed since the
 // last render — so a frame costs a handful of brush-sized draw calls
 // however large the sprite is.
 //
 // Inside a dirty rectangle the recompositing is the commit's own sequence
-// limited to that rectangle: the effect (stroke scratch, then the tip dab
-// over it — the order the release stamps them) is applied to the content
+// limited to that rectangle: the effect (the stroke's scratch, or the
+// hovering dab) is applied to the content
 // or to the preview's mask picture through the shared stroke-composite primitive
 // (tools/brush-composite.ts), then content is kept through mask
 // (canvas/raster.ts `compositeThroughMask`'s destination-in). Plain copies
@@ -34,8 +34,7 @@ import { cloneRasterSurface, compositeThroughMask, createRasterSurface } from '@
 import type { BrushTarget } from '@/types/brush'
 import type { RasterSurface } from '@/types/canvas'
 import { applyStrokeComposite } from '@/tools/brush-composite'
-import { clipRect, unionRects, type PixelRect } from '@/tools/brush-stamp'
-import { tipBounds, type BrushTip } from '@/tools/brush-stroke'
+import { clipRect, unionRects, type BrushDab, type PixelRect } from '@/tools/brush-coverage'
 
 /** What the preview shows on top of the sprite's own pixels. */
 export interface BrushPreviewEffect {
@@ -43,12 +42,12 @@ export interface BrushPreviewEffect {
   /** The stroke opacity — the ceiling for the whole effect. */
   opacity: number
   /**
-   * A stroke in progress: its scratch, everything stamped into it so far,
-   * and the part stamped since the previous render. Null for a hover dab.
+   * A stroke in progress: its scratch, the area it covers so far, and the
+   * part that changed since the previous render. Null for a hovering brush.
    */
   stroke: { scratch: RasterSurface; bounds: PixelRect | null; changes: PixelRect | null } | null
-  /** The dab a click at the pointer would place; mid-stroke, the closing dab the release stamps (null: none). */
-  tip: BrushTip | null
+  /** The dab a click at the hovering pointer would place; null beside the raster and during a stroke. */
+  dab: BrushDab | null
 }
 
 export interface BrushPreview {
@@ -86,8 +85,7 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
   let effectWork: RasterSurface | null = null
   // What `view` currently shows beyond the base: the last rendered
   // effect's identity and the area it covered.
-  let shown: { effect: BrushPreviewEffect; area: PixelRect | null; tip: PixelRect | null } | null =
-    null
+  let shown: { effect: BrushPreviewEffect; area: PixelRect | null } | null = null
 
   /** Run `draw` limited to `rect` of `surface`, which is cleared first. */
   function redrawRect(surface: RasterSurface, rect: PixelRect, draw: () => void): void {
@@ -107,8 +105,8 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
     const at = { x, y }
 
     // The effect pixels of the rectangle, at the work surface's origin:
-    // the stroke's scratch copied 1:1, the tip stamped over it exactly as
-    // a click stamps it.
+    // the stroke's scratch copied 1:1, or the dab exactly as a click
+    // writes it.
     let effectCanvas: HTMLCanvasElement | null = null
     if (effect) {
       effectWork = workSurface(effectWork, width, height)
@@ -116,7 +114,8 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
       work.clearRect(0, 0, width, height)
       const scratch = effect.stroke?.scratch
       if (scratch) work.drawImage(scratch.canvas, x, y, width, height, 0, 0, width, height)
-      if (effect.tip) work.drawImage(effect.tip.image, effect.tip.x - x, effect.tip.y - y)
+      const { dab } = effect
+      if (dab) dab.write(effectWork, { x: dab.bounds.x - x, y: dab.bounds.y - y })
       effectCanvas = effectWork.canvas
     }
 
@@ -173,21 +172,21 @@ export function createBrushPreview(content: RasterSurface, mask: RasterSurface):
       // Made here, not per rectangle: a brush beside the sprite changes no
       // pixel, but the mask picture must exist for the tint.
       if (effect?.target.kind === 'sprite-alpha') maskView ??= cloneRasterSurface(base.mask)
-      const tip = effect?.tip ? tipBounds(effect.tip) : null
+      const area = unionRects(effect?.stroke?.bounds ?? null, effect?.dab?.bounds ?? null)
       const continues =
         shown !== null &&
         effect !== null &&
+        effect.stroke !== null &&
         sameTarget(shown.effect.target, effect.target) &&
         shown.effect.opacity === effect.opacity &&
-        shown.effect.stroke?.scratch === effect.stroke?.scratch
-      // The same stroke (or the same hover target) continuing: only its new
-      // stamps and the moved tip changed. Anything else: restore everything
-      // shown so far and draw the new effect whole.
+        shown.effect.stroke?.scratch === effect.stroke.scratch
+      // The same stroke continuing: only its changes. Anything else: restore
+      // everything shown so far and draw the new effect whole.
       const changed = continues
-        ? unionRects(shown?.tip ?? null, effect?.stroke?.changes ?? null)
-        : unionRects(shown?.area ?? null, effect?.stroke?.bounds ?? null)
-      const dirty = clipRect(unionRects(changed, tip), view.width, view.height)
-      shown = effect ? { effect, area: unionRects(effect.stroke?.bounds ?? null, tip), tip } : null
+        ? (effect?.stroke?.changes ?? null)
+        : unionRects(shown?.area ?? null, area)
+      const dirty = clipRect(changed, view.width, view.height)
+      shown = effect ? { effect, area } : null
       if (dirty) recompose(dirty, effect)
     },
   }

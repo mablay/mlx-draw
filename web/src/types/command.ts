@@ -202,7 +202,7 @@ interface Command {
 // ---------------------------------------------------------------------------
 
 /**
- * A full brush stroke, captured at pointerup. Stamps were accumulated in a
+ * A full brush stroke, captured at pointerup. The stroke was drawn into a
  * scratch buffer at full strength; the stroke opacity was applied exactly
  * once when this command was constructed. The `before`/`after` rasters are
  * snapshots of the touched layer (`content` or `mask`) in the target's

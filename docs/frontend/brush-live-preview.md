@@ -43,29 +43,37 @@ when the stroke ends, the latest hover shows again on the committed result.
 
 ## One stroke-composite operation
 
-A stroke commit applies its effect — the stroke's accumulated stamps, at
+A stroke commit applies its effect — the stroke's own picture, at
 full strength — to the content or to the mask at the stroke opacity:
 adding directions (paint, reveal) source-over, subtracting directions
 (erase, hide) destination-out. The preview applies its effect through the
 same operation and then keeps content through mask like the compositing
 primitive described in
 [canvas operations](canvas-operations.md#the-sprite-triplet-and-its-invariants).
-A hover effect is one dab: exactly what a click would stamp. A stroke
-effect is the stamps the stroke has placed so far plus its closing dab: a
-dab at the pointer's latest position, present whenever at least half a
-stamp spacing of path lies beyond the last stamp (a shorter gap is
-invisible, and stamping it would pile soft brushes up). A release stamps
-exactly that closing dab before committing, so the preview is what the
-release commits and the visible stroke always reaches the pointer. A stroke
-stamps its first dab at the press point the moment the pointer goes down,
-and the press renders at once instead of on the next frame. Stamps follow
-the pointer's path one twentieth of the brush diameter apart.
+A hover effect is one dab: exactly what a click would place. A stroke effect
+is the stroke from the press point to the pointer's latest position, so the
+visible stroke always reaches the pointer and the preview is what a release
+commits. The first dab appears the moment the pointer goes down, without
+waiting for the next frame.
+
+## The shape of a stroke
+
+A stroke has the cross-section of a single dab. Every pixel remembers how near
+the pointer's path has come to it, and the brush profile turns that distance
+into strength: full up to the hardness share of the radius, then falling
+linearly to nothing at the edge. The falloff is at least one pixel wide, so
+hard edges are smooth.
+
+The nearest pass alone counts. Moving slowly, rubbing back and forth or
+crossing the stroke never makes it wider or stronger, which overlapping soft
+dabs would. Only separate strokes build up on each other. Paint, erase, reveal
+and hide all share this shape.
 
 ## Dirty rectangles
 
 The preview picture starts as the sprite's composite and is only
 recomputed inside the rectangle that changed: the dab's old and new
-footprint, plus the area a stroke stamped since the last frame. Inside that
+footprint, plus the area a stroke changed since the last frame. Inside that
 rectangle, the content (and for mask modes the mask, into the mask picture)
 is copied, the effect applied, and content kept through mask — three to four
 brush-sized draws, independent of the sprite's size. Renders are coalesced

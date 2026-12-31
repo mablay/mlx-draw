@@ -92,7 +92,7 @@ automation can drive everything semantically:
   settings, and 1–4096 finite points in the sprite's local raster space.
   Out-of-bounds points are clipped. Pending sprites and a conflicting live pointer stroke reject.
 
-Fill and paint stroke run through the same raster stamping and the same
+Fill and paint stroke run through the same raster drawing and the same
 paint command that pointer strokes use, so the two paths are byte-equivalent
 for the same local points.
 

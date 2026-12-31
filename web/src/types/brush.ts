@@ -26,7 +26,7 @@ import { type RasterSurface, type SpriteId, type Vector2 } from './canvas.js'
 export interface BrushSettings {
   sizeRatio: number // 0–1, relative to target's own min(width, height)
   hardness: number // 0 (fully soft radial falloff) – 1 (hard edge)
-  opacity: number // 0–1, ceiling for the whole stroke, not per-stamp
+  opacity: number // 0–1, ceiling for the whole stroke
 }
 
 /** Local-raster-pixel radius of the brush for a given target, at the current sizeRatio. */
@@ -40,7 +40,7 @@ export function brushRadiusInLocalPixels(
 /**
  * Clamp explicit brush settings into the ranges the UI paths always
  * produce — the one clamp semantic stroke inputs go through so they can
- * never produce degenerate stamps: sizeRatio keeps the panel slider's
+ * never produce a degenerate brush: sizeRatio keeps the panel slider's
  * 0.02–1 range, hardness and opacity clamp into 0..1.
  */
 export function clampBrushSettings(settings: BrushSettings): BrushSettings {
@@ -98,51 +98,6 @@ export function brushTargetFor(mode: BrushPaintMode, spriteId: SpriteId): BrushT
 }
 
 // ---------------------------------------------------------------------------
-// Stroke sampling — smooth, gap-free interpolation
-// ---------------------------------------------------------------------------
-
-/**
- * One brush stroke's running state. Stamps are placed by *distance*, not by
- * pointer-event count or animation frame: every pointermove — read via
- * `event.getCoalescedEvents()` so a fast stroke doesn't skip points between
- * frames — is checked against the distance travelled since the last stamp,
- * in the target's own local raster space (the same space `sizeRatio`
- * resolves into, so spacing and size can't drift out of sync with each
- * other). Once that distance exceeds `stampSpacing`, points are
- * interpolated along the segment and stamped at even intervals. This
- * removes both gaps (fast strokes) and "beading" (slow strokes),
- * independent of frame rate.
- *
- * Stamps never touch the real target raster directly. They're drawn at
- * full strength into `scratch` — same dimensions as the target, starts
- * transparent — so overlapping stamps within the same stroke are no-ops
- * rather than compounding opacity. `settings.opacity` is applied exactly
- * once, compositing `scratch` onto the target at stroke end through the
- * shared stroke-composite primitive (tools/brush-composite.ts) — the same
- * operation the live brush preview runs per frame.
- */
-interface BrushStroke {
-  target: BrushTarget
-  settings: BrushSettings
-  /** Local raster space of `target` — where stamps are actually drawn, so no extra transform is needed to check spacing. */
-  lastStampPoint: Vector2
-  scratch: RasterSurface
-}
-
-/**
- * Fraction of brush diameter between stamps, in the target's local raster
- * space. Smaller = smoother/slower, larger = faster/more visible stamping.
- * The live preview shows a stroke exactly as stamped, so this is also how
- * far the visible stroke can trail the pointer.
- */
-const DEFAULT_STROKE_SPACING_RATIO = 0.05
-
-/** Local-raster-pixel distance between stamps, for a given target at the current settings. */
-export function stampSpacing(settings: BrushSettings, targetRaster: RasterSurface): number {
-  return brushRadiusInLocalPixels(settings, targetRaster) * 2 * DEFAULT_STROKE_SPACING_RATIO
-}
-
-// ---------------------------------------------------------------------------
 // Modifier-key gesture — adjust size/hardness/opacity without painting
 // ---------------------------------------------------------------------------
 
@@ -188,5 +143,5 @@ export const defaultBrushGestureBindings: BrushGestureBindings = {
  * decision.
  */
 export type PointerSession =
-  | { kind: 'stroke'; stroke: BrushStroke }
+  | { kind: 'stroke'; stroke: { target: BrushTarget } }
   | { kind: 'gesture'; gesture: BrushGesture }
