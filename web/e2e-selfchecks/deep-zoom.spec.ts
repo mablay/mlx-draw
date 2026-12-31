@@ -1,12 +1,16 @@
 // e2e-selfchecks/deep-zoom.spec.ts
 //
-// The canvas at its deepest zoom, with a real wheel and mouse: a small drag
-// still places an empty sprite, shaped like the drag and drawn where it was
-// dragged, while a drag of a few screen pixels places nothing.
+// The canvas at both ends of its zoom range, with a real wheel and mouse. At
+// the deepest zoom a small drag still places an empty sprite, shaped like the
+// drag and drawn where it was dragged, while a drag of a few screen pixels
+// places nothing. Zoomed out the furthest, a drag places its sprite as well.
 
 import { expect, test, type Page } from '@playwright/test'
 
-const MAX_ZOOM = 10_000
+const MIN_ZOOM = 0.000_001
+const MAX_ZOOM = 1_000_000_000
+/** A few wheel notches below the limit. */
+const START_ZOOM = 0.9 * MAX_ZOOM
 
 async function read(page: Page) {
   return page.evaluate(async () => {
@@ -38,18 +42,18 @@ test('a small drag at the deepest zoom places a sprite of its shape', async ({ p
   await page.waitForSelector('.layer-stage canvas')
   // World point (3000, 2000) under the pointer: far from the origin, where
   // the pan offset is largest.
-  await page.evaluate(async () => {
+  await page.evaluate(async (zoom) => {
     const bridge = (await import(
       ['/src', 'application', 'agentBridge.ts'].join('/')
     )) as typeof import('@/application/agentBridge')
     await bridge.dispatch({ type: 'project-new' })
     await bridge.dispatch({
       type: 'viewport-pan-zoom',
-      panX: 500 - 3000 * 9000,
-      panY: 300 - 2000 * 9000,
-      zoom: 9000,
+      panX: 500 - 3000 * zoom,
+      panY: 300 - 2000 * zoom,
+      zoom,
     })
-  })
+  }, START_ZOOM)
 
   await page.mouse.move(500, 300)
   await page.keyboard.down('Shift')
@@ -103,4 +107,35 @@ test('a small drag at the deepest zoom places a sprite of its shape', async ({ p
   }, sprite.id)
   expect(edges.inside).toEqual([true, true, true, true])
   expect(edges.outside).toEqual([false, false, false, false])
+})
+
+test('a drag at the widest zoom places a sprite of its shape', async ({ page }) => {
+  await page.goto('/')
+  await page.waitForSelector('.layer-stage canvas')
+  await page.evaluate(async (zoom) => {
+    const bridge = (await import(
+      ['/src', 'application', 'agentBridge.ts'].join('/')
+    )) as typeof import('@/application/agentBridge')
+    await bridge.dispatch({ type: 'project-new' })
+    await bridge.dispatch({ type: 'viewport-pan-zoom', panX: 500, panY: 300, zoom })
+  }, 1.1 * MIN_ZOOM)
+
+  await page.mouse.move(500, 300)
+  await page.keyboard.down('Shift')
+  for (let notch = 0; notch < 5; notch++) await page.mouse.wheel(0, 100)
+  await page.keyboard.up('Shift')
+  await expect.poll(async () => (await read(page)).view.zoom).toBe(MIN_ZOOM)
+
+  await page.keyboard.press('e')
+  await page.mouse.down()
+  await page.mouse.move(580, 340, { steps: 4 })
+  await page.mouse.up()
+  const { sprites, view } = await read(page)
+  expect(sprites).toHaveLength(1)
+  const sprite = sprites[0]!
+  expect([sprite.width, sprite.height]).toEqual([1448, 724])
+  expect(sprite.x * view.zoom + view.panX).toBeCloseTo(500, 2)
+  expect(sprite.y * view.zoom + view.panY).toBeCloseTo(300, 2)
+  expect(sprite.width * sprite.scaleX * view.zoom).toBeCloseTo(80, 2)
+  expect(sprite.height * sprite.scaleY * view.zoom).toBeCloseTo(40, 2)
 })

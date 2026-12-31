@@ -15,9 +15,14 @@ import type { SpriteId, WorldBounds } from '@/types/canvas'
 import { selectedContentBounds, visibleContentBounds } from '@/canvas/bounds'
 import { useDocumentStore } from './useDocumentStore'
 
-/** The viewport's zoom range, shared by the wheel and the fit actions. */
-export const MIN_ZOOM = 0.01
-export const MAX_ZOOM = 10_000
+/**
+ * The viewport's zoom range, shared by the wheel and the fit actions. The
+ * upper end keeps a margin before double precision shows: a few thousand
+ * units from the origin, positions are off by half a screen pixel or more
+ * from about 1e12.
+ */
+export const MIN_ZOOM = 0.000_001
+export const MAX_ZOOM = 1_000_000_000
 /** Share of the tighter viewport axis the fitted content occupies (the padding margin). */
 const FIT_VIEWPORT_SHARE = 0.9
 
