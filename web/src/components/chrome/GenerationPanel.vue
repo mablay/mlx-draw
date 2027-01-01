@@ -13,7 +13,8 @@
   (Generate / Refine / Replace / Blend / Expand — the only place the mode is
   named),
   the settings in two columns: the Effort slider (every mode)
-  with Refine's Auto-color to its left; Refine's Hold layout switch and Retain, or Layout guide while it is on; and under
+  with Refine's Auto-color, or Generate's Live preview switch
+  (@doc docs/frontend/live-preview.md), to its left; Refine's Hold layout switch and Retain, or Layout guide while it is on; and under
   a line what bounds the change: Padding and, for a single selection, the
   change mask's Grow and Fade sliders, the Protect interior toggle
   (revealing Edge), and the Extend to fit band toggle when the band is clipped at the rect (a session for the next
@@ -115,6 +116,23 @@
           <div class="settings">
             <div class="settings-row">
               <label
+                v-if="fields.livePreview"
+                class="band-toggle"
+                :class="{ problem: livePreview.problem.value !== null }"
+                :title="
+                  livePreview.problem.value ??
+                  'Show a rough picture on the canvas while you type; it does not change the result'
+                "
+              >
+                <input
+                  v-model="prefs.livePreview.value"
+                  type="checkbox"
+                  aria-label="Live preview"
+                />
+                Live preview
+              </label>
+              <label
+                v-else
                 class="band-toggle"
                 :class="{ hidden: !fields.autoColor }"
                 :inert="!fields.autoColor"
@@ -552,6 +570,7 @@ import { useToastStore } from '@/composables/useToastStore'
 import { useAreaPatch } from '@/composables/useAreaPatch'
 import { useReplaceArea } from '@/composables/useReplaceArea'
 import { useReplacePreview } from '@/composables/useReplacePreview'
+import { useLivePreview } from '@/composables/useLivePreview'
 import { useExpandPreview } from '@/composables/useExpandPreview'
 import { extractFlattenedClip } from '@/canvas/render'
 import { expandReadoutLines } from '@/canvas/expandHandles'
@@ -636,6 +655,8 @@ const expandPreview = useExpandPreview()
 const replaceArea = useReplaceArea()
 const replacePreview = useReplacePreview()
 const areaPatch = useAreaPatch()
+const livePreview = useLivePreview()
+livePreview.followForm(prefs)
 // The target exists only in Refine, so the band shows only there.
 const showBand = computed(() => maskPreview.target.value !== null)
 const band = maskPreview.band
@@ -898,6 +919,7 @@ function applyTranscript(text: string | null): void {
   // Writes shared lastGenerationParams even if selection changed
   // mid-flight — same as describe.
   setParams({ prompt: text })
+  livePreview.request()
 }
 
 async function onMic(): Promise<void> {
@@ -1083,6 +1105,7 @@ function setMode(mode: GenerationPanelMode): void {
 
 function onPrompt(event: Event): void {
   setParams({ prompt: (event.target as HTMLTextAreaElement).value })
+  livePreview.request()
 }
 function onModel(event: Event): void {
   setParams({ model: (event.target as HTMLSelectElement).value })
@@ -1168,7 +1191,8 @@ async function onDescribe(): Promise<void> {
 // answers the cancel binding for them.
 function onPanelKeydown(event: KeyboardEvent): void {
   if (!isEditableTarget(event) || !matchesHotkey(event, 'cancel-work')) return
-  if (event.repeat || !(describing.value || patching.value || jobs.generationBusy.value)) return
+  const works = describing.value || patching.value || jobs.generationBusy.value
+  if (event.repeat || !(works || livePreview.shown.value)) return
   event.preventDefault()
   cancelRunningWork()
 }
@@ -1485,6 +1509,10 @@ function onSubmit(mode: GenerationPanelMode = prefs.lastGenerationMode.value): v
 }
 .band-toggle input {
   margin: 0;
+}
+/* The live preview failed or is hidden; the tooltip says why. */
+.band-toggle.problem {
+  color: #e0a63a;
 }
 .extend {
   justify-self: start;

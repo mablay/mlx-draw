@@ -104,12 +104,13 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
     prefs.lastGenerationParams.value = paramsBefore
   }
 
-  // Fields per mode: Refine alone shows its own fields.
+  // Fields per mode: Refine alone shows its own fields, Generate its preview switch.
   check('refine fields', generationPanelFields('refine'), {
     retain: true,
     padding: true,
     band: true,
     autoColor: true,
+    livePreview: false,
   })
   for (const mode of ['generate', 'replace', 'blend', 'expand'] as const) {
     check(`${mode} fields`, generationPanelFields(mode), {
@@ -117,6 +118,7 @@ export async function runGenerationModesSelfCheck(): Promise<CheckResult[]> {
       padding: false,
       band: false,
       autoColor: false,
+      livePreview: mode === 'generate',
     })
   }
   // Hold layout: off, Retain sets the start as ever; on, the start is fixed

@@ -366,7 +366,6 @@ def _run_generation(
     manager: JobManager,
 ) -> None:
     """Default runner: load/prepare the bundle, render, stream events."""
-    models = manager.models
     # Under SFW the detector must be ready and the redraw source clean before
     # any checkpoint work: the job fails closed, never unscreened.
     detector = manager.require_detector() if params.sfw else None
@@ -377,15 +376,7 @@ def _run_generation(
     memory = job.memory or manager.job_memory(params, extract_png)
     if params.uses_controlnet:
         manager.keep_controlnet()
-    if models.resident_bundle(params.model) is None:
-        memory.before_load(None)
-        bundle = models.get_bundle(params.model)
-    else:
-        bundle = models.get_bundle(params.model)
-        memory.before_load(bundle)
-    job.stop_if_cancelled()
-    _ensure_fp16_vae(bundle, params.model in manager.overflowing_vaes)
-    manager._ensure_lora(params, bundle, memory)
+    bundle = manager.prepare_bundle(params, memory, job.stop_if_cancelled)
     job.stop_if_cancelled()
 
     def encode_prompt() -> Any:
@@ -694,6 +685,26 @@ class JobManager:
         """
         bundle = self.models.resident_bundle(model_id)
         return None if bundle is None else bundle.merged_lora
+
+    def prepare_bundle(
+        self,
+        params: GenerationParams,
+        memory: JobMemory,
+        checkpoint: Callable[[], None] = lambda: None,
+    ) -> Any:
+        """The checkpoint ready to sample: loaded, VAE cast, LoRA merged.
+        `checkpoint` is called in between, where the work may be given up."""
+        models = self.models
+        if models.resident_bundle(params.model) is None:
+            memory.before_load(None)
+            bundle = models.get_bundle(params.model)
+        else:
+            bundle = models.get_bundle(params.model)
+            memory.before_load(bundle)
+        checkpoint()
+        _ensure_fp16_vae(bundle, params.model in self.overflowing_vaes)
+        self._ensure_lora(params, bundle, memory)
+        return bundle
 
     def _ensure_lora(
         self, params: GenerationParams, bundle: Any, memory: JobMemory

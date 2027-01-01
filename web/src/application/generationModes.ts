@@ -41,18 +41,27 @@ export interface GenerationPanelFields {
   band: boolean
   /** The Auto-color switch. */
   autoColor: boolean
+  /** The Live preview switch, in Auto-color's place. */
+  livePreview: boolean
 }
 
 /**
  * Refine shows its own fields (Retain, Hold layout, Padding, the band,
  * Auto-color);
- * Generate, Replace, Blend and Expand show none of them: Replace, Blend
+ * Generate, Replace, Blend and Expand show none of them, Generate only its
+ * Live preview switch: Replace, Blend
  * and Expand run a fixed recipe, so effort, seed and prompt are all they
  * take.
  */
 export function generationPanelFields(mode: GenerationPanelMode): GenerationPanelFields {
   const refine = mode === 'refine'
-  return { retain: refine, padding: refine, band: refine, autoColor: refine }
+  return {
+    retain: refine,
+    padding: refine,
+    band: refine,
+    autoColor: refine,
+    livePreview: mode === 'generate',
+  }
 }
 
 /** The start every Refine that holds the layout uses, as a Retain %. */

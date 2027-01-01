@@ -85,10 +85,11 @@ and does not appear in the shortcuts dialog (see
 Esc cancels the running generation
 ([job effects](./job-effects.md#cancellation)), a running
 [Patch](./replace-area.md#patch) and a running Describe, which
-leaves the prompt as it was. The entry is global, so an open menu or a live
+leaves the prompt as it was. It also hides the
+[live preview](./live-preview.md). The entry is global, so an open menu or a live
 Magic Mask, 3D Turn, Liquify or Crop session takes Esc first, and the next press
 cancels the work. The Models dialog and a voice recording also take their own
-Esc first. While nothing runs, the entry leaves the key alone.
+Esc first. While nothing runs or shows, the entry leaves the key alone.
 
 ## Hold gestures
 

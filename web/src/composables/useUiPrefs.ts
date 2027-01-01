@@ -139,6 +139,8 @@ export function useUiPrefs() {
   // SFW mode: screen generations with the NSFW detector (@doc docs/frontend/panels.md#safe-mode).
   // A UI preference — never saved in the project file. On by default.
   const sfwMode = useLocalStorage<boolean>('mlxdraw-sfw-mode', true)
+  // Live preview while typing a Generate prompt (@doc docs/frontend/live-preview.md).
+  const livePreview = useLocalStorage<boolean>('mlxdraw-live-preview', true)
   // 3D Turn: stretch (rubber sheet) or holes across depth jumps.
   const turnCutMode = useLocalStorage<TurnCutMode>('mlxdraw-turn-cut-mode', 'stretch')
   // Whether the burger menu's autosave notice was seen on this origin.
@@ -182,6 +184,7 @@ export function useUiPrefs() {
     lastGenerationMode,
     replaceAreaTool,
     sfwMode,
+    livePreview,
     turnCutMode,
     setupCheckSeen,
     captionsOffered,

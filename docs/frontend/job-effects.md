@@ -41,7 +41,11 @@ selection-bbox redraw — follows the same sequence:
 The seed is resolved (fixed / random / increment) and written back into
 the persisted generation preferences **once per actual submission
 attempt** — never on redo — so a settled replay does not advance an
-increment series.
+increment series. A random seed is the one the
+[live preview](./live-preview.md#same-seed) showed.
+
+If a live preview shows when a generation is submitted, it covers the pending
+sprite until the job's first own preview.
 
 ## Undo and redo semantics
 

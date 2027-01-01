@@ -49,7 +49,8 @@ at 1 MP; an early stop at step 3 saves about 5 s of an 8-step render.
 
 A flagged preview is blurred heavily in the backend and sent as a distinct
 binary frame kind (`0x02`, a JPEG), so the client can label it without
-trusting pixels. The job continues.
+trusting pixels. The job continues. The pictures of the
+[live preview](live-preview.md) are blurred by the same rule.
 
 ## The `blocked` event
 

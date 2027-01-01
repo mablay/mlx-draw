@@ -82,6 +82,7 @@ import { computeDims, withinAspectBound } from '@/backend/sizes'
 import { useSetupCheck } from '@/composables/useSetupCheck'
 import { useUiPrefs } from '@/composables/useUiPrefs'
 import { useDocumentStore } from '@/composables/useDocumentStore'
+import { useLivePreview } from '@/composables/useLivePreview'
 import { useToastStore } from '@/composables/useToastStore'
 import { useSfwNotice } from '@/composables/useSfwNotice'
 import { useCommandStack } from '@/composables/useCommandStack'
@@ -96,6 +97,7 @@ import {
   type UndoOutcome,
 } from '@/types/command'
 import { commitPreparedCommand } from './commit'
+import { resolveSeed } from './seed'
 import { jobActivityLabel, resolveRefine, type GenerationProgress } from './generationModes'
 import {
   clearChangeWhereEmpty,
@@ -333,22 +335,6 @@ function formatJobFailure(err: unknown): string {
     }
   }
   return 'Generation failed'
-}
-
-/**
- * Concrete uint32 seed for one submit attempt: fixed → the value mod 2³²;
- * random → a fresh crypto uint32; increment → the previous resolved seed + 1
- * mod 2³². Every submit resolves (cancelled and failed runs included), and
- * the resolved seed is written back into the persisted params
- * (`lastGenerationParams`) so the next increment attempt continues the
- * series and the form shows what ran. Called once per actual submission
- * attempt inside the submit entries — never on redo.
- */
-function resolveSeed(params: GenerationParams): number {
-  if (params.seedMode === 'random') return crypto.getRandomValues(new Uint32Array(1))[0]!
-  const base = Math.max(0, Math.floor(params.seed))
-  if (params.seedMode === 'increment') return (base + 1) % 2 ** 32
-  return base % 2 ** 32
 }
 
 /**
@@ -791,6 +777,7 @@ function submitGenerate(targetSpriteId: SpriteId, params: GenerationParams): Gen
   const sprite = buildPendingSprite(source, dims, jobId)
   const settlement = deferredSettlement()
   commitPreparedCommand(createSubmitTextToImageCommand(sprite, params, source.id))
+  useLivePreview().handOver(source.id, sprite)
   startGenerationEffect(
     {
       jobId,

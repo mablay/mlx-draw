@@ -120,10 +120,10 @@ export interface JobHandle {
   cancel(): void
 }
 
-const KIND_PREVIEW = 0x00
+export const KIND_PREVIEW = 0x00
 const KIND_FINAL = 0x01
-const KIND_PREVIEW_HIDDEN = 0x02
-const WS_STATE_OPEN = 1
+export const KIND_PREVIEW_HIDDEN = 0x02
+export const WS_STATE_OPEN = 1
 
 /**
  * Generation requires DMD2; the backend auto-resolves the file by asset id.
@@ -139,7 +139,7 @@ function previewSteps(totalSteps: number): number[] {
   return Array.from({ length: Math.max(0, totalSteps - 1) }, (_, i) => i + 1)
 }
 
-function buildParams(args: SubmitJobArgs): Record<string, unknown> {
+export function buildParams(args: SubmitJobArgs): Record<string, unknown> {
   const base = {
     mode: args.mode === 'replace' ? 'redraw' : args.mode,
     model: args.model,
@@ -173,7 +173,7 @@ function buildParams(args: SubmitJobArgs): Record<string, unknown> {
 }
 
 /** Decodes an image frame; null when the blob won't decode (frame dropped). */
-async function decodeFrame(data: ArrayBuffer, mime: string): Promise<ImageBitmap | null> {
+export async function decodeFrame(data: ArrayBuffer, mime: string): Promise<ImageBitmap | null> {
   try {
     return await createImageBitmap(new Blob([data.slice(1)], { type: mime }))
   } catch {

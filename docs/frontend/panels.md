@@ -58,7 +58,7 @@ whatever width the controls below it need; below it sit the segmented mode
 switch (Generate, Refine, Replace, Blend, Expand — the only place the mode
 is named; [redraw modes](./redraw-modes.md)) with its cells stacked
 vertically, and beside them the mode's settings in two columns. Effort comes
-first (a slider for the step count, 1 to 12 and 4 by default, in every mode). Refine adds how the picture is redrawn: Auto-color, left of
+first (a slider for the step count, 1 to 12 and 4 by default, in every mode). Generate has the [Live preview](./live-preview.md) switch left of it. Refine adds how the picture is redrawn: Auto-color, left of
 Effort (off by default; restores the source's light and colour), the Hold layout
 switch and to its right the Retain slider or, while it is on, the Layout guide
 slider ([Hold layout](./redraw-modes.md#hold-layout)). Under a line
@@ -126,7 +126,7 @@ concern:
 
 - **Persisted across sessions** (localStorage, not the project file):
   Floating Toolbox screen position, whether the Sprites Panel is pinned,
-  last-used brush settings, last-used generation params, SFW mode (a UI
+  last-used brush settings, last-used generation params, the Live preview switch, SFW mode (a UI
   preference, never saved in the project file, so a shared project cannot
   carry it).
 - **Session-only, reset on reload**: which sprite is selected, mask view

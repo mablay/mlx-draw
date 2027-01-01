@@ -72,6 +72,7 @@ The user wants to generate a new image based on a prompt.
 - Requires exactly one selected sprite; it is used to derive native resolution and transformation. The target may be a freshly-created transparent sprite (this is how a placed bbox becomes a generation target).
 - On submission, a new pending sprite is created at the source sprite's transform, appended on top of the stack.
 - Params: prompt, seed, model, effort (denoise step count, 1 to 12; default 4).
+- While the user types the prompt, a rough [live preview](./frontend/live-preview.md) of the result shows over the source sprite. It never influences the result and can be switched off.
 
 ### Redraw
 

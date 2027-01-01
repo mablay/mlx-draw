@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .. import __version__
 from ..asr import AsrService
 from ..core.jobs import JobManager
+from ..core.live_preview import LivePreviews
 from ..core.memory_budget import GB, MemoryBudget
 from ..core.residency import MemoryKeeper, UseGroup
 from ..core.settings import Settings
@@ -30,7 +31,17 @@ from ..pipeline.metal_budget import set_default_limit
 from ..segmentation import SegmentationService
 from ..vlm import VlmService
 from .errors import register_error_handlers
-from .routes import asr, geometry, health, inpaint, jobs, models, segment, vlm
+from .routes import (
+    asr,
+    geometry,
+    health,
+    inpaint,
+    jobs,
+    live_preview,
+    models,
+    segment,
+    vlm,
+)
 
 
 def _configure_app_logging() -> None:
@@ -80,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.models = ModelManager(settings, keeper=keeper, group=generation)
     app.state.installer = ModelInstaller(app.state.models)
     app.state.jobs = JobManager(app.state.models, keeper=keeper, group=generation)
+    app.state.live_previews = LivePreviews(app.state.jobs)
     app.state.vlm = VlmService()
     app.state.asr = AsrService()
     app.state.segmentation = SegmentationService()
@@ -111,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(models.router)
     app.include_router(jobs.router)
+    app.include_router(live_preview.router)
     app.include_router(segment.router)
     app.include_router(inpaint.router)
     app.include_router(geometry.router)

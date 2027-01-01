@@ -13,6 +13,7 @@
 <template>
   <v-layer ref="layerRef" :config="layerConfig">
     <WorldSpriteNode v-for="sprite in sprites" :key="sprite.id" :sprite="sprite" />
+    <LivePreviewImage />
   </v-layer>
 </template>
 
@@ -20,6 +21,7 @@
 import { computed, ref } from 'vue'
 import type Konva from 'konva'
 import type { CanvasSprite } from '@/types/canvas'
+import LivePreviewImage from './LivePreviewImage.vue'
 import WorldSpriteNode from './WorldSpriteNode.vue'
 
 const props = defineProps<{ sprites: CanvasSprite[] }>()

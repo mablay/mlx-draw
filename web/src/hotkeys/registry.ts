@@ -41,6 +41,7 @@ import { needsControlnet, redrawVariantForMode } from '@/application/generationM
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useDescribe } from '@/composables/useDescribe'
 import { useJobsStore } from '@/composables/useJobsStore'
+import { useLivePreview } from '@/composables/useLivePreview'
 import { useModelsDialog } from '@/composables/useModelsDialog'
 import { featureStatus, requireFeature } from '@/composables/useFeatures'
 import { useHotkeysDialog } from '@/composables/useHotkeysDialog'
@@ -302,10 +303,11 @@ function redrawBinding(...args: Parameters<typeof bindingFor>): HotkeyBinding {
   }
 }
 
-/** Stop whatever heavy work runs: the generation, a patch, the Describe request. */
+/** Stop whatever heavy work runs: the generation, a patch, the Describe request, a live preview. */
 export function cancelRunningWork(): void {
   useDescribe().cancelDescribe()
   useAreaPatch().cancel()
+  useLivePreview().clear()
   const cancel: Action = { type: 'job-cancel-active' }
   if (isAvailable(cancel)) void dispatchAction(cancel)
 }
@@ -935,12 +937,13 @@ export const hotkeyBindings: readonly HotkeyBinding[] = [
     scope: 'global',
     group: 'Generation',
     defaultCombo: { key: 'escape', modifiers: [] },
-    description: 'Cancel the running generation, patch or Describe',
+    description: 'Cancel the running generation, patch or Describe, or hide the live preview',
     // The Models dialog handles its own Esc.
     available: () =>
       !useModelsDialog().open.value &&
       (useDescribe().describing.value ||
         useAreaPatch().busy.value ||
+        useLivePreview().shown.value !== null ||
         useJobsStore().generationBusy.value),
     run: cancelRunningWork,
   }),
